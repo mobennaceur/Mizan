@@ -92,6 +92,17 @@ export function useFrame(f: (t: number) => void, on = true) { const r = useRef(f
 export function useWidth(): [{ current: HTMLDivElement | null }, number] { const ref = useRef<HTMLDivElement>(null), [w, setW] = useState(0); useEffect(() => { const el = ref.current; if (!el) return; const f = () => setW(Math.round(el.clientWidth)); f(); const o = new ResizeObserver(f); o.observe(el); return () => o.disconnect(); }, []); return [ref, w]; }
 /** A local web address for a stored picture or film, released when the screen closes. */
 export function useBlobUrl(b: Page | Blob | null | undefined): string { const [u, setU] = useState(''); useEffect(() => { let x = '', live = true; setU(''); if (b) blobOf(b as Page).then((f) => { if (live) setU((x = URL.createObjectURL(f))); }).catch(() => {}); return () => { live = false; if (x) URL.revokeObjectURL(x); }; }, [b]); return u; }
-/** A film from the device sometimes stays unopened in Safari, without any error. It is asked for again. */
-export function useOpen(v: { current: HTMLVideoElement | null }, url: string) { useEffect(() => { if (!url) return; const k = [3500, 8000, 14000].map((ms) => setTimeout(() => { const e = v.current; if (e && e.readyState === 0 && !e.error && e.paused) { const r = e.playbackRate; e.load(); e.playbackRate = r; } }, ms)); return () => k.forEach(clearTimeout); }, [url]); }
+/** The address of a film that is shown. Safari sometimes leaves a film from the device unopened without a word, or refuses it although it is whole.
+    It then gets a new address and is asked for again; a film that is still refused after that is said to be so, with a button to try once more. */
+export function useFilm(v: { current: HTMLVideoElement | null }, b: Page | Blob | null | undefined): { url: string; bad: boolean; again: () => void } {
+  const [k, setK] = useState(0), [url, setUrl] = useState(''), [bad, setBad] = useState(false), WAIT = [300, 1200, 3000, 6000], turn = k % 5;
+  useEffect(() => { let x = '', live = true; setUrl(''); if (b) blobOf(b as Page).then((f) => { if (live) setUrl((x = URL.createObjectURL(f))); }).catch(() => { if (live) setBad(true); }); return () => { live = false; if (x) URL.revokeObjectURL(x); }; }, [b, k]);
+  useEffect(() => {
+    const e = v.current; if (!e || !url) return; let t: any = 0; const next = () => { if (turn < 4) { clearTimeout(t); t = setTimeout(() => setK(k + 1), WAIT[turn]); } }, no = () => { if (turn < 4) next(); else setBad(true); }, open = () => { clearTimeout(t); clearTimeout(still); setBad(false); }, still = setTimeout(() => { if (e.readyState === 0 && !e.error && e.paused) next(); }, 4500);
+    if (e.error) no(); e.addEventListener('error', no); e.addEventListener('loadedmetadata', open); return () => { clearTimeout(t); clearTimeout(still); e.removeEventListener('error', no); e.removeEventListener('loadedmetadata', open); };
+  }, [url]);
+  return { url, bad, again: () => { setBad(false); setK(k - turn + 5); } };
+}
+/** What stands in the place of a film that the phone does not open. */
+export const NoFilm = ({ again }: { again: () => void }) => <div class="stack" style={{ gap: '10px' }}><Note box><b>لم يفتح الهاتف هذا الفيديو.</b> هو محفوظ كما هو، ويمكن تنزيله من «ملفاتي».</Note><Btn small icon="refresh" onClick={again}>أعد المحاولة</Btn></div>;
 export type { JSX };
