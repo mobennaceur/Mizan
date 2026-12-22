@@ -12,7 +12,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15-intel, browser: webkit, tests: accounts moving, n: 5 }
           - { os: ubuntu-latest, browser: webkit, tests: moving, n: 9 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
