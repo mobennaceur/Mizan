@@ -16,6 +16,7 @@ import { MakeRhythm, RhythmScreen, Rhythms } from './screens/rhythms.tsx';
 import { Pieces } from './screens/pieces.tsx';
 import { PieceCard } from './screens/card.tsx';
 import { Reader } from './screens/reader.tsx';
+import { PracticePage } from './screens/practice.tsx';
 import { Player } from './screens/player.tsx';
 import { Studio } from './screens/studio.tsx';
 import { Record } from './screens/record.tsx';
@@ -31,9 +32,9 @@ import { AccountScreen } from './screens/account.tsx';
 import { Files } from './screens/files.tsx';
 import { SettingsScreen } from './screens/settings.tsx';
 
-const SCREENS: Record<string, () => any> = { home: Home, tuner: Tuner, metro: Metronome, rhythms: Rhythms, rhythm: RhythmScreen, makerhythm: MakeRhythm, pieces: Pieces, card: PieceCard, read: Reader, piece: Player, studio: Studio, record: Record, take: Report, plan: Plan, drills: Drills, drill: DrillScreen, trainer: Trainer, sessions: Sessions, progress: Progress, compare: CompareScreen, coach: Coach, chat: Chat, maqamat: Maqamat, maqam: MaqamScreen, account: AccountScreen, files: Files, settings: SettingsScreen };
+const SCREENS: Record<string, () => any> = { home: Home, tuner: Tuner, metro: Metronome, rhythms: Rhythms, rhythm: RhythmScreen, makerhythm: MakeRhythm, pieces: Pieces, card: PieceCard, read: Reader, train: PracticePage, piece: Player, studio: Studio, record: Record, take: Report, plan: Plan, drills: Drills, drill: DrillScreen, trainer: Trainer, sessions: Sessions, progress: Progress, compare: CompareScreen, coach: Coach, chat: Chat, maqamat: Maqamat, maqam: MaqamScreen, account: AccountScreen, files: Files, settings: SettingsScreen };
 /** Screens with their own controls at the bottom do without the bar of sections on a phone. */
-const BARE = new Set(['piece', 'read', 'record', 'drill', 'trainer', 'makerhythm']), NARROW = new Set(['settings', 'account', 'tuner', 'metro', 'rhythm', 'makerhythm', 'sessions', 'drill', 'trainer', 'compare', 'chat', 'files']);
+const BARE = new Set(['piece', 'train', 'read', 'record', 'drill', 'trainer', 'makerhythm']), NARROW = new Set(['settings', 'account', 'tuner', 'metro', 'rhythm', 'makerhythm', 'sessions', 'drill', 'trainer', 'compare', 'chat', 'files']);
 function Navi({ at, bare }: { at: string; bare: boolean }) {
   const cur = PLACES.some((p) => p.id === at) ? at : UNDER[at] || '', u = me.value, item = (p: { id: string; ar: string; n: string }, x = false) => <li class={cx(x && 'x')}><button type="button" class={cx(cur === p.id && 'on')} aria-current={cur === p.id ? 'page' : undefined} onClick={() => go(p.id)}><Icon n={p.n} s={24} /><span>{p.ar}</span></button></li>;
   return <nav class={cx('navi', bare && 'bareb')} aria-label="الأقسام"><button type="button" class="brand" aria-label="الرئيسية" onClick={() => go('home')}><Word cls="word" /></button><ul>{PLACES.filter((p) => p.group === 'main').map((p) => item(p))}</ul><h2>متابعتك</h2><ul class="x">{PLACES.filter((p) => p.group === 'track').map((p) => item(p, true))}</ul><h2>الأدوات</h2><ul class="x">{PLACES.filter((p) => p.group === 'tools').map((p) => item(p, true))}</ul><span class="grow x" />

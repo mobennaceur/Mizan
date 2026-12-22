@@ -7,7 +7,8 @@ import type { PageMap } from '../intake.ts';
 import { Mic } from '../audio/mic.ts';
 import { Live } from '../audio/live.ts';
 import { Transport } from '../audio/transport.ts';
-import { accompOf } from './accomp.tsx';
+import { practiceOf } from './practice.tsx';
+import { kitFor } from './rhythms.tsx';
 import { form } from './studio.tsx';
 import { awake } from './player.tsx';
 import { back, go, route } from '../nav.ts';
@@ -19,7 +20,7 @@ export function Record() {
   const shut = () => { tr.current?.stop(); mic.current?.close(); mic.current = null; live.current = null; off.current(); };
   const open = async (c = cam) => { setErr(''); shut(); const m = new Mic(); try { await m.open(16384, c); if (dead.current) { m.close(); return; } mic.current = m; setCam(c); setState('ready'); const v = view.current; if (v) { v.srcObject = m.stream; v.play().catch(() => {}); } } catch (e: any) { m.close(); setState('off'); setErr(e.message); } };
   useEffect(() => { open(); return () => { dead.current = true; shut(); }; }, []);
-  const start = async () => { if (!mic.current || !perf || !rec) return; off.current = await awake(); setState('count'); for (let i = 3; i > 0; i--) { setLeft(i); await new Promise((r) => setTimeout(r, 900)); if (dead.current || !mic.current) return; } try { mic.current.startRec(); } catch (e: any) { setErr(e.message); setState('ready'); return; } t0.current = Date.now(); setSec(0); live.current = await Live.open(perf, { bpm, a4: st.a4, mic: mic.current }); setState('on'); if (guide) { const a = accompOf(rec), T = (tr.current = new Transport({ perf, bpm, rhythm: a.mode === 'rhythm' ? a.rhythm : null, click: a.mode !== 'rhythm', countIn: true, loop: false, oud: 0 })); await T.play(0); } };
+  const start = async () => { if (!mic.current || !perf || !rec) return; off.current = await awake(); setState('count'); for (let i = 3; i > 0; i--) { setLeft(i); await new Promise((r) => setTimeout(r, 900)); if (dead.current || !mic.current) return; } try { mic.current.startRec(); } catch (e: any) { setErr(e.message); setState('ready'); return; } t0.current = Date.now(); setSec(0); live.current = await Live.open(perf, { bpm, a4: st.a4, mic: mic.current }); setState('on'); if (guide) { const a = practiceOf(rec), T = (tr.current = new Transport({ perf, bpm, rhythm: a.drums ? a.rhythm : null, kit: kitFor(a.rhythm), fill: st.fill, click: !a.drums || a.click, countIn: true, loop: false, oud: 0 })); await T.play(0); } };
   const end = async () => { const m = mic.current; if (!m) return; setState('busy'); tr.current?.stop(); const f: any = await m.stopRec(); shut(); if (f.size < 20000) { setErr('التسجيل فارغ. أعد المحاولة.'); setState('off'); return; } try { f.name = 'تسجيل ' + (rec?.title || '') + (/mp4/.test(f.type) ? '.mp4' : '.webm'); f.lastModified = Date.now(); } catch { /* fixed name */ } form.value = { ...form.value, pid: id, file: f }; back('studio'); };
   useLeaving(state !== 'off' && state !== 'busy', () => { if (state === 'on') { toast('غادرت ميزان، فتوقف التصوير. ما صُوّر قبل ذلك محفوظ هنا.', 6000); end(); } else if (state === 'count') { shut(); setState('off'); setErr('غادرت ميزان قبل أن يبدأ التصوير.'); } }, () => { if (state === 'ready' && !mic.current?.alive) open(); });
   const cursor = (): Cur | null => live.current?.cur() || null;

@@ -29,7 +29,8 @@ export function openDb(n: string, stores: string[], version: number): Promise<{ 
     }; setTimeout(() => done(null, 'timeout'), 9000); attempt(0);
   });
 }
-export const dropDb = (n: string) => new Promise<void>((res) => { try { const q = indexedDB.deleteDatabase(n); q.onsuccess = q.onerror = q.onblocked = () => res(); } catch { res(); } });
+/** Removes a database. A browser that is slow to let go of it finishes on its own: the person does not wait for more than some seconds. */
+export const dropDb = (n: string) => new Promise<void>((res) => { setTimeout(res, 8000); try { const q = indexedDB.deleteDatabase(n); q.onsuccess = q.onerror = q.onblocked = () => res(); } catch { res(); } });
 export function run<T>(d: IDBDatabase, s: string, mode: IDBTransactionMode, fn: (os: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> { return new Promise((res, rej) => { let out: IDBRequest<T> | void, t: IDBTransaction; try { t = d.transaction(s, mode); } catch (e) { rej(e); return; } t.oncomplete = () => res(out ? out.result : undefined); t.onerror = () => rej(t.error || new Error('idb')); t.onabort = () => rej(t.error || new Error('idb-abort')); out = fn(t.objectStore(s)); }); }
 
 /* An iPhone can cut an app off from its database while the app sleeps. The connection is then dead, although the data is safe: the next use opens it anew and asks again. */
@@ -39,6 +40,10 @@ let healing: Promise<boolean> | null = null;
 function hold(d: IDBDatabase) { idb = d; db.mode = 'idb'; db.reason = ''; d.onversionchange = (e) => { try { d.close(); } catch { /* closing */ } if (idb === d && e.newVersion === null) { idb = null; db.mode = 'memory'; db.reason = 'closed'; db.onGone?.(); } }; }
 /** Opens the archive once more. When that does not work the old connection stays in place, so that the next use tries again: an account never turns into an empty one. */
 const heal = (): Promise<boolean> => (healing ??= (async () => { const n = name; try { idb?.close(); } catch { /* it is dead already */ } const { d, why } = await openDb(n, STORES, VERSION); if (name !== n) { d?.close(); return false; } if (!d) { db.reason = why; return false; } hold(d); return true; })().finally(() => { healing = null; }));
+
+const lines = new Map<string, Promise<any>>();
+/** Saves of one record wait for one another: the last one asked for is the last one written, however long each takes. What waited while another account was opened is dropped, never written there. */
+function inLine<T>(s: Store, id: string, f: () => Promise<T>): Promise<T> { const k = name + '/' + s + '/' + id, whose = name, job = (lines.get(k) || Promise.resolve()).catch(() => {}).then(() => { if (name !== whose) throw new Error('closed'); return f(); }); lines.set(k, job); job.catch(() => {}).then(() => { if (lines.get(k) === job) lines.delete(k); }); return job; }
 
 /* what a record looks like in an encrypted database: { id, e: its fields and the names of its files, f: its files } */
 const nameOf = (v: any): string => (typeof v?.name === 'string' ? v.name : '');
@@ -63,18 +68,20 @@ export const db = {
   },
   /** After the app has slept: does the database still answer? Asked at once, so that the player's next step does not find out. */
   async wake(): Promise<void> { const was = idb; if (!was) return; const ok = await Promise.race([run<number>(was, 'kv', 'readonly', (o) => o.count()).then(() => true, (e) => !isCut(e)), new Promise<boolean>((r) => setTimeout(() => r(false), 3000))]); if (!ok && idb === was) await heal(); },
-  async put(s: Store, r: any, quiet = false): Promise<void> {
-    await db.init(); if (!quiet && SYNCED.includes(s)) r.upd = Date.now(); const write = (x: any) => db.tx(s, 'readwrite', (o) => { o.put(x); });
+  put(s: Store, r: any, quiet = false): Promise<void> { if (!quiet && SYNCED.includes(s)) r.upd = Date.now(); return inLine(s, r.id, () => db.write(s, r, quiet)); },
+  async write(s: Store, r: any, quiet: boolean): Promise<void> {
+    await db.init(); const write = (x: any) => db.tx(s, 'readwrite', (o) => { o.put(x); });
     if (!idb) mem.get(s)!.set(r.id, r); else if (key) { try { await write(await lock(s, r, bytesOnly)); } catch (e: any) { if (bytesOnly || /quota/i.test(e?.name || '')) throw e; await write(await lock(s, r, true)); bytesOnly = true; } }
     else { const F = Object.keys(r).filter((k) => holds(r[k])), asBytes = async () => { const x = { ...r }; for (const k of F) x[k] = await flat(r[k]); await write(x); }; if (!F.length) await write(r); else if (bytesOnly) await asBytes(); else try { await write(r); } catch (e: any) { if (/quota/i.test(e?.name || '')) throw e; await asBytes(); bytesOnly = true; } }
     if (!quiet) db.onPut?.(s, r);
   },
-  async patch(s: Store, id: string, p: any, quiet = false): Promise<any | null> { const r = await db.get(s, id); if (!r) return null; const q = { ...r, ...p }; await db.put(s, q, quiet); return q; },
+  patch(s: Store, id: string, p: any, quiet = false): Promise<any | null> { return inLine(s, id, async () => { const r = await db.get(s, id); if (!r) return null; const q = { ...r, ...p }; if (!quiet && SYNCED.includes(s)) q.upd = Date.now(); await db.write(s, q, quiet); return q; }); },
   async get(s: Store, id: string): Promise<any | null> { await db.init(); if (!idb) return mem.get(s)!.get(id) || null; return (await unlock(s, await db.tx<any>(s, 'readonly', (o) => o.get(id)))) ?? null; },
   /** Every record of a store. One that cannot be opened is left out and named in the console, so that it does not hide the others. */
   async all(s: Store): Promise<any[]> { await db.init(); if (!idb) return [...mem.get(s)!.values()]; const L = (await db.tx<any[]>(s, 'readonly', (o) => o.getAll())) || [], out = await Promise.all(L.map((x) => unlock(s, x).catch((e) => { console.warn('unreadable', s, x?.id, String(e?.name || e)); return null; }))); return out.filter(Boolean); },
   async ids(s: Store): Promise<string[]> { await db.init(); if (!idb) return [...mem.get(s)!.keys()]; return ((await db.tx<any[]>(s, 'readonly', (o) => o.getAllKeys())) || []) as string[]; },
-  async del(s: Store, id: string, quiet = false): Promise<void> { await db.init(); const old = !quiet && db.onDel ? await db.get(s, id) : null; if (!idb) mem.get(s)!.delete(id); else await db.tx(s, 'readwrite', (o) => { o.delete(id); }); if (old) db.onDel?.(s, id, old); },
+  del(s: Store, id: string, quiet = false): Promise<void> { return inLine(s, id, () => db.erase(s, id, quiet)); },
+  async erase(s: Store, id: string, quiet: boolean): Promise<void> { await db.init(); const old = !quiet && db.onDel ? await db.get(s, id) : null; if (!idb) mem.get(s)!.delete(id); else await db.tx(s, 'readwrite', (o) => { o.delete(id); }); if (old) db.onDel?.(s, id, old); },
   /** Versions 4.0 and 4.1 left the names of files beside the sealed bytes. Once on each device they are put under the key; a record that changed meanwhile is left for the next time. */
   async tidy(): Promise<number> {
     const mark = 'mizan.tidy.' + name; try { if (localStorage.getItem(mark)) return 0; } catch { /* asked again next time */ } await db.init(); if (!idb || !key) return 0; let n = 0, left = 0; const mine = idb;

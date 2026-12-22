@@ -1,0 +1,85 @@
+/* How a player of the oud plays what is written. A score says which note and how long; the hands add the rest: the plectrum goes down on the beat and up between
+   beats, a phrase grows and comes back, a string that is left alone rings on under the next note, the finger slides into a long note and trembles on it, and a note
+   too long for a plucked string is kept alive with quick strokes. Nothing is moved in time: every written note starts exactly where it is written. */
+import { LEAD, type PluckOpt, type Touch, renderPluck } from './oud.ts';
+import { type PerfEvent, type Performance, TPQ } from './score.ts';
+import type { Phrase } from './phrases.ts';
+
+/** 0 only what is written, 1 with the expression of the oud, 2 with ornaments the sheet does not have. */
+export type Manner = 0 | 1 | 2;
+export interface Stroke {
+  /** seconds after the beat of its note */ t: number; /** seconds until it is ended */ d: number; /** how slowly it goes then (time constant) */ fade: number;
+  f: number; v: number; up: boolean; open: boolean; force: number; touch: Touch; seed: number;
+  /** the finger slides into the note: from so many cents away, in so many seconds */ from?: number; slide?: number; /** trembling of the finger on a held note, in cents */ shake?: number;
+  /** a sound the sheet does not have */ extra?: boolean;
+}
+interface Place { course: number; open: boolean; x: number; peak: number; last: boolean; weight: number; slide: number; start: number }
+const cents = (a: number, b: number) => 1200 * Math.log2(a / b), hash = (i: number) => { const x = Math.sin(i * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
+/** The course a note is played on in the first position, and whether its string is open. */
+export function courseOf(f: number, open: number[]): { course: number; open: boolean } { let c = 0; for (let i = 0; i < open.length; i++) if (cents(f, open[i]) > -14) c = i; return { course: c, open: !!open.length && Math.abs(cents(f, open[c])) < 14 }; }
+
+export class OudPlayer {
+  private P: Place[] = []; private E: PerfEvent[]; manner: Manner;
+  constructor(perf: Performance, open: number[], phrases: Phrase[], manner: Manner = 1) {
+    const E = (this.E = perf.events), bar0 = perf.barTicks; this.manner = manner; const L = [...open].sort((a, b) => a - b);
+    let a = 0; const key = (e: PerfEvent) => { const p = phrases.findIndex((q) => e.mi >= q.from && e.mi <= q.to); return p + '/' + e.pass; };
+    while (a < E.length) {
+      let b = a; while (b + 1 < E.length && key(E[b + 1]) === key(E[a])) b++; const S = E.slice(a, b + 1), t0 = S[0].tick, t1 = S[S.length - 1].tick, mean = S.reduce((q, e) => q + e.cents, 0) / S.length; let best = -1;
+      S.forEach((e, j) => {
+        const o = courseOf(e.freq, L), in_ = e.tick - bar0[e.bar], m = perf.meters[e.bar], beat = m[1] === 8 && m[0] % 3 === 0 && m[0] > 3 ? 72 : (TPQ * 4) / m[1]; let slide = 0; const p = E[a + j - 1], here = this.P[a + j - 1];
+        if (p && here && !here.open && !o.open && here.course === o.course && p.tick + p.dur === e.tick && !e.orn && !e.grace) { const c = e.cents - p.cents; if (Math.abs(c) >= 40 && Math.abs(c) <= 260 && e.dur >= 1.5 * p.dur) slide = -c; }
+        this.P.push({ ...o, x: t1 > t0 ? (e.tick - t0) / (t1 - t0) : 1, peak: Math.max(-1, Math.min(1, (e.cents - mean) / 500)), last: j === S.length - 1, weight: in_ === 0 ? 2 : in_ % beat === 0 ? 1 : 0, slide, start: in_ % beat });
+        if (slide && (best < 0 || e.dur > E[best].dur)) best = a + j;
+      });
+      if (manner < 2) for (let j = a; j <= b; j++) if (j !== best) this.P[j].slide = 0; a = b + 1;
+    }
+  }
+  /** Down on the beat; between beats the other way than the stroke just before, unless there was time to come back. */
+  private dir(i: number, spt: number): boolean { let up = false; const from = Math.max(0, i - 12); for (let j = from; j <= i; j++) { const e = this.E[j], q = this.E[j - 1]; if (e.pick) up = e.pick === 'u'; else if (this.P[j].start === 0 || !q || j === from) up = false; else up = (e.tick - q.tick) * spt < 0.36 ? !up : false; } return up; }
+  /** The strokes of note i when a tick lasts spt seconds. */
+  strokes(i: number, spt: number): Stroke[] {
+    const e = this.E[i], p = this.P[i], n = this.E[i + 1], np = this.P[i + 1], M = this.manner, whole = e.dur * spt, up = this.dir(i, spt), out: Stroke[] = [], joined = !!n && n.tick === e.tick + e.dur;
+    const shape = M ? (0.9 + 0.17 * Math.sin((Math.PI * Math.min(1, p.x * 1.12)) / 1.35) - (p.last ? 0.07 : 0)) * (1 + 0.05 * p.peak) * (1 + [-0.05, 0.02, 0.08][p.weight]) * (1 + (hash(i) - 0.5) * 0.05) : 1 + [0, 0, 0.09][p.weight], v0 = 0.8 * shape * (e.v ?? 1);
+    const len = e.mark === 'st' ? whole * 0.5 : e.mark === 'ma' ? whole * 0.8 : whole, held = e.mark === 'te' || e.mark === 'fe';
+    const add = (t: number, d: number, f: number, v: number, o: Partial<Stroke> = {}) => { const c = courseOf(f, this.open); out.push({ t, d, fade: 0.03, f, v, up: out.length % 2 === 1 ? !up : up, open: c.open, force: v > 0.97 || e.mark === 'ac' || e.mark === 'ma' ? 2 : v < 0.5 ? 0 : 1, touch: 'pick', seed: (i + out.length) % 2, ...o }); return out[out.length - 1]; };
+    let t = 0; const g = (e.grace || []).slice(0, 4), gd = Math.min(0.085, len / (g.length + 2)); g.forEach((f, j) => { add(t, gd, f, v0 * 0.72, { touch: j ? 'slur' : 'pick' }); t += gd; });
+    const left = len - t, U = e.up || e.freq * 1.09, D = e.down || e.freq * 0.92; let main: Stroke | null = null;
+    if (e.orn === 'tm') { const N = Math.max(2, Math.round(left / Math.max(0.062, Math.min(0.095, left / 4)))); for (let j = 0; j < N; j++) main = add(t + (j * left) / N, left / N, e.freq, v0 * (j ? 0.62 + 0.14 * Math.sin((Math.PI * j) / N) : 1)); }
+    else if (e.orn === 'tr') { const N = Math.max(2, Math.round(left / Math.max(0.068, Math.min(0.1, left / 4)))); for (let j = 0; j < N; j++) main = add(t + (j * left) / N, left / N, j % 2 ? U : e.freq, v0 * (j ? 0.86 : 1), j % 4 ? { touch: 'slur' } : {}); }
+    else {
+      const turn = left > 0.16 ? (e.orn === 'mo' ? [e.freq, D, e.freq] : e.orn === 'im' ? [e.freq, U, e.freq] : e.orn === 'tu' ? [U, e.freq, D, e.freq] : null) : null;
+      if (turn) { const s = Math.min(0.075, left / (turn.length + 1)); turn.forEach((f, j) => { const last = j === turn.length - 1; main = add(t + j * s, last ? left - j * s : s, f, v0 * (j ? 0.95 : 1), j ? { touch: 'slur' } : {}); }); }
+      else {
+        // an ornament of the player's own: the finger above touches the string just before a strong note that was reached from above or repeated
+        const q = this.E[i - 1], step = q ? q.cents - e.cents : 0; if (M === 2 && !g.length && p.weight === 2 && !p.open && left > 0.42 && q && step >= 0 && step <= 320 && hash(i + 3) > 0.35) { const s = 0.062; add(t, s, U, v0 * 0.7); t += s; main = add(t, left - s, e.freq, v0, { up }); }
+        else { main = add(t, left, e.freq, v0, { up }); if (M && p.slide && left > 0.38) { main.from = Math.max(-220, Math.min(220, p.slide)); main.slide = Math.min(0.085, 0.045 + Math.abs(p.slide) / 5000); } }
+        const long = M === 2 ? 0.95 : 1.45, stay = main.d; if (M && !held && stay > long) { // quick strokes keep a long note alive: they start softly, grow and go
+          const from = Math.max(0.5, Math.min(0.95, stay * 0.42)), N = Math.max(4, Math.round((stay - from - 0.02) / 0.082)), w = (stay - from) / N, m0 = main.t; main.d = from; main.fade = 0.02; for (let j = 0; j < N; j++) { const s = add(m0 + from + j * w, w, e.freq, v0 * (0.34 + 0.26 * Math.sin((Math.PI * (j + 0.6)) / N)), { up: j % 2 === 1, extra: true }); s.seed = (j >> 1) % 2; s.fade = 0.02; main = s; } }
+        else if (M && !p.open && stay > 0.72) main.shake = M === 2 ? 11 : 8;
+        if (M === 2 && p.last && stay > 0.9) { let low = e.freq / 2; while (low > 0 && this.open.length && low < this.open[0] * 0.99) low *= 2; if (low < e.freq * 0.99) add(Math.min(stay * 0.5, TPQ * spt), stay * 0.5, low, v0 * 0.5, { up: false, extra: true, fade: 0.4 }); }
+      }
+    }
+    // how the last stroke ends: a new note on the same course stops the string a moment before; on another course a finger is lifted, and an open string rings on
+    const z = main as Stroke | null; if (z) { if (joined && np && np.course === p.course) { z.d = Math.max(0.03, z.d - 0.009); z.fade = 0.007; } else if (p.open && M) { z.fade = joined ? 0.42 : 0.16; if (e.mark === 'st') z.fade = 0.03; } else z.fade = joined ? 0.05 : 0.045; } return out;
+  }
+  private get open(): number[] { return this.L; } private L: number[] = [];
+  /** The open strings, low to high. */
+  tune(open: number[]): this { this.L = [...open].sort((a, b) => a - b); return this; }
+}
+export const playerOf = (perf: Performance, open: number[], phrases: Phrase[], manner: Manner = 1): OudPlayer => new OudPlayer(perf, open, phrases, manner).tune(open);
+
+/** What has to be computed for a stroke: strokes that need the same are the same sound. */
+export const soundOf = (s: Stroke, kind: string): { f: number; sec: number; o: PluckOpt } => ({ f: s.f, sec: s.touch === 'slur' ? 1.1 : s.open ? 3 : s.f > 340 ? 1.5 : 2.1, o: { up: s.up, open: s.open, force: s.force, touch: s.touch, seed: s.seed, kind } });
+export const keyOf = (s: Stroke, kind: string): string => 'o' + kind[0] + s.f.toFixed(1) + (s.up ? 'u' : 'd') + (s.open ? 'o' : '') + s.force + (s.touch === 'slur' ? 's' : '') + s.seed;
+/** The bend of a stroke at a moment, as a factor of its speed. */
+export const bendAt = (s: Stroke, t: number): number => { let c = 0; if (s.from && s.slide && t < s.slide) { const x = t / s.slide; c += s.from * (1 - x * x * (3 - 2 * x)); } if (s.shake && t > 0.34) c += s.shake * Math.min(1, (t - 0.34) / 0.35) * Math.sin(2 * Math.PI * 5.1 * (t - 0.34)); return Math.pow(2, c / 1200); };
+
+/** Mixes strokes into one track, as the app plays them live. */
+export function renderVoice(list: { at: number; s: Stroke }[], fs: number, kind: string, total: number): Float32Array {
+  const y = new Float32Array(Math.ceil(total * fs)), have = new Map<string, Float32Array>();
+  for (const { at, s } of list) {
+    const key = keyOf(s, kind); let b = have.get(key); if (!b) { const q = soundOf(s, kind); have.set(key, (b = renderPluck(q.f, fs, q.sec, q.o))); } const a = Math.round((at + s.t - LEAD) * fs), hold = Math.round((s.d + LEAD) * fs), rel = s.fade * fs, bent = !!s.from || !!s.shake; let r = 0;
+    for (let i = 0; a + i < y.length; i++) { const w = i < hold ? 1 : Math.exp(-(i - hold) / rel); if (w < 6e-4) break; let v: number; if (bent) { const j = Math.floor(r), q = r - j; if (j + 1 >= b.length) break; v = b[j] * (1 - q) + b[j + 1] * q; r += bendAt(s, i / fs - LEAD); } else { if (i >= b.length) break; v = b[i]; } if (a + i >= 0) y[a + i] += v * s.v * w; }
+  }
+  return y;
+}

@@ -15,8 +15,19 @@ import type { SysId } from '../engine/maqam.ts';
 import type { Look, Newer } from '../engine/look.ts';
 import type { Goal } from '../engine/goals.ts';
 import type { WeekPlan } from '../engine/plan.ts';
+import type { Manner } from '../engine/voice.ts';
+import { type OudId, OUDS } from '../engine/oud.ts';
 
-export interface PieceRec { id: string; title: string; text: string; src?: string | null; ts: number; upd?: number; rhythm?: string; bpm?: number; map?: any; zones?: { from: number; to: number; f: number }[]; kind?: string; /** bars the reading of the picture was not sure of */ doubts?: { bar: number; why: string }[]; /** signs of the key that the picture shows and the text does not */ keyHint?: Record<string, any> | null; /** the reader that has looked at the picture last */ keySeen?: number; /** a better reading of the same picture, offered once */ fresh?: { text: string; map: any; doubts: { bar: number; why: string }[]; diff: Newer } | null;
+/** What sounds beside the melody: the click alone, the rhythm alone, the two together, or nothing. */
+export type Mode = 'metro' | 'rhythm' | 'both' | 'none';
+/** Who plays the melody: the oud of the app, the player alone, or one round each. */
+export type Who = 'oud' | 'turns' | 'me';
+/** The tempo moves by itself, up or down, after so many rounds or bars. */
+export interface Ramp { from: number; to: number; step: number; every: number; unit?: 'laps' | 'bars' }
+/** How a piece is practised. It is kept with the piece, so the next practice opens where this one stopped. */
+export interface Practice { mode?: Mode; who?: Who; /** bars that come round again, counted from 0 */ loop?: [number, number] | null; /** the whole piece comes round again */ again?: boolean; ramp?: Ramp | null }
+
+export interface PieceRec { id: string; title: string; text: string; src?: string | null; ts: number; upd?: number; /** the rhythm that goes with it: its name, with @0.5 or @2 when it is played in shorter or longer notes */ rhythm?: string; bpm?: number; prac?: Practice; map?: any; zones?: { from: number; to: number; f: number }[]; kind?: string; /** bars the reading of the picture was not sure of */ doubts?: { bar: number; why: string }[]; /** signs of the key that the picture shows and the text does not */ keyHint?: Record<string, any> | null; /** the reader that has looked at the picture last */ keySeen?: number; /** a better reading of the same picture, offered once */ fresh?: { text: string; map: any; doubts: { bar: number; why: string }[]; diff: Newer } | null;
   /** what the player decided about the piece; each one stands above what the analysis proposes */ level?: number | null; maq?: string | null; sub?: number | null; startBpm?: number | null; fav?: boolean; lists?: string[]; memo?: string;
   /** the analysis of the score, kept with the text it was made from */ look?: Look | null }
 export interface SourceRec { id: string; sig: string; name: string; size: number; type: string; kind: string; pages: Page[]; /** the file as it was given, when it is not a picture */ orig?: Page | null; thumb: string; w: number; h: number; pid: string | null; status: string; err: string; ts: number; upd?: number; cloud?: { pages: string[] } }
@@ -27,12 +38,12 @@ export interface Settings {
   staff: number; volume: number; room: number; rhythmVol: number; clickVol: number; countIn: boolean; countBars: number; accomp: 'rhythm' | 'metro' | 'none'; fill: boolean; regions: Region[];
   kits: Record<string, Partial<Record<InstId, KitSetting>>>; tempos: Record<string, number>; metro: MetroConfig; view: 'notes' | 'sheet';
   keepVideo: 'all' | 'analysis'; handCheck: boolean; name: string; level: 'new' | 'mid' | 'adv'; /** the level follows what the takes show */ autoLevel: boolean; since: string; goal: string; minutes: number; left: boolean; server: string;
-  theme: 'auto' | 'night' | 'day'; instrument: string; days: number[]; sys: SysId; maqOwn: Record<string, number[]>; click: number; setUp: boolean;
+  theme: 'auto' | 'night' | 'day'; instrument: string; days: number[]; sys: SysId; maqOwn: Record<string, number[]>; click: number; setUp: boolean; /** which oud plays, and how freely */ oud: OudId; manner: Manner;
 }
 export const DEFAULTS: Settings = {
   a4: 440, kor: 50, tuning: 'ar', custom: {}, tunerMode: 'strings', staff: 9, volume: 0.9, room: 0.16, rhythmVol: 0.62, clickVol: 0.75, countIn: true, countBars: 1, accomp: 'rhythm', fill: false, regions: [],
   kits: {}, tempos: {}, metro: defaultMetro(), view: 'sheet', keepVideo: 'all', handCheck: true, name: '', level: 'new', autoLevel: true, since: '', goal: '', minutes: 25, left: false, server: '',
-  theme: 'auto', instrument: '', days: [0, 1, 2, 3, 4, 6], sys: 'q24', maqOwn: {}, click: 1, setUp: false,
+  theme: 'auto', instrument: '', days: [0, 1, 2, 3, 4, 6], sys: 'q24', maqOwn: {}, click: 1, setUp: false, oud: 'sharqi', manner: 1,
 };
 /** `failed` says why the saved data could not be read at the start; the app then stays closed rather than look empty. */
 export const failed = signal('');
@@ -62,7 +73,7 @@ export function cleanSettings(x: any): Partial<Settings> {
   num('a4', 400, 480); num('kor', 30, 70); num('staff', 6, 14); num('volume', 0, 1.2); num('room', 0, 0.6); num('rhythmVol', 0, 1.2); num('clickVol', 0, 1.2); num('minutes', 5, 180); num('countBars', 1, 2);
   for (const k of ['countIn', 'fill', 'handCheck', 'left']) if (typeof x[k] === 'boolean') o[k] = x[k];
   for (const k of ['name', 'since', 'goal', 'server']) if (typeof x[k] === 'string') o[k] = x[k].slice(0, 300);
-  const one = (k: string, v: string[]) => { if (v.includes(x[k])) o[k] = x[k]; }; one('tuning', TUNINGS.map((t) => t.id)); one('tunerMode', ['strings', 'free']); one('accomp', ['rhythm', 'metro', 'none']); one('view', ['notes', 'sheet']); one('keepVideo', ['all', 'analysis']); one('level', ['new', 'mid', 'adv']); one('theme', ['auto', 'night', 'day']); one('sys', ['q24', 'mashriq', 'zalzal', 'turk']); num('click', 1, 4); if (typeof x.setUp === 'boolean') o.setUp = x.setUp; if (typeof x.instrument === 'string') o.instrument = x.instrument.slice(0, 80); if (Array.isArray(x.days)) o.days = x.days.filter((d: any) => Number.isInteger(d) && d >= 0 && d < 7); if (x.maqOwn && typeof x.maqOwn === 'object' && !Array.isArray(x.maqOwn)) o.maqOwn = Object.fromEntries(Object.entries(x.maqOwn).filter(([, v]) => Array.isArray(v) && v.every((n: any) => typeof n === 'number' && Math.abs(n) <= 60)));
+  const one = (k: string, v: string[]) => { if (v.includes(x[k])) o[k] = x[k]; }; one('tuning', TUNINGS.map((t) => t.id)); one('tunerMode', ['strings', 'free']); one('accomp', ['rhythm', 'metro', 'none']); one('view', ['notes', 'sheet']); one('keepVideo', ['all', 'analysis']); one('level', ['new', 'mid', 'adv']); one('theme', ['auto', 'night', 'day']); one('sys', ['q24', 'mashriq', 'zalzal', 'turk']); one('oud', OUDS.map((o) => o.id)); if ([0, 1, 2].includes(x.manner)) o.manner = x.manner; num('click', 1, 4); if (typeof x.setUp === 'boolean') o.setUp = x.setUp; if (typeof x.instrument === 'string') o.instrument = x.instrument.slice(0, 80); if (Array.isArray(x.days)) o.days = x.days.filter((d: any) => Number.isInteger(d) && d >= 0 && d < 7); if (x.maqOwn && typeof x.maqOwn === 'object' && !Array.isArray(x.maqOwn)) o.maqOwn = Object.fromEntries(Object.entries(x.maqOwn).filter(([, v]) => Array.isArray(v) && v.every((n: any) => typeof n === 'number' && Math.abs(n) <= 60)));
   for (const k of ['custom', 'kits', 'tempos']) if (x[k] && typeof x[k] === 'object' && !Array.isArray(x[k])) o[k] = x[k]; if (Array.isArray(x.regions)) o.regions = x.regions.filter((r: any) => typeof r === 'string');
   if (x.metro && typeof x.metro.bpm === 'number' && Array.isArray(x.metro.accents)) o.metro = { ...defaultMetro(), ...x.metro, ramp: { ...defaultMetro().ramp, ...(x.metro.ramp || {}) } };
   // names used by version 2
@@ -92,11 +103,13 @@ export function forget() { clearTimeout(saveT); ready.value = false; settings.va
 const swap = <T extends { id: string }>(a: T[], r: T): T[] => (a.some((x) => x.id === r.id) ? a.map((x) => (x.id === r.id ? r : x)) : [r, ...a]);
 /** The name of the piece also stands in its text. */
 export const named = (text: string, title: string) => (/^title:/im.test(text) ? text.replace(/^title:.*$/im, () => 'title: ' + title) : 'title: ' + title + '\n' + text);
-export async function savePiece(p: PieceRec) { await db.put('pieces', p); pieces.value = swap(pieces.value, { ...p }); }
+/** The app knows a change at once and writes it then: whoever reads the record in between already sees it. When it cannot be written, the old one comes back. */
+async function saveAs<T extends { id: string }>(s: Store, sig: { value: T[] }, r: T) { const was = sig.value.find((x) => x.id === r.id), now = { ...r }; sig.value = swap(sig.value, now); try { await db.put(s, { ...r }); } catch (e) { if (sig.value.some((x) => x === now)) sig.value = was ? swap(sig.value, was) : sig.value.filter((x) => x.id !== r.id); throw e; } }
+export const savePiece = (p: PieceRec) => saveAs('pieces', pieces, p);
 export async function addPiece(title: string, text: string, o: Partial<PieceRec> = {}): Promise<PieceRec> { const p: PieceRec = { id: newId('p'), title, text, ts: Date.now(), ...o }; await savePiece(p); setCur(p.id); if (p.src) await patchSource(p.src, { pid: p.id, status: 'read', err: '' }); return p; }
 export async function removePiece(id: string) { const p = pieceById(id); await db.del('pieces', id); pieces.value = pieces.value.filter((x) => x.id !== id); if (p?.src) await removeSource(p.src); if (curPiece.value === id) setCur(pieces.value[0]?.id || null); }
 export function setCur(id: string | null) { curPiece.value = id; db.put('kv', { id: 'cur', v: id }).catch(() => {}); }
-export async function saveSource(s: SourceRec) { await db.put('psrc', s); sources.value = swap(sources.value, s); }
+export const saveSource = (s: SourceRec) => saveAs('psrc', sources, s);
 export async function patchSource(id: string, p: Partial<SourceRec>) { const r = await db.patch('psrc', id, p); if (r) sources.value = swap(sources.value, r); return r as SourceRec | null; }
 export async function removeSource(id: string) { await db.del('psrc', id); sources.value = sources.value.filter((s) => s.id !== id); }
 export async function saveTake(t: TakeRec) { await db.put('analyses', t); takes.value = swap(takes.value, { ...t }).sort(by); }
@@ -109,7 +122,7 @@ export async function removeVideo(id: string) { await db.del('vblob', id, true);
 export const remote = { fetchFile: null as null | ((id: string) => Promise<Blob>) };
 /** Video bytes: from the device, else once from the account or server when it holds a copy. */
 export async function videoBlob(id: string | null | undefined): Promise<Blob | null> { if (!id) return null; const r = await db.get('vblob', id); if (r?.blob) return blobOf(r.blob); const a = videos.value.find((v) => v.id === id)?.cloud?.asset; if (!a || !remote.fetchFile) return null; try { const b = await remote.fetchFile(a); db.put('vblob', { id, blob: b }, true).catch(() => {}); return b; } catch { return null; } }
-export async function saveDrill(d: Drill) { await db.put('drills', d); drills.value = swap(drills.value, { ...d }); }
+export const saveDrill = (d: Drill) => saveAs('drills', drills, d);
 export async function removeDrill(id: string) { await db.del('drills', id); drills.value = drills.value.filter((d) => d.id !== id); }
 export async function saveRhythm(r: Iqa) { await db.put('rhythms', r as any); rhythms.value = swap(rhythms.value, { ...r }); setOwnRhythms(rhythms.value); }
 export async function removeRhythm(id: string) { await db.del('rhythms', id); rhythms.value = rhythms.value.filter((r) => r.id !== id); setOwnRhythms(rhythms.value); }
@@ -117,6 +130,7 @@ const keep = <T>(id: string, sig: { value: T }) => (v: T) => { sig.value = v; db
 export const setWeek = keep<WeekPlan | null>('week', week), setGoals = keep<Goal[]>('goals', goals), setLists = keep<List[]>('lists', lists), addEar = (t: EarTest) => keep<EarTest[]>('ear', ear)([...ear.value, t].slice(-240));
 /** Changes a few fields of a piece without touching what another screen changed meanwhile. */
 export async function editPiece(id: string, p: Partial<PieceRec>) { const r = pieceById(id); if (r) await savePiece({ ...r, ...p }); }
+export const editPractice = (id: string, p: Partial<Practice>) => { const r = pieceById(id); return r ? savePiece({ ...r, prac: { ...r.prac, ...p } }) : Promise.resolve(); };
 export function setPlan(p: DayPlan | null) { plan.value = p; db.put('kv', { id: 'plan', v: p }).catch(() => {}); }
 export function setChat(c: ChatMsg[]) { chat.value = c.slice(-80); db.put('kv', { id: 'chat', v: chat.value }).catch(() => {}); }
 /** Practice is logged when it lasted at least twenty seconds. Pieces of the same kind within five minutes are joined. */

@@ -108,11 +108,11 @@ export function importMidi(u: Uint8Array, want?: string): ImportResult {
   return { piece, info: { kind: 'midi', parts: f.tracks.map((t, i) => ({ id: String(i), name: t.name, notes: t.notes.length })), part: String(ti), notes: out } };
 }
 
-/** Writes a performance as a one-track MIDI file, quarter tones as pitch bend. */
+/** Writes a performance as a one-track MIDI file, quarter tones as pitch bend. The format has no oud, and a file that names no instrument is played on a piano: it asks for the nylon guitar, the nearest plucked string. */
 export function writeMidi(perf: Performance, bpm: number, meter: Meter, name = 'Mizan'): Uint8Array {
   const b: number[] = [], vlq = (n: number) => { const s = [n & 127]; while ((n >>= 7)) s.unshift((n & 127) | 128); return s; };
   const us = Math.round(60000000 / bpm), nm = [...new TextEncoder().encode(name)].slice(0, 100);
-  b.push(0, 0xff, 3, nm.length, ...nm, 0, 0xff, 0x51, 3, (us >> 16) & 255, (us >> 8) & 255, us & 255, 0, 0xff, 0x58, 4, meter[0], Math.round(Math.log2(meter[1])), 24, 8);
+  b.push(0, 0xff, 3, nm.length, ...nm, 0, 0xff, 0x51, 3, (us >> 16) & 255, (us >> 8) & 255, us & 255, 0, 0xff, 0x58, 4, meter[0], Math.round(Math.log2(meter[1])), 24, 8, 0, 0xc0, 24);
   let t = 0, bend = 8192;
   perf.events.forEach((e) => {
     const key = Math.round(e.cents / 100 - 1e-9), off = e.cents / 100 - key, w = Math.round(8192 + (off / 2) * 8192); let d = e.tick - t;

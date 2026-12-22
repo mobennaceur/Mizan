@@ -11,8 +11,8 @@ export const PLACES: Place[] = [
 ];
 export const TABS = PLACES.filter((p) => p.group === 'main').map((p) => p.id);
 /** Which section a screen belongs to: it stays lit in the menu while the screen is open. */
-export const UNDER: Record<string, string> = { read: 'pieces', piece: 'pieces', card: 'pieces', record: 'studio', take: 'progress', compare: 'progress', drill: 'drills', trainer: 'drills', rhythm: 'rhythms', makerhythm: 'rhythms', maqam: 'maqamat', chat: 'coach' };
-const DEPTH: Record<string, number> = { home: 0, pieces: 0, studio: 0, maqamat: 0, coach: 0, plan: 1, drills: 1, progress: 1, sessions: 1, tuner: 1, metro: 1, rhythms: 1, settings: 1, account: 1, files: 1, card: 1, maqam: 1, take: 1, chat: 1, rhythm: 2, piece: 2, read: 2, record: 2, drill: 2, trainer: 2, compare: 2, makerhythm: 3 };
+export const UNDER: Record<string, string> = { read: 'pieces', piece: 'pieces', train: 'pieces', card: 'pieces', record: 'studio', take: 'progress', compare: 'progress', drill: 'drills', trainer: 'drills', rhythm: 'rhythms', makerhythm: 'rhythms', maqam: 'maqamat', chat: 'coach' };
+const DEPTH: Record<string, number> = { home: 0, pieces: 0, studio: 0, maqamat: 0, coach: 0, plan: 1, drills: 1, progress: 1, sessions: 1, tuner: 1, metro: 1, rhythms: 1, settings: 1, account: 1, files: 1, card: 1, maqam: 1, take: 1, chat: 1, rhythm: 2, train: 2, piece: 3, read: 2, record: 2, drill: 2, trainer: 2, compare: 2, makerhythm: 3 };
 export const route = signal<Route>(parse(typeof location === 'undefined' ? '' : location.hash)), motion = signal<'push' | 'pop' | 'fade'>('fade');
 const guards = new Set<() => boolean>(), stack: string[] = []; let cur = '#/home';
 /** A screen may close its own sheet first when the user goes back. */

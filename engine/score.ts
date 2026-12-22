@@ -37,8 +37,10 @@ export interface PerfEvent {
 }
 export interface Performance {
   events: PerfEvent[]; bars: number; totalTicks: number; order: number[]; pass: number[]; passLabels: string[];
-  segs: [number, number][]; barTicks: number[]; meters: Meter[];
+  segs: [number, number][]; /** where each bar starts, in playing order */ barTicks: number[]; meters: Meter[];
 }
+/** The bar, in playing order, that holds a tick: which one it is, where it starts and where it ends. */
+export function barHolding(p: Performance, k: number): { i: number; from: number; to: number } { const B = p.barTicks; let a = 0, b = B.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (B[m] <= k) a = m; else b = m - 1; } return { i: Math.max(0, a), from: B[a] ?? 0, to: B[a + 1] ?? p.totalTicks }; }
 
 export const STEP_SEMI: Record<Step, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 export const STEP_IDX: Record<Step, number> = { C: 0, D: 1, E: 2, F: 3, G: 4, A: 5, B: 6 };

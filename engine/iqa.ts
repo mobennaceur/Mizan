@@ -1,6 +1,6 @@
 /* Library of rhythmic cycles (iqa'at): Mashriq, Tunisia, Algeria, Morocco, plus the user's own.
-   Every cycle carries the state of its notation: 'doc' = strokes found in published notations (MaqamWorld, Frishkopf 2009,
-   Play Darbuka library), 'meter' = the meter is documented and the strokes are a plain teaching form on it,
+   Every cycle carries the state of its notation: 'doc' = strokes found in published notations (MaqamWorld, Frishkopf 2009, Jas's
+   Middle Eastern Rhythm List, Play Darbuka library), 'meter' = the meter is documented and the strokes are a plain teaching form on it,
    'draft' = a first form still to be corrected by ear. Nothing is presented as documented when it is not. */
 import { TPQ, type Meter, type Piece, performance, barTicksOf } from './score.ts';
 import { INSTRUMENTS, instById, type InstId, rng, renderStroke } from './percussion.ts';
@@ -43,18 +43,18 @@ export const LIBRARY: Iqa[] = [
   R('masmudi_saghir', 'مصمودي صغير', 'mashriq', [4, 4], 24, 'DD.TD.T.', [56, 100, 72], 'doc', 'هيكله هو هيكل البلدي، ويُعزف أبطأ في الأغنية الكلاسيكية', { kit: ['darbuka', 'riqq', 'daff'] }),
   R('saidi', 'صعيدي', 'mashriq', [4, 4], 24, 'DT.DD.T.', [80, 130, 104], 'doc', 'دمّان في وسط الدورة، من صعيد مصر', { alt: 'سعيدي', kit: ['darbuka', 'tabl', 'riqq'], parts: { tabl: 'DT.DD.T.' } }),
   R('wahda', 'وحدة', 'mashriq', [4, 4], 24, 'D..T..T.', [48, 100, 72], 'doc', 'دم واحد في أول الدورة، هادئ وواسع'),
-  R('wahda_kabira', 'واحدة كبيرة', 'mashriq', [8, 4], 24, 'D..T..T.D...T...', [56, 104, 76], 'doc', 'دورة من ثمانية، للطرب والأغنية الطويلة', { alt: 'وحدة طويلة', kit: ['darbuka', 'riqq', 'daff'] }),
-  R('masmudi_kabir', 'مصمودي كبير', 'mashriq', [8, 4], 48, 'DD.TD.TT', [66, 130, 92], 'doc', 'ثمانية أزمنة، من أوزان الموشح والدور', { kit: ['darbuka', 'riqq', 'daff'] }),
+  R('wahda_kabira', 'وحدة كبيرة', 'mashriq', [8, 4], 24, 'D..T..T.D...T...', [56, 104, 76], 'doc', 'دورة من ثمانية، للطرب والأغنية الطويلة', { alt: 'واحدة كبيرة، وحدة طويلة', kit: ['darbuka', 'riqq', 'daff'] }),
+  R('masmudi_kabir', 'مصمودي كبير', 'mashriq', [8, 4], 48, 'DD.TD.TT', [66, 130, 92], 'doc', 'ثمانية أزمنة، من أوزان الموشح والدور', { alt: 'مصمودي', kit: ['darbuka', 'riqq', 'daff'] }),
   R('chiftetelli', 'شفتتلي', 'mashriq', [8, 4], 24, 'D..T..T.D.D.T...', [56, 110, 80], 'doc', 'للتقسيم الموقّع والرقص البطيء', { alt: 'تقسيم', kit: ['darbuka', 'sagat'], parts: { sagat: 'o..o..x.o.o.x...' } }),
   R('malfuf', 'ملفوف', 'mashriq', [2, 4], 12, 'D..T..T.', [80, 170, 116], 'doc', 'دورة قصيرة مقسومة ثلاثة ثم ثلاثة ثم اثنين'),
-  R('laff', 'لفّ', 'mashriq', [2, 4], 12, 'D..T..TK', [100, 180, 138], 'doc', 'اسم الملفوف في مصر، ويُعزف أسرع', { kit: ['darbuka', 'tabl', 'sagat'], parts: { tabl: 'D.....T.', sagat: 'o..x..x.' } }),
+  R('laff', 'لف', 'mashriq', [2, 4], 12, 'D..T..TK', [100, 180, 138], 'doc', 'اسم الملفوف في مصر، ويُعزف أسرع', { kit: ['darbuka', 'tabl', 'sagat'], parts: { tabl: 'D.....T.', sagat: 'o..x..x.' } }),
   R('ayyub', 'أيوب', 'mashriq', [2, 4], 12, 'D..KD.T.', [76, 160, 104], 'doc', 'ثنائي متواصل، يُعرف في الزار', { kit: ['darbuka', 'daff'] }),
-  R('fallahi', 'فلّاحي', 'mashriq', [2, 4], 12, 'DTKTD.T.', [90, 170, 126], 'doc', 'مقسوم مضغوط، من ريف مصر', { kit: ['darbuka', 'tabl', 'riqq'] }),
+  R('fallahi', 'فلاحي', 'mashriq', [2, 4], 12, 'DTKTD.T.', [90, 170, 126], 'doc', 'مقسوم مضغوط، من ريف مصر', { kit: ['darbuka', 'tabl', 'riqq'] }),
   R('khaliji', 'خليجي', 'mashriq', [2, 4], 12, 'D..D..T.', [76, 150, 104], 'doc', 'من الجزيرة العربية، دمّان ثم تك', { kit: ['tabl', 'daff', 'claps'], lead: 'tabl', parts: { claps: '..X..X.X' } }),
-  R('nawari', 'نواري (دبكة)', 'mashriq', [4, 4], 24, 'TD.TD.T.', [90, 160, 122], 'doc', 'يبدأ بالتك، وهو إيقاع الدبكة في الشام', { alt: 'كاتاكوفتي', kit: ['darbuka', 'tabl', 'claps'], parts: { tabl: '.D..D.T.', claps: '..X...X.' } }),
+  R('nawari', 'دبكة (نواري)', 'mashriq', [4, 4], 24, 'TD.TD.T.', [90, 160, 122], 'doc', 'يبدأ بالتك، وهو إيقاع الدبكة في الشام', { alt: 'نواري، كاتاكوفتي', kit: ['darbuka', 'tabl', 'claps'], parts: { tabl: '.D..D.T.', claps: '..X...X.' } }),
   R('sudasi', 'دبكة سداسية', 'mashriq', [6, 4], 24, 'D.TDD.TDD.T.', [90, 160, 120], 'doc', 'دورة من ستة، لدبكات لبنان وفلسطين', { kit: ['tabl', 'darbuka', 'claps'], lead: 'tabl', parts: { claps: '..X...X...X.' } }),
-  R('zaffa', 'زفّة', 'mashriq', [4, 4], 24, 'DT.TDTT.', [80, 140, 104], 'doc', 'مشية العرس في مصر', { kit: ['tabl', 'riqq', 'daff'], lead: 'tabl' }),
-  R('waltz', 'فالس', 'mashriq', [3, 4], 24, 'D.T.T.', [90, 190, 138], 'doc', 'ثلاثي بسيط: دم ثم تكّان'),
+  R('zaffa', 'زفة', 'mashriq', [4, 4], 12, 'D.TKT.T.D.T.T...', [70, 130, 96], 'doc', 'مشية العرس في مصر، بدم ثقيل وتكّات متقاربة', { kit: ['tabl', 'riqq', 'daff'], lead: 'tabl', parts: { riqq: 'DjTKTjTjDjTjTjjj' } }),
+  R('waltz', 'فالس شرقي', 'mashriq', [3, 4], 24, 'D.T.T.', [90, 190, 138], 'doc', 'ثلاثي بسيط: دم ثم تكّان', { alt: 'فالس', kit: ['darbuka', 'riqq', 'daff'] }),
   R('jurjina', 'جورجينا', 'mashriq', [10, 8], 24, 'D.TT.D.T..', [160, 340, 230], 'doc', 'عشرة سريعة مقسومة ثلاثة واثنين واثنين وثلاثة، من العراق', { beat: 24, kit: ['darbuka', 'riqq'] }),
   R('chobi', 'جوبي', 'mashriq', [4, 4], 24, 'DD.DT.T.', [90, 150, 116], 'doc', 'دبكة عراقية', { kit: ['tabl', 'darbuka', 'claps'], lead: 'tabl', parts: { claps: '..X...X.' } }),
   R('sunbati', 'وحدة سنباطي', 'mashriq', [4, 4], 12, 'D..T..T.D...T...', [40, 90, 60], 'doc', 'وحدة موسّعة من ألحان السنباطي'),
@@ -67,10 +67,31 @@ export const LIBRARY: Iqa[] = [
   R('yuruk', 'يورك سماعي', 'muwashshah', [6, 8], 24, 'DTTDT.', [60, 130, 88], 'doc', 'ستة سريعة، لخانة السماعي الرابعة', { beat: 72 }),
   R('aqsaq', 'أقصاق', 'muwashshah', [9, 8], 24, 'D.T.D.TTT', [140, 320, 220], 'doc', 'تسعة مقسومة اثنين واثنين واثنين وثلاثة', { beat: 24 }),
   R('dawr_hindi', 'دور هندي', 'muwashshah', [7, 8], 24, 'DTTD.T.', [140, 300, 210], 'doc', 'سبعة مقسومة ثلاثة ثم أربعة', { beat: 24 }),
-  R('nawakht', 'نوخت', 'muwashshah', [7, 4], 48, 'D.TD.TT', [60, 130, 88], 'doc', 'سبعة بطيئة، من أوزان الموشح', { kit: ['riqq', 'daff'], lead: 'riqq' }),
+  R('nawakht', 'نواخت', 'muwashshah', [7, 4], 48, 'D.TD.TT', [60, 130, 88], 'doc', 'سبعة بطيئة، من أوزان الموشح', { alt: 'نوخت', kit: ['riqq', 'daff'], lead: 'riqq' }),
   R('muhajjar', 'محجّر', 'muwashshah', [14, 4], 48, 'DDD.T.D.T.T.TT', [66, 130, 92], 'doc', 'أربعة عشر زمنًا', { kit: ['riqq', 'daff'], lead: 'riqq' }),
   R('murabba', 'مربّع', 'muwashshah', [13, 4], 48, 'DTTD.T.T.TTD.', [66, 130, 92], 'doc', 'ثلاثة عشر زمنًا', { kit: ['riqq', 'daff'], lead: 'riqq' }),
   R('mukhammas', 'مخمّس', 'muwashshah', [16, 4], 48, 'D.D.D.T.T.TTD.TT', [66, 130, 92], 'doc', 'ستة عشر زمنًا', { kit: ['riqq', 'daff'], lead: 'riqq' }),
+  R('sankin', 'سنكين سماعي', 'muwashshah', [6, 4], 48, 'DTTDT.', [60, 130, 90], 'doc', 'ستة أزمنة بطيئة', { alt: 'سنگين سماعي، سماعي سنكين', kit: ['riqq', 'daff'], lead: 'riqq' }),
+  R('samai_aqsaq', 'سماعي أقصاق', 'muwashshah', [10, 8], 24, 'D.TKD.T.T.', [110, 280, 180], 'doc', 'عشرة أسرع من السماعي الثقيل', { beat: 24, kit: ['darbuka', 'riqq'] }),
+  R('samai_tayir', 'سماعي طائر', 'muwashshah', [3, 8], 24, 'DTT', [150, 330, 230], 'doc', 'ثلاثة سريعة، للخانة الرابعة وللموشح الخفيف', { beat: 24, alt: 'سماعي سريع' }),
+  R('saraband', 'سماعي سربند', 'muwashshah', [3, 8], 24, 'D.T', [150, 330, 220], 'doc', 'ثلاثة خفيفة: دم ثم تك في آخرها', { beat: 24, alt: 'سربند' }),
+  R('thurayya', 'ثريا', 'muwashshah', [5, 8], 24, 'D.T.T', [120, 280, 190], 'doc', 'خمسة عرجاء', { beat: 24, alt: 'أعرج، ثرية' }),
+  R('awis', 'عويص', 'muwashshah', [11, 8], 24, 'D.TD.TKDD.T', [120, 280, 190], 'doc', 'أحد عشر، من أوزان الموشح', { beat: 24, alt: 'أويس', kit: ['riqq', 'darbuka'], lead: 'riqq' }),
+  R('dharafat', 'ظرافات', 'muwashshah', [13, 8], 24, 'D..T..D.DDT..', [120, 290, 200], 'doc', 'ثلاثة عشر سريعة', { beat: 24, alt: 'ظرفات، زرافات', kit: ['riqq', 'darbuka'], lead: 'riqq' }),
+  R('mukhammas_arabi', 'مخمس عربي', 'muwashshah', [8, 4], 48, 'DTD.T.TT', [66, 130, 92], 'doc', 'ثمانية أزمنة', { kit: ['riqq', 'daff'], lead: 'riqq' }),
+  R('aghar_aqsaq', 'أغر أقصاق', 'muwashshah', [9, 4], 48, 'D.TKD.T.T', [70, 150, 104], 'doc', 'تسعة أزمنة بطيئة', { alt: 'آغر أقصاق', kit: ['riqq', 'daff'], lead: 'riqq' }),
+  R('nim_rawan', 'نيم روان', 'muwashshah', [9, 4], 24, 'D.D.T.T.D.DDT...T.', [66, 130, 92], 'doc', 'تسعة أزمنة، نصف الروان', { alt: 'نيم دور روان', kit: ['riqq', 'daff'], lead: 'riqq' }),
+  R('mudawwar', 'مدور مصري', 'muwashshah', [12, 4], 48, 'D.T.DDD...T.', [66, 130, 92], 'doc', 'اثنا عشر زمناً', { alt: 'مدوّر', kit: ['riqq', 'daff'], lead: 'riqq' }),
+  R('rawan', 'دور روان', 'muwashshah', [13, 4], 48, 'DTTD.DDT.T.D.', [66, 130, 92], 'doc', 'ثلاثة عشر زمناً، كما يُروى في حلب', { alt: 'روان حلبي', kit: ['riqq', 'daff'], lead: 'riqq' }),
+  R('sitt_ashar', 'ستة عشر حلبي', 'muwashshah', [16, 4], 24, 'D.T.D.T.D.T.D.DDT.D.T.T.D...T.K.', [66, 130, 92], 'doc', 'ستة عشر زمناً، كما يُروى في حلب', { alt: 'سته عشر', kit: ['riqq', 'daff'], lead: 'riqq' }),
+  R('nim_dawr', 'نيم دور', 'muwashshah', [18, 4], 24, 'D.T.D.DDT.T.D.T.T.DDT.T.T...T...T.T.', [66, 130, 92], 'doc', 'ثمانية عشر زمناً، كما يُروى في الشام', { kit: ['riqq', 'daff'], lead: 'riqq' }),
+  R('awfar', 'أوفر مصري', 'muwashshah', [19, 4], 24, 'D...D.......T...T...D...D.T...T.......', [66, 130, 92], 'doc', 'تسعة عشر زمناً', { alt: 'أوفر', kit: ['riqq', 'daff'], lead: 'riqq' }),
+  R('rahaj', 'رهج', 'muwashshah', [22, 4], 24, 'D...D...T...D...D...T.T.D..T..T.T...T.T.D...', [66, 130, 92], 'doc', 'اثنان وعشرون زمناً', { kit: ['riqq', 'daff'], lead: 'riqq' }),
+  R('shanbar', 'شنبر حلبي', 'muwashshah', [24, 4], 24, 'D.T.D.DDT...T...T.T.D...T.T.D...T...T.T.D...T.T.', [66, 130, 92], 'doc', 'أربعة وعشرون زمناً', { alt: 'شنبر', kit: ['riqq', 'daff'], lead: 'riqq' }),
+  R('dawr_kabir', 'دور كبير حلبي', 'muwashshah', [28, 4], 24, 'D.T.D.DDT.T.D.T.T.DDT...T...T...T.T.D...T.T.D...T...T.T.', [66, 130, 92], 'doc', 'ثمانية وعشرون زمناً', { alt: 'دور كبير', kit: ['riqq', 'daff'], lead: 'riqq' }),
+  R('turki_darb', 'ترك ضرب', 'muwashshah', [29, 4], 48, 'D...T.T.D.T.D.DDT.DTKD.T.D.TT', [70, 140, 100], 'doc', 'تسعة وعشرون زمناً، كما يُروى في الشام', { alt: 'تركي ضرب', kit: ['riqq', 'daff'], lead: 'riqq' }),
+  R('sittat_ashar', 'ستة عشر مصري', 'muwashshah', [32, 4], 48, 'D.T.D.T.D.T.D.D.T.D.T.T.D...T.T.', [70, 140, 100], 'doc', 'اثنان وثلاثون زمناً، من الأوزان الطويلة', { alt: 'ستة عشر', kit: ['riqq', 'daff'], lead: 'riqq' }),
+  R('warshan', 'ورشان عربي', 'muwashshah', [32, 4], 48, 'D...T.D...T.D...T.T.D.DDT...T.T.', [70, 140, 100], 'doc', 'اثنان وثلاثون زمناً', { alt: 'ورشان', kit: ['riqq', 'daff'], lead: 'riqq' }),
   /* ---- Tunisia ---- */
   R('tn_msaddar', 'مصدّر تونسي', 'tunisia', [6, 4], 24, 'D...T.T.D.T.', [40, 80, 54], 'meter', 'افتتاح النوبة، ستة بطيئة', { genre: 'مالوف', kit: ['tar', 'naqqarat', 'darbuka'], lead: 'tar' }),
   R('tn_btayhi', 'بطايحي تونسي', 'tunisia', [4, 4], 24, 'D.TTD.T.', [44, 92, 62], 'meter', 'رباعي بطيء، عماد القسم الأول من النوبة', { genre: 'مالوف', kit: ['tar', 'naqqarat', 'darbuka'], lead: 'tar' }),
@@ -112,7 +133,28 @@ export const LIBRARY: Iqa[] = [
 let own: Iqa[] = [];
 export const setOwnRhythms = (list: Iqa[]) => { own = list; };
 export const allRhythms = (): Iqa[] => LIBRARY.concat(own);
-export const rhythmById = (id: string): Iqa | null => allRhythms().find((r) => r.id === id) || (id && id.startsWith('plain:') ? plain(id.slice(6).split('/').map(Number) as Meter) : null);
+/** The time signatures a cycle is played in: the same strokes in notes half as long, as written, or twice as long. */
+export type Width = 0.5 | 1 | 2;
+export function meterAt([n, d]: Meter, k: Width): Meter { return (k === 1 ? [n, d] : k === 2 ? (d >= 8 ? [n, d / 2] : [n * 2, d]) : d >= 8 ? [n, d * 2] : n === 2 ? [2, 8] : n % 4 === 0 ? [n / 2, d] : [n, d * 2]) as Meter; }
+/** The widths that make a time signature players use; the very long cycles stay as they are. */
+export const widthsOf = (r: Iqa): Width[] => (r.audio || r.id.startsWith('plain:') ? [1] : ([0.5, 1, 2] as Width[]).filter((k) => k === 1 || (r.slot * k >= 6 && cycleTicks(r) * k <= 16 * TPQ && cycleTicks(r) * k >= 48)));
+export function stretch(r: Iqa, k: Width): Iqa {
+  if (k === 1) return r; const meter = meterAt(r.meter, k), same = meter[1] === r.meter[1], beat = same ? r.beat : r.beat * k, f = (same ? k : 1) * (k === 2 ? 0.65 : 1.54), [lo, hi, at] = r.tempo; // heard slower in long notes and faster in short ones, though not by the whole half
+  return { ...r, id: baseId(r.id) + '@' + k, meter, slot: r.slot * k, beat, tempo: [Math.round(Math.min(lo, lo * f)), Math.round(Math.max(hi, hi * f)), Math.round(at * f)] };
+}
+export const baseId = (id: string): string => id.split('@')[0];
+export const widthOf = (id: string): Width => (({ '0.5': 0.5, '2': 2 }) as Record<string, Width>)[id.split('@')[1]] || 1;
+/** A cycle by its name. «maqsum@2» is the maqsum in notes twice as long. */
+export function rhythmById(id: string): Iqa | null {
+  if (!id) return null; const b = baseId(id), r = allRhythms().find((x) => x.id === b) || (b.startsWith('plain:') ? plain(b.slice(6).split('/').map(Number) as Meter) : null), k = widthOf(id); return r && k !== 1 && widthsOf(r).includes(k) ? stretch(r, k) : r;
+}
+/** Names are compared without the article, the vowel signs and the letters that are written in more than one way. */
+export const foldName = (s: string): string => s.replace(/[أإآ]/g, 'ا').replace(/[ًٌٍَُِّْـ]/g, '').replace(/ة/g, 'ه').replace(/ى/g, 'ي').split(/\s+/).map((w) => w.replace(/^ال(?=..)/, '')).join(' ').trim();
+export const findRhythms = (list: Iqa[], q: string): Iqa[] => { const f = foldName(q); return f ? list.filter((r) => foldName(r.ar + ' ' + (r.alt || '') + ' ' + (r.genre || '') + ' ' + r.meter.join('/')).includes(f)) : list; };
+/** Where a cycle and the bars of a piece come together. Beyond a few bars they do not belong to each other, and the player is told so. */
+export function meets(r: Iqa, meter: Meter): { ok: boolean; every: number } {
+  const c = Math.round(cycleTicks(r)), b = Math.round(barTicksOf(meter)), g = (x: number, y: number): number => (y ? g(y, x % y) : x), every = c / g(c, b); return { ok: c % b === 0 || b % c === 0, every };
+}
 
 export const cycleTicks = (r: Iqa): number => r.base.length * r.slot;
 /** Beats per minute of the rhythm's own beat, as quarter notes per minute. */
@@ -212,7 +254,7 @@ export function candidates(meter: Meter, region?: Region): Iqa[] {
   return out.length ? out : [plain(meter)];
 }
 export interface RhythmFit { rhythm: Iqa; score: number; reasons: string[]; dumHit: number; dumTotal: number; onGridPct: number }
-const PRIOR: Record<string, number> = { maqsum: 0.85, baladi: 0.8, saidi: 0.65, wahda: 0.65, malfuf: 0.8, ayyub: 0.75, samai_thaqil: 0.95, waltz: 0.7, samai_darij: 0.75, yuruk: 0.8, tn_btayhi: 0.6, tn_barwal: 0.55, tn_khatm: 0.55, dz_berwali: 0.6, ma_chaabi: 0.6, masmudi_kabir: 0.6, fallahi: 0.7 };
+const PRIOR: Record<string, number> = { maqsum: 0.85, baladi: 0.8, saidi: 0.65, wahda: 0.65, malfuf: 0.8, ayyub: 0.75, samai_thaqil: 0.95, samai_aqsaq: 0.05, waltz: 0.7, samai_darij: 0.75, yuruk: 0.8, tn_btayhi: 0.6, tn_barwal: 0.55, tn_khatm: 0.55, dz_berwali: 0.6, ma_chaabi: 0.6, masmudi_kabir: 0.6, fallahi: 0.7 };
 const SRC_BONUS: Record<Source, number> = { doc: 0.03, meter: 0.01, draft: -0.02, user: 0.02 };
 
 /** Ranks the cycles that fit the meter by how the melody falls on their strokes. Regions the user prefers get a small lead. */
@@ -243,7 +285,7 @@ export function suggest(piece: Piece, bpm = piece.bpm, prefer: Region[] = []): R
     const f4 = Math.exp(-Math.pow(Math.log(drumRate / melRate) - Math.log(0.7), 2) / 1.3);
     const hl = near(mod(last.tick - origin, C)), f5 = !hl ? 0 : hl.s === 'D' ? 1 : 0.6;
     const q = fromQuarterBpm(r, bpm), [lo, hi] = r.tempo, ft = q >= lo && q <= hi ? 1 : Math.exp(-2.5 * Math.pow(Math.log2(q < lo ? q / lo : q / hi), 2));
-    const score = 0.3 * f1 + 0.29 * f2 + 0.1 * f4 + 0.05 * f5 + 0.16 * ft + 0.07 * (PRIOR[r.id] ?? 0.45) + SRC_BONUS[r.src] + (prefer.includes(r.region) ? 0.05 : 0);
+    const score = 0.3 * f1 + 0.29 * f2 + 0.1 * f4 + 0.05 * f5 + 0.16 * ft + 0.07 * (PRIOR[r.id] ?? 0.45) + SRC_BONUS[r.src] + (prefer.includes(r.region) ? 0.05 : 0) - (C > 16 * TPQ ? 0.05 : 0);
     const bars = C / bt, reasons: string[] = [];
     reasons.push(bars === 1 ? 'دورته مازورة كاملة من ' + meter[0] + '/' + meter[1] : bars > 1 ? 'دورته ' + (bars === 2 ? 'مازورتان' : bars + ' مازورات') + ' من ' + meter[0] + '/' + meter[1] : 'تتكرر دورته ' + (Math.round(1 / bars) === 2 ? 'مرتين' : Math.round(1 / bars) + ' مرات') + ' في المازورة');
     if (dt) reasons.push(dh + ' من ' + dt + ' ضربة دم تقع على بداية نغمة');

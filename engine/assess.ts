@@ -2,7 +2,7 @@
    Two rules hold everywhere: a judgement needs evidence in the sound, and a doubtful detection never becomes a heavy fault. */
 import { mean, median, resample, std, medfilt } from './dsp.ts';
 import { TPQ, type Acc, type Meter, type Performance, type PerfEvent, type Step, noteName, pitchSettings, spell } from './score.ts';
-import { clickGrid, combSeries, evidence, exactOnset, fineCents, type Grid, type Hearing, listen, pause, type Pluck, probe, ownNoise } from './listen.ts';
+import { clickGrid, combSeries, evidence, exactOnset, fineCents, bandEnergy, ownOnset, slopeOf, type Grid, type Hearing, listen, pause, type Pluck, probe, ownNoise } from './listen.ts';
 
 export type Conf = 'high' | 'mid' | 'low';
 export interface NoteGrade {
@@ -146,6 +146,10 @@ export async function assess(pcm: Float32Array, sr: number, perf: Performance, o
     const j = m.pick[i], p = j >= 0 ? pl[j] : null; if (n.t == null || (p && (p.tone >= 0.7 || (n.ev < 0.62 && p.conf > 0.16 && p.harm > 0.7)))) return; let nx = duration; for (let k = i + 1; k < N; k++) if (notes[k].t != null) { nx = notes[k].t!; break; }
     if (probe(h, n.t, Math.min(0.2, nx - n.t), freqs[pk[i]]).own < 0.5) { n.miss = true; n.t = null; n.ev = 0; m.pick[i] = -1; }
   });
+  // A drum struck just before a note gives that note its own moment. The partials of the string come in a little after the pluck, by about the same time all through a take. Where they
+  // come clearly later, and the plectrum is heard at that later moment as well, there were two strokes, and the second one is the note.
+  { const own = notes.map((n, i) => { if (n.t == null) return null; const p = m.pick[i] >= 0 ? pl[m.pick[i]] : null; return ownOnset(h.x8, p && n.ev < 0.62 && p.conf > 0.16 ? a4 * Math.pow(2, (p.top - 6900) / 1200) : freqs[pk[i]], n.t); }), D = own.flatMap((q, i) => (q == null ? [] : [q - notes[i].t!]));
+    if (D.length > 7) { const lag = median(D), high = slopeOf(bandEnergy(x16, 1500, 6000)); own.forEach((q, i) => { const t = notes[i].t!, d = q == null ? 0 : q - lag - t; if (d < 0.009 || d > 0.045) return; const a = Math.round((q! - lag - 0.009) * 1000), b = Math.round((q! - lag + 0.007) * 1000), k0 = Math.round(t * 1000); let best = 0, at = -1; for (let k = Math.max(a, k0 + 7); k <= b; k++) { const v = high[k] || 0; if (v > best && v >= (high[k - 1] || 0) && v >= (high[k + 1] || 0)) { best = v; at = k; } } if (at > 0 && best > 0.25) notes[i].t = at / 1000; }); } }
   notes.forEach((n, i) => { if (n.miss && (i < firstI || i > lastI)) n.unplayed = true; });
   if (firstI <= 2) for (let i = 0; i < firstI; i++) notes[i].unplayed = false; if (N - 1 - lastI <= 2) for (let i = lastI + 1; i < N; i++) notes[i].unplayed = false;
   // ---- pitch

@@ -39,6 +39,7 @@ test('MusicXML with half-flats, picking signs, ties, endings and a change of met
 });
 test('a piece survives the way to MIDI and back, quarter tones and triplets included', () => {
   const src = parse('title: t\nmeter: 4/4\nkey: Bb Ek\ntempo: 92\n| D4:4 Ek4:8 F4:8 G4:4. A4:8 | (3 Bb4:8 A4:8 G4:8 F4:4 Ek4:2 | D4:8 r:8 D4:4 C4:16 D4:16 Ek4:8 F4:4 | D4:1 |').piece;
+  { const w = writeMidi(performance(src), 92, [4, 4]), at = w.findIndex((v, k) => v === 0xc0 && w[k + 1] === 24 && w[k - 1] === 0); assert.ok(at > 0 && at < w.findIndex((v, k) => v === 0x90 && k > 30), 'the file would be played on a piano'); }
   const perf = performance(src), r = openScore(writeMidi(perf, 92, [4, 4], 'سماعي'), 'b.mid'), back = performance(r.piece);
   assert.equal(r.piece.title, 'سماعي'); assert.equal(r.piece.bpm, 92);
   assert.deepEqual(back.events.map((e) => [e.tick, e.step, e.acc, e.oct]), perf.events.map((e) => [e.tick, e.step, e.acc, e.oct]));
