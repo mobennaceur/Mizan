@@ -1,0 +1,10 @@
+node_modules
+dist
+build
+data
+ios
+.git
+.github
+**/.env
+STATE.md
+*.log

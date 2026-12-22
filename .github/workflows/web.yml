@@ -1,0 +1,45 @@
+name: Web app
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: pages, cancel-in-progress: true }
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci && npm run typecheck && npm test && npm run build
+      - uses: actions/configure-pages@v5
+        with: { enablement: true }
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist/pwa }
+      - id: d
+        uses: actions/deploy-pages@v4
+  acceptance:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, browser: chromium, tests: '' }
+          # the engine of Safari. The microphone and two phones at once are tested in Chromium only
+          - { os: macos-latest, browser: webkit, tests: install screens files player film places exercises saved comparing progress claude }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env: { MIZAN_BROWSER: "${{ matrix.browser }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - run: npm ci && npm run build
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - if: runner.os == 'macOS'
+        run: brew install ffmpeg
+      - run: pip install playwright numpy pillow && playwright install --with-deps ${{ matrix.browser }}
+      - run: python test/e2e/accept.py ${{ matrix.tests }}

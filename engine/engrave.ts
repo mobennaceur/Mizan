@@ -1,0 +1,321 @@
+/* SVG music engraver for the score model: treble staff, koron and sori, repeats, ties, triplets, picking signs, changes of meter.
+   Returns the drawing together with the place of every note and bar, so a cursor or marks can be laid over it. */
+import { type Meter, type Piece, STEP_IDX } from './score.ts';
+import { glyphs } from './glyphs.ts';
+
+export interface NoteBox { si: number; mi: number; ni: number; x: number; y: number; x0: number; x1: number; sys: number; rest: boolean }
+export interface SystemBox { si: number; y0: number; top: number; bottom: number; x0: number; x1: number; bars: { mi: number; x0: number; x1: number }[] }
+export interface Engraving { svg: string; width: number; height: number; sp: number; boxes: NoteBox[]; systems: SystemBox[] }
+export interface EngraveOpt {
+  sp?: number; width?: number; numbers?: boolean; segments?: { label: string; measures: number[] }[];
+  colors?: (si: number, mi: number, ni: number) => string | null; labels?: (si: number, mi: number, ni: number) => { text: string; color: string } | null;
+}
+
+export const INK = '#2A1C11', GOLD = '#C98F3C';
+const STAFF = '#8C7A63', MUTED = '#8A7761';
+const FLAT_POS: Record<string, number> = { B: 4, E: 7, A: 3, D: 6, G: 2, C: 5, F: 1 };
+const SHARP_POS: Record<string, number> = { F: 8, C: 5, G: 9, D: 6, A: 3, E: 7, B: 4 };
+const ACCN: Record<string, string> = { '-2': 'flat', '-1': 'koron', '0': 'natural', '1': 'sori', '2': 'sharp' };
+const E4IDX = 2 + 7 * 4;
+const r2 = (v) => Math.round(v * 100) / 100;
+const esc = (s: unknown): string => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as Record<string, string>)[c]);
+
+export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
+  const G = glyphs;
+  const sp = opt.sp || 8;
+  const W = Math.max(220, opt.width || 360);
+  const k = sp / 250;
+  const kf = k.toFixed(5);
+  const meter = piece.meter || [4, 4];
+  const beatOf = (m: Meter) => (m[1] >= 8 && m[0] > 3 && m[0] % 3 === 0 ? 72 : 48);
+  const keyList = Object.keys(piece.key || {}).map((s) => [s, piece.key[s]] as [string, number]);
+  const segs: { label: string; measures: number[] }[] = opt.segments && opt.segments.length ? opt.segments : [{ label: '', measures: piece.measures.map((_, i) => i) }];
+  const colorOf = opt.colors || (() => null), labelOf = opt.labels || (() => null);
+  const showNums = opt.numbers !== false;
+
+  const adv = (name) => (G[name] ? G[name].b[2] * k : 0);
+  const glyph = (name: string, x: number, y: number, extra?: string): string => {
+    const g = G[name];
+    return g ? '<path d="' + g.d + '" transform="translate(' + r2(x) + ' ' + r2(y) + ') scale(' + kf + ' -' + kf + ')"' + (extra || '') + '/>' : '';
+  };
+  const rect = (x: number, y: number, w: number, h: number, extra?: string): string => '<rect x="' + r2(x) + '" y="' + r2(y) + '" width="' + r2(w) + '" height="' + r2(h) + '"' + (extra || '') + '/>';
+  const text = (s: string, x: number, y: number, size: number, fill: string, anchor?: string, extra?: string): string =>
+    '<text x="' + r2(x) + '" y="' + r2(y) + '" font-size="' + r2(size) + '" fill="' + fill + '" text-anchor="' + (anchor || 'start') + '"' + (extra || '') + '>' + esc(s) + '</text>';
+  const dY = (p, y0) => y0 + 4 * sp - (p * sp) / 2;
+
+  /* ----- prefix: clef, key signature, time signature ----- */
+  function prefixWidth(withTime) {
+    let w = 0.5 * sp + adv('gClef') + 0.9 * sp;
+    if (keyList.length) { keyList.forEach(([, a]) => { w += adv(ACCN[a]) + 0.35 * sp; }); w += 0.6 * sp; }
+    if (withTime) w += timeW() + 1.0 * sp;
+    return w;
+  }
+  function digitsW(str) { let w = 0; for (const c of String(str)) w += adv('tsig' + c); return w; }
+  function timeW() { return Math.max(digitsW(meter[0]), digitsW(meter[1])); }
+  function drawDigits(str, cx, y) {
+    let x = cx - digitsW(str) / 2, s = '';
+    for (const c of String(str)) { s += glyph('tsig' + c, x, y); x += adv('tsig' + c); }
+    return s;
+  }
+  function drawPrefix(y0, withTime) {
+    let x = 0.5 * sp, s = '<g fill="' + INK + '">';
+    s += glyph('gClef', x, y0 + 3 * sp);
+    x += adv('gClef') + 0.9 * sp;
+    if (keyList.length) {
+      const neg = keyList.some(([, a]) => a < 0);
+      keyList.forEach(([st, a]) => {
+        const p = (neg ? FLAT_POS : SHARP_POS)[st];
+        s += glyph(ACCN[a], x, dY(p, y0));
+        x += adv(ACCN[a]) + 0.35 * sp;
+      });
+      x += 0.6 * sp;
+    }
+    if (withTime) {
+      const cx = x + timeW() / 2;
+      s += drawDigits(meter[0], cx, y0 + 2 * sp) + drawDigits(meter[1], cx, y0 + 4 * sp);
+    }
+    return s + '</g>';
+  }
+
+  /* ----- measure layout ----- */
+  function mlayout(mi: number): any {
+    const m = piece.measures[mi], beatT = beatOf(m.meter || meter);
+    const state: Record<string, number> = {};
+    const items: any[] = [];
+    let tick = 0;
+    m.notes.forEach((n: any, ni) => {
+      const it: any = { n, ni, kind: n.kind, tick, ticks: n.ticks, den: n.den, dots: n.dots || 0, tup: n.tup };
+      if (n.kind === 'n') {
+        it.p = STEP_IDX[n.step] + 7 * n.oct - E4IDX;
+        const key = n.step + n.oct;
+        const eff = key in state ? state[key] : (piece.key || {})[n.step] || 0;
+        it.showAcc = n.acc !== eff;
+        state[key] = n.acc;
+        it.accName = ACCN[n.acc];
+        it.accW = it.showAcc ? adv(it.accName) + 0.3 * sp : 0;
+        it.head = n.den === 1 ? 'noteheadWhole' : n.den === 2 ? 'noteheadHalf' : 'noteheadBlack';
+        it.hw = adv(it.head);
+      } else { it.accW = 0; it.hw = adv(n.den === 1 ? 'restWhole' : n.den === 2 ? 'restHalf' : 'restQuarter'); }
+      it.dotW = it.dots ? 0.55 * sp * it.dots : 0;
+      it.w = 1.9 * sp + 1.7 * sp * Math.sqrt(it.ticks / 24);
+      items.push(it);
+      tick += n.ticks;
+    });
+    // beam groups
+    const groups: any[] = [];
+    let cur: any = null;
+    items.forEach((it) => {
+      const ok = it.kind === 'n' && it.den >= 8;
+      if (!ok) { cur = null; return; }
+      const beat = Math.floor(it.tick / beatT);
+      if (cur && ((it.tup && cur.tup && it.tup.id === cur.tup.id) || (!it.tup && !cur.tup && cur.beat === beat))) cur.items.push(it);
+      else { cur = { items: [it], beat, tup: it.tup }; groups.push(cur); }
+    });
+    groups.forEach((g) => { if (g.items.length >= 2) g.items.forEach((it) => { it.grp = g; }); else g.items[0].flag = true; });
+    const chg = m.meterChange ? m.meter : null, chgW = chg ? Math.max(digitsW(chg[0]), digitsW(chg[1])) + 1.2 * sp : 0;
+    const lpad = 1.0 * sp + (m.rs ? 1.8 * sp : 0) + chgW, rpad = 0.9 * sp;
+    let fixed = lpad + rpad, scal = 0;
+    items.forEach((it) => { fixed += it.accW + it.dotW; scal += it.w; });
+    return { mi, m, items, groups: groups.filter((g) => g.items.length >= 2), lpad, rpad, fixed, scal, chg, chgW };
+  }
+
+  /* ----- drawing state ----- */
+  const out: string[] = [];
+  const ties: any[] = [];
+  const boxes: NoteBox[] = [], systems: SystemBox[] = [];
+  let Y = 0.7 * sp;
+  const labelsH = 2.7 * sp;
+
+  segs.forEach((seg, si) => {
+    if (seg.label) {
+      const wTxt = Math.max(2.4, String(seg.label).length * 1.1 + 1.2) * sp;
+      out.push('<g><rect x="' + r2(0.5 * sp) + '" y="' + r2(Y) + '" width="' + r2(wTxt) + '" height="' + r2(1.9 * sp) + '" rx="' + r2(0.95 * sp) + '" fill="' + INK + '"/>' +
+        text(seg.label, 0.5 * sp + wTxt / 2, Y + 1.35 * sp, 1.2 * sp, '#F6EEDF', 'middle', ' font-weight="700"') + '</g>');
+      Y += labelsH;
+    }
+    const mls = seg.measures.map(mlayout);
+    let idx = 0, first = true;
+    const segFlat: any[] = [];
+    while (idx < mls.length) {
+      const pw = prefixWidth(first);
+      const avail = W - pw - 1.2 * sp;
+      let sum = 0, n = 0;
+      while (idx + n < mls.length) {
+        const w = mls[idx + n].fixed + mls[idx + n].scal;
+        if (n > 0 && sum + w > avail) break;
+        sum += w; n++;
+      }
+      const sys = mls.slice(idx, idx + n);
+      const last = idx + n >= mls.length;
+      let fixedSum = 0, scalSum = 0;
+      sys.forEach((q) => { fixedSum += q.fixed; scalSum += q.scal; });
+      let f = (avail - fixedSum) / scalSum;
+      f = Math.max(0.55, Math.min(f, last ? 1.25 : 1.75));
+      const y0 = Y + 4.4 * sp;
+      const sysStartX = pw;
+      const g: string[] = [];
+      let x = sysStartX;
+      const body: string[] = [];
+      const sysBox: SystemBox = { si, y0, top: y0 - 3.4 * sp, bottom: y0 + 6.8 * sp, x0: pw, x1: 0, bars: [] };
+      const sysId = out.length;
+      sys.forEach((q, qi) => {
+        const mw = q.fixed + q.scal * f;
+        const mx = x, xEnd = x + mw;
+        const m = q.m;
+        sysBox.bars.push({ mi: q.mi, x0: mx, x1: xEnd });
+        if (m.rs) {
+          body.push(rect(mx + 0.1 * sp, y0, 0.5 * sp, 4 * sp, ' fill="' + INK + '"') + rect(mx + 0.9 * sp, y0, 0.14 * sp, 4 * sp, ' fill="' + INK + '"') +
+            '<circle cx="' + r2(mx + 1.55 * sp) + '" cy="' + r2(y0 + 1.5 * sp) + '" r="' + r2(0.2 * sp) + '" fill="' + INK + '"/>' +
+            '<circle cx="' + r2(mx + 1.55 * sp) + '" cy="' + r2(y0 + 2.5 * sp) + '" r="' + r2(0.2 * sp) + '" fill="' + INK + '"/>');
+        }
+        if (showNums) body.push(text(String(q.mi + 1), mx + (m.rs ? 2.0 : 0.5) * sp, y0 - 3.1 * sp, 1.15 * sp, MUTED, 'start', ' font-weight="600"'));
+        if (m.annot && m.annot.length) body.push(text(m.annot.join(' · '), xEnd - 0.4 * sp, y0 - 3.1 * sp, 1.3 * sp, INK, 'end', ' font-style="italic"'));
+        if (q.chg) { const cx = mx + 0.8 * sp + (m.rs ? 1.8 * sp : 0) + q.chgW / 2 - 0.3 * sp; body.push('<g fill="' + INK + '">' + drawDigits(q.chg[0], cx, y0 + 2 * sp) + drawDigits(q.chg[1], cx, y0 + 4 * sp) + '</g>'); }
+        // hit area for the whole measure
+        body.push('<rect class="mh" data-s="' + si + '" data-m="' + q.mi + '" x="' + r2(mx) + '" y="' + r2(y0 - 3.4 * sp) + '" width="' + r2(mw) + '" height="' + r2(10.2 * sp) + '" fill="transparent"/>');
+        // positions
+        let cx = mx + q.lpad;
+        q.items.forEach((it) => {
+          it.x0 = cx; it.hx = cx + it.accW; it.slotW = it.accW + it.dotW + it.w * f;
+          it.cx = it.hx + it.hw / 2;
+          cx += it.slotW;
+          if (it.kind === 'n') it.y = dY(it.p, y0);
+        });
+        // stems and beams geometry
+        const stemLen = 3.5 * sp;
+        q.items.forEach((it) => {
+          if (it.kind !== 'n' || it.den === 1) return;
+          if (!it.grp) it.up = it.p < 4;
+        });
+        q.groups.forEach((gr) => {
+          const ps = gr.items.map((it) => it.p);
+          const up = Math.max(...ps) - 4 <= 4 - Math.min(...ps);
+          gr.up = up;
+          gr.items.forEach((it) => { it.up = up; });
+          gr.tip = up ? Math.min(...gr.items.map((it) => it.y - stemLen)) : Math.max(...gr.items.map((it) => it.y + stemLen));
+        });
+        q.items.forEach((it) => {
+          if (it.kind !== 'n' || it.den === 1) return;
+          it.sx = it.up ? it.hx + it.hw - 0.06 * sp : it.hx + 0.06 * sp;
+          it.sy = it.up ? it.y - 0.168 * sp : it.y + 0.168 * sp;
+          it.tip = it.grp ? it.grp.tip : it.up ? it.y - stemLen : it.y + stemLen;
+        });
+        // note drawing
+        q.items.forEach((it) => {
+          const col = it.kind === 'n' ? colorOf(si, q.mi, it.ni) || INK : INK;
+          const gAttr = ' class="nt" data-s="' + si + '" data-m="' + q.mi + '" data-n="' + it.ni + '" fill="' + col + '"';
+          const parts: string[] = [];
+          parts.push(rect(it.x0 - 0.1 * sp, y0 - 1.3 * sp, it.slotW + 0.2 * sp, 6.6 * sp, ' class="hl" rx="' + r2(0.5 * sp) + '" fill="' + GOLD + '" opacity="0"'));
+          if (it.kind === 'r') {
+            const nm = it.den === 1 ? 'restWhole' : it.den === 2 ? 'restHalf' : it.den === 4 ? 'restQuarter' : it.den === 8 ? 'rest8th' : it.den === 16 ? 'rest16th' : 'rest32nd';
+            const ry = it.den === 1 ? y0 + 1 * sp : y0 + 2 * sp;
+            parts.push(glyph(nm, it.cx - (nm === 'restWhole' || nm === 'restHalf' ? adv(nm) / 2 : 0), ry));
+            if (it.dots) for (let d = 0; d < it.dots; d++) parts.push(glyph('dot', it.hx + it.hw + 0.5 * sp + d * 0.5 * sp, y0 + 1.5 * sp));
+            body.push('<g' + gAttr + '>' + parts.join('') + '</g>');
+            return;
+          }
+          // ledger lines
+          const ledX = it.hx - 0.45 * sp, ledW = it.hw + 0.9 * sp;
+          if (it.p <= -2) for (let p = -2; p >= it.p; p -= 2) parts.push(rect(ledX, dY(p, y0) - 0.065 * sp, ledW, 0.13 * sp));
+          if (it.p >= 10) for (let p = 10; p <= it.p; p += 2) parts.push(rect(ledX, dY(p, y0) - 0.065 * sp, ledW, 0.13 * sp));
+          if (it.showAcc) parts.push(glyph(it.accName, it.hx - 0.3 * sp - adv(it.accName), it.y));
+          parts.push(glyph(it.head, it.hx, it.y));
+          if (it.dots) for (let d = 0; d < it.dots; d++) parts.push(glyph('dot', it.hx + it.hw + 0.5 * sp + d * 0.5 * sp, it.p % 2 === 0 ? it.y - 0.5 * sp : it.y));
+          if (it.den >= 2) {
+            const yA = Math.min(it.sy, it.tip), yB = Math.max(it.sy, it.tip);
+            parts.push(rect(it.sx - 0.06 * sp, yA, 0.12 * sp, yB - yA));
+            if (it.flag) {
+              const nm = (it.den >= 16 ? 'flag16th' : 'flag8th') + (it.up ? 'Up' : 'Down');
+              parts.push(glyph(nm, it.sx - 0.06 * sp, it.tip));
+            }
+          }
+          body.push('<g' + gAttr + '>' + parts.join('') + '<rect class="hit" x="' + r2(it.x0) + '" y="' + r2(y0 - 3.4 * sp) + '" width="' + r2(it.slotW) + '" height="' + r2(10.2 * sp) + '" fill="transparent"/></g>');
+          // pick marks
+          if (it.n.pick) {
+            const top = it.up && it.den >= 2 ? Math.min(it.tip, it.y) : it.y;
+            const py = Math.max(y0 - 2.4 * sp, Math.min(y0 - 1.0 * sp, top - 1.0 * sp));
+            const px = it.hx + it.hw / 2;
+            const pd = it.n.pick === 'd'
+              ? 'M' + r2(px - 0.5 * sp) + ' ' + r2(py + 0.75 * sp) + 'V' + r2(py) + 'H' + r2(px + 0.5 * sp) + 'V' + r2(py + 0.75 * sp)
+              : 'M' + r2(px - 0.5 * sp) + ' ' + r2(py) + 'L' + r2(px) + ' ' + r2(py + 0.85 * sp) + 'L' + r2(px + 0.5 * sp) + ' ' + r2(py);
+            body.push('<path d="' + pd + '" fill="none" stroke="' + INK + '" stroke-width="' + r2(0.15 * sp) + '" stroke-linejoin="miter"/>');
+          }
+          const lb = labelOf(si, q.mi, it.ni); if (lb) body.push(text(lb.text, it.cx, y0 + 6.5 * sp, 1.3 * sp, lb.color, 'middle', ' font-weight="600" direction="rtl"'));
+          segFlat.push({ it, sys: sysId, y0, mi: q.mi, tie: !!it.n.tie, xr: 0 });
+        });
+        q.items.forEach((it) => boxes.push({ si, mi: q.mi, ni: it.ni, x: it.cx, y: it.kind === 'n' ? it.y : y0 + 2 * sp, x0: it.x0, x1: it.x0 + it.slotW, sys: systems.length, rest: it.kind !== 'n' }));
+        // beams
+        q.groups.forEach((gr) => {
+          const its = gr.items;
+          const lv = (it) => (it.den >= 32 ? 3 : it.den >= 16 ? 2 : 1);
+          for (let L = 1; L <= 3; L++) {
+            let a = 0;
+            while (a < its.length) {
+              if (lv(its[a]) < L) { a++; continue; }
+              let b = a;
+              while (b + 1 < its.length && lv(its[b + 1]) >= L) b++;
+              let x1 = its[a].sx - 0.06 * sp, x2 = its[b].sx + 0.06 * sp;
+              if (a === b) { if (a === 0) x2 = x1 + 1.2 * sp; else x1 = x2 - 1.2 * sp; }
+              const yy = gr.up ? gr.tip + (L - 1) * 0.75 * sp : gr.tip - (L - 1) * 0.75 * sp - 0.5 * sp;
+              body.push(rect(x1, yy, x2 - x1, 0.5 * sp, ' fill="' + INK + '"'));
+              a = b + 1;
+            }
+          }
+          if (gr.tup) {
+            const mx2 = (its[0].sx + its[its.length - 1].sx) / 2;
+            body.push(text('3', mx2, gr.up ? gr.tip - 0.5 * sp : gr.tip + 1.5 * sp, 1.35 * sp, INK, 'middle', ' font-style="italic" font-weight="700"'));
+          }
+        });
+        // a triplet that is not one beam still needs its figure
+        const tl = new Map<number, any[]>(); q.items.forEach((it) => { if (it.tup) tl.set(it.tup.id, [...(tl.get(it.tup.id) || []), it]); });
+        tl.forEach((a) => { if (a.length > 1 && a.every((it) => it.grp && it.grp === a[0].grp)) return; body.push(text('3', (a[0].cx + a[a.length - 1].cx) / 2, y0 - 1.1 * sp - (a.some((it) => it.kind === 'n' && it.up && it.p > 3) ? 1.6 * sp : 0), 1.35 * sp, INK, 'middle', ' font-style="italic" font-weight="700"')); });
+        // bar line at the end
+        const bx = xEnd;
+        const thin = (xx) => rect(xx - 0.07 * sp, y0, 0.14 * sp, 4 * sp, ' fill="' + INK + '"');
+        const thick = (xx) => rect(xx - 0.25 * sp, y0, 0.5 * sp, 4 * sp, ' fill="' + INK + '"');
+        const dots = (xx) => '<circle cx="' + r2(xx) + '" cy="' + r2(y0 + 1.5 * sp) + '" r="' + r2(0.2 * sp) + '" fill="' + INK + '"/><circle cx="' + r2(xx) + '" cy="' + r2(y0 + 2.5 * sp) + '" r="' + r2(0.2 * sp) + '" fill="' + INK + '"/>';
+        if (m.re) body.push(dots(bx - 1.55 * sp) + thin(bx - 0.9 * sp) + thick(bx - 0.25 * sp));
+        else if (m.fin) body.push(thin(bx - 0.9 * sp) + thick(bx - 0.25 * sp));
+        else if (m.dbl) body.push(thin(bx - 0.5 * sp) + thin(bx - 0.07 * sp));
+        else body.push(thin(bx - 0.07 * sp));
+        x = xEnd;
+      });
+      // staff lines, left edge, prefix
+      const xEndSys = x; sysBox.x1 = x; systems.push(sysBox);
+      for (let i = 0; i < 5; i++) g.push(rect(0, y0 + i * sp - 0.065 * sp, xEndSys, 0.13 * sp, ' fill="' + STAFF + '"'));
+      g.push(rect(0.1 * sp, y0, 0.14 * sp, 4 * sp, ' fill="' + INK + '"'));
+      g.push(drawPrefix(y0, first));
+      out.push('<g class="sys">' + g.join('') + body.join('') + '</g>');
+      segFlat.forEach((q) => { if (q.sysEnd === undefined && q.sys === sysId) { q.sysEnd = xEndSys; q.prefixEnd = sysStartX; } });
+      Y += 11.8 * sp;
+      idx += n; first = false;
+    }
+    // ties across the segment
+    const tieSvg: string[] = [];
+    for (let i = 0; i < segFlat.length; i++) {
+      const a = segFlat[i];
+      if (!a.tie) continue;
+      const b = segFlat[i + 1];
+      const au = a.it.up;
+      const sgn = a.it.den >= 2 ? (au ? 1 : -1) : 1; // tie below when the stem is up
+      const ay = a.it.y + sgn * 0.55 * sp;
+      const arc = (x1, x2, ym, y1, y2) => {
+        const mx = (x1 + x2) / 2, d = sgn * Math.min(1.0 * sp, 0.25 * (x2 - x1) + 0.35 * sp);
+        return '<path d="M' + r2(x1) + ' ' + r2(y1) + 'Q' + r2(mx) + ' ' + r2(ym + d) + ' ' + r2(x2) + ' ' + r2(y2) + 'Q' + r2(mx) + ' ' + r2(ym + d - sgn * 0.34 * sp) + ' ' + r2(x1) + ' ' + r2(y1) + 'Z" fill="' + INK + '"/>';
+      };
+      const x1 = a.it.hx + a.it.hw + 0.12 * sp;
+      if (b && b.sys === a.sys) tieSvg.push(arc(x1, b.it.hx - 0.12 * sp, ay, ay, ay));
+      else {
+        tieSvg.push(arc(x1, a.sysEnd - 0.2 * sp, ay, ay, ay));
+        if (b) tieSvg.push(arc(b.prefixEnd + 0.1 * sp, b.it.hx - 0.12 * sp, b.it.y + sgn * 0.55 * sp, b.it.y + sgn * 0.55 * sp, b.it.y + sgn * 0.55 * sp));
+      }
+    }
+    out.push(tieSvg.join(''));
+    Y += 0.5 * sp;
+  });
+
+  const H = Math.ceil(Y + 0.4 * sp);
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" class="mz-staff" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H +
+    '" direction="ltr" font-family="IBM Plex Sans Arabic, Arial, sans-serif">' + out.join('') + '</svg>';
+  return { svg, width: W, height: H, sp, boxes, systems };
+}

@@ -1,0 +1,104 @@
+/* What the screens show: everything the archive holds, as signals. Every change is written to the database first. */
+import { computed, signal } from '@preact/signals';
+import { db, newId, type Store } from './data/db.ts';
+import { type Meter, type Piece, parse, pitchSettings } from '../engine/score.ts';
+import { type Iqa, type KitSetting, type Region, setOwnRhythms } from '../engine/iqa.ts';
+import type { InstId } from '../engine/percussion.ts';
+import { type MetroConfig, defaultMetro } from '../engine/metronome.ts';
+import { TUNINGS, coursesOf } from '../engine/tuner.ts';
+import type { TakeRec, Session, SessionKind } from '../engine/progress.ts';
+import type { Drill } from '../engine/drills.ts';
+import type { DayPlan } from '../engine/plan.ts';
+
+export interface PieceRec { id: string; title: string; text: string; src?: string | null; ts: number; upd?: number; rhythm?: string; bpm?: number; map?: any; zones?: { from: number; to: number; f: number }[]; kind?: string }
+export interface SourceRec { id: string; sig: string; name: string; size: number; type: string; kind: string; pages: Blob[]; thumb: string; w: number; h: number; pid: string | null; status: string; err: string; ts: number; upd?: number; cloud?: { pages: string[] } }
+export interface VideoRec { id: string; sig: string; name: string; size: number; type: string; duration: number; poster: string; ts: number; upd?: number; cloud?: { asset?: string; poster?: string } }
+export interface ChatMsg { role: 'user' | 'assistant'; text: string; ts: number; acts?: any[] }
+export interface Settings {
+  a4: number; kor: number; tuning: string; custom: Record<string, (number | null)[]>; tunerMode: 'strings' | 'free';
+  staff: number; volume: number; room: number; rhythmVol: number; clickVol: number; countIn: boolean; accomp: 'rhythm' | 'metro' | 'none'; fill: boolean; regions: Region[];
+  kits: Record<string, Partial<Record<InstId, KitSetting>>>; tempos: Record<string, number>; metro: MetroConfig; view: 'notes' | 'sheet';
+  keepVideo: 'all' | 'analysis'; handCheck: boolean; name: string; level: 'new' | 'mid' | 'adv'; since: string; goal: string; minutes: number; left: boolean; server: string;
+}
+export const DEFAULTS: Settings = {
+  a4: 440, kor: 50, tuning: 'ar', custom: {}, tunerMode: 'strings', staff: 9, volume: 0.9, room: 0.16, rhythmVol: 0.62, clickVol: 0.75, countIn: true, accomp: 'rhythm', fill: false, regions: [],
+  kits: {}, tempos: {}, metro: defaultMetro(), view: 'sheet', keepVideo: 'all', handCheck: true, name: '', level: 'new', since: '', goal: '', minutes: 25, left: false, server: '',
+};
+export const ready = signal(false), settings = signal<Settings>(DEFAULTS), pieces = signal<PieceRec[]>([]), sources = signal<SourceRec[]>([]), videos = signal<VideoRec[]>([]), takes = signal<TakeRec[]>([]), drills = signal<Drill[]>([]), sessions = signal<Session[]>([]), rhythms = signal<Iqa[]>([]), plan = signal<DayPlan | null>(null), chat = signal<ChatMsg[]>([]), curPiece = signal<string | null>(null);
+
+export const tuning = computed(() => { const s = settings.value, t = TUNINGS.find((q) => q.id === s.tuning) || TUNINGS[0]; return { ...t, custom: (s.custom[t.id] || []).map((v) => v || 0) }; });
+export const courses = computed(() => coursesOf(tuning.value, settings.value.a4));
+const cache = new Map<string, { text: string; piece: Piece }>();
+/** The parsed score of a piece, kept until its text changes. */
+export function scoreOf(p: PieceRec | null | undefined): Piece | null { if (!p) return null; const c = cache.get(p.id); if (c && c.text === p.text) return c.piece; const piece = parse(p.text).piece; if (!piece.title || piece.title === 'مقطوعة') piece.title = p.title; cache.set(p.id, { text: p.text, piece }); return piece; }
+export const pieceById = (id: string | null | undefined) => pieces.value.find((p) => p.id === id) || null;
+
+const applySettings = () => { const s = settings.value; pitchSettings.a4 = s.a4; if (pitchSettings.kor !== s.kor) { pitchSettings.kor = s.kor; cache.clear(); } };
+let saveT: any = 0;
+export function setSettings(p: Partial<Settings>, now = false) { settings.value = { ...settings.value, ...p }; applySettings(); clearTimeout(saveT); const w = () => { db.put('kv', { id: 'settings', v: settings.value }).catch(() => {}); try { localStorage.setItem('mizan.v3.settings', JSON.stringify(settings.value)); } catch { /* private mode */ } }; if (now) w(); else saveT = setTimeout(w, 500); }
+
+/** Settings coming from outside (an older version, the account, a backup) are taken field by field, only when they have the right shape. */
+export function cleanSettings(x: any): Partial<Settings> {
+  const o: any = {}; if (!x || typeof x !== 'object') return o; const num = (k: string, a: number, b: number) => { if (typeof x[k] === 'number' && x[k] >= a && x[k] <= b) o[k] = x[k]; };
+  num('a4', 400, 480); num('kor', 30, 70); num('staff', 6, 14); num('volume', 0, 1.2); num('room', 0, 0.6); num('rhythmVol', 0, 1.2); num('clickVol', 0, 1.2); num('minutes', 5, 180);
+  for (const k of ['countIn', 'fill', 'handCheck', 'left']) if (typeof x[k] === 'boolean') o[k] = x[k];
+  for (const k of ['name', 'since', 'goal', 'server']) if (typeof x[k] === 'string') o[k] = x[k].slice(0, 300);
+  const one = (k: string, v: string[]) => { if (v.includes(x[k])) o[k] = x[k]; }; one('tuning', TUNINGS.map((t) => t.id)); one('tunerMode', ['strings', 'free']); one('accomp', ['rhythm', 'metro', 'none']); one('view', ['notes', 'sheet']); one('keepVideo', ['all', 'analysis']); one('level', ['new', 'mid', 'adv']);
+  for (const k of ['custom', 'kits', 'tempos']) if (x[k] && typeof x[k] === 'object' && !Array.isArray(x[k])) o[k] = x[k]; if (Array.isArray(x.regions)) o.regions = x.regions.filter((r: any) => typeof r === 'string');
+  if (x.metro && typeof x.metro.bpm === 'number' && Array.isArray(x.metro.accents)) o.metro = { ...defaultMetro(), ...x.metro, ramp: { ...defaultMetro().ramp, ...(x.metro.ramp || {}) } };
+  // names used by version 2
+  if (typeof x.preset === 'string' && !x.tuning) o.tuning = ({ ar: 'ar', ar_old: 'ar_g', iq: 'iq', tr: 'tr' } as any)[x.preset] || 'ar'; if (typeof x.rhVol === 'number') o.rhythmVol = x.rhVol; if (typeof x.reverb === 'number') o.room = x.reverb; if (typeof x.sp === 'number' && !x.staff) o.staff = Math.max(8, Math.min(12, x.sp)); if (x.rh && typeof x.rh === 'object') o.oldRh = x.rh;
+  return o;
+}
+
+const by = (a: { ts: number }, b: { ts: number }) => b.ts - a.ts;
+export async function reload(which: Store[] = ['pieces', 'psrc', 'vmeta', 'analyses', 'sessions', 'drills', 'rhythms', 'kv']) {
+  const L = async (s: Store) => (which.includes(s) ? await db.all(s).catch(() => []) : null); const [p, q, v, a, s, d, r, k] = await Promise.all((['pieces', 'psrc', 'vmeta', 'analyses', 'sessions', 'drills', 'rhythms', 'kv'] as Store[]).map(L));
+  if (p) pieces.value = p.sort(by); if (q) sources.value = q.sort(by); if (v) videos.value = v.sort(by); if (a) takes.value = a.filter((t: any) => Array.isArray(t.n) && t.sm).sort(by); if (s) sessions.value = s.sort(by); if (d) drills.value = d.sort(by); if (r) { rhythms.value = r.sort(by); setOwnRhythms(rhythms.value); }
+  if (k) { const g = (id: string) => k.find((x: any) => x.id === id)?.v; const st = g('settings'); if (st) { settings.value = { ...DEFAULTS, ...cleanSettings(st) }; applySettings(); } plan.value = g('plan') || null; chat.value = g('chat') || []; curPiece.value = g('cur') || null; }
+}
+/** First start: opens the archive and brings in what version 2 kept in the small browser storage. */
+export async function boot() {
+  try { const s = localStorage.getItem('mizan.v3.settings'); if (s) { settings.value = { ...DEFAULTS, ...cleanSettings(JSON.parse(s)) }; applySettings(); } } catch { /* none */ }
+  await db.init(); await reload();
+  if (!(await db.get('kv', 'v3'))) {
+    const old = (k: string) => { try { return JSON.parse(localStorage.getItem('mizan.' + k) || 'null'); } catch { return null; } }; const os = old('settings'), op = old('pieces');
+    if (os && !(await db.get('kv', 'settings'))) { const c: any = cleanSettings(os); const rh = c.oldRh; delete c.oldRh; settings.value = { ...DEFAULTS, ...c }; setSettings({}, true); if (rh) for (const p of pieces.value) if (typeof rh[p.id] === 'string') await db.put('pieces', { ...p, rhythm: rh[p.id] }, true); }
+    if (Array.isArray(op)) for (const p of op) if (p && p.id && typeof p.text === 'string' && !pieces.value.some((q) => q.id === p.id)) await db.put('pieces', { id: p.id, title: p.title || 'مقطوعة', text: p.text, src: p.src || null, ts: p.ts || Date.now() });
+    const c = old('cur'); if (c) await db.put('kv', { id: 'cur', v: c }); await db.put('kv', { id: 'v3', v: Date.now() }, true); await reload();
+  }
+  ready.value = true; db.persist();
+}
+
+/* ---------- changes ---------- */
+const swap = <T extends { id: string }>(a: T[], r: T): T[] => (a.some((x) => x.id === r.id) ? a.map((x) => (x.id === r.id ? r : x)) : [r, ...a]);
+export async function savePiece(p: PieceRec) { await db.put('pieces', p); pieces.value = swap(pieces.value, { ...p }); }
+export async function addPiece(title: string, text: string, o: Partial<PieceRec> = {}): Promise<PieceRec> { const p: PieceRec = { id: newId('p'), title, text, ts: Date.now(), ...o }; await savePiece(p); setCur(p.id); if (p.src) await patchSource(p.src, { pid: p.id, status: 'read', err: '' }); return p; }
+export async function removePiece(id: string) { const p = pieceById(id); await db.del('pieces', id); pieces.value = pieces.value.filter((x) => x.id !== id); if (p?.src) await removeSource(p.src); if (curPiece.value === id) setCur(pieces.value[0]?.id || null); }
+export function setCur(id: string | null) { curPiece.value = id; db.put('kv', { id: 'cur', v: id }).catch(() => {}); }
+export async function saveSource(s: SourceRec) { await db.put('psrc', s); sources.value = swap(sources.value, s); }
+export async function patchSource(id: string, p: Partial<SourceRec>) { const r = await db.patch('psrc', id, p); if (r) sources.value = swap(sources.value, r); return r as SourceRec | null; }
+export async function removeSource(id: string) { await db.del('psrc', id); sources.value = sources.value.filter((s) => s.id !== id); }
+export async function saveTake(t: TakeRec) { await db.put('analyses', t); takes.value = swap(takes.value, { ...t }).sort(by); }
+export async function removeTake(id: string) { const t = takes.value.find((x) => x.id === id); await db.del('analyses', id); takes.value = takes.value.filter((x) => x.id !== id); if (t?.vid && !takes.value.some((x) => x.vid === t.vid)) await removeVideo(t.vid); }
+export async function saveVideo(file: Blob & { name?: string; lastModified?: number }, info: { duration: number; poster: string; name?: string }): Promise<string> {
+  const sig = [file.name || info.name || 'rec', file.size, file.lastModified || 0].join('|'), known = videos.value.find((v) => v.sig === sig); if (known) return known.id; const id = newId('v');
+  await db.put('vblob', { id, blob: file }, true); const m: VideoRec = { id, sig, name: file.name || info.name || 'تسجيل', size: file.size, type: file.type || '', duration: info.duration, poster: info.poster, ts: Date.now() }; try { await db.put('vmeta', m); } catch (e) { await db.del('vblob', id, true).catch(() => {}); throw e; } videos.value = [m, ...videos.value]; return id;
+}
+export async function removeVideo(id: string) { await db.del('vblob', id, true); await db.del('vmeta', id); videos.value = videos.value.filter((v) => v.id !== id); }
+export const remote = { fetchFile: null as null | ((id: string) => Promise<Blob>) };
+/** Video bytes: from the device, else once from the account or server when it holds a copy. */
+export async function videoBlob(id: string | null | undefined): Promise<Blob | null> { if (!id) return null; const r = await db.get('vblob', id); if (r?.blob) return r.blob; const a = videos.value.find((v) => v.id === id)?.cloud?.asset; if (!a || !remote.fetchFile) return null; try { const b = await remote.fetchFile(a); db.put('vblob', { id, blob: b }, true).catch(() => {}); return b; } catch { return null; } }
+export async function saveDrill(d: Drill) { await db.put('drills', d); drills.value = swap(drills.value, { ...d }); }
+export async function removeDrill(id: string) { await db.del('drills', id); drills.value = drills.value.filter((d) => d.id !== id); }
+export async function saveRhythm(r: Iqa) { await db.put('rhythms', r as any); rhythms.value = swap(rhythms.value, { ...r }); setOwnRhythms(rhythms.value); }
+export async function removeRhythm(id: string) { await db.del('rhythms', id); rhythms.value = rhythms.value.filter((r) => r.id !== id); setOwnRhythms(rhythms.value); }
+export function setPlan(p: DayPlan | null) { plan.value = p; db.put('kv', { id: 'plan', v: p }).catch(() => {}); }
+export function setChat(c: ChatMsg[]) { chat.value = c.slice(-80); db.put('kv', { id: 'chat', v: chat.value }).catch(() => {}); }
+/** Practice is logged when it lasted at least twenty seconds. Pieces of the same kind within five minutes are joined. */
+export async function logSession(kind: SessionKind, sec: number, label: string, o: Partial<Session> = {}) {
+  if (sec < 20) return; const now = Date.now(), l = sessions.value[0]; sec = Math.round(sec);
+  if (kind !== 'take' && l && l.kind === kind && l.label === label && now - (l.ts + l.sec * 1000) < 300000) { const s = { ...l, sec: l.sec + sec, ...o }; await db.put('sessions', s); sessions.value = swap(sessions.value, s); return; }
+  const s: Session = { id: newId('s'), ts: now - sec * 1000, sec, kind, label, ...o }; await db.put('sessions', s); sessions.value = [s, ...sessions.value];
+}
+export type { Meter, Piece };

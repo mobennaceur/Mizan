@@ -1,0 +1,33 @@
+/* Test helper: a player who makes known mistakes. Renders the take with the synthetic oud and returns what was really played. */
+import { renderNotes, type Struck } from '../engine/oud.ts';
+import { rng, renderStroke } from '../engine/percussion.ts';
+import { TPQ, type Performance, freqFromCents, performance, parse, type Piece } from '../engine/score.ts';
+
+export interface Truth { i: number; miss: boolean; wrong: number; dt: number; cents: number; t: number }
+export interface SimOpt { bpm: number; seed: number; jitter?: number; missP?: number; wrongP?: number; extraP?: number; detune?: number; tuning?: number; drift?: number; click?: boolean; noise?: number; drum?: boolean; from?: number; to?: number; shift?: number; bias?: number }
+export function simulate(perf: Performance, o: SimOpt, fs = 22050) {
+  const r = rng(o.seed), g = () => { let s = 0; for (let i = 0; i < 6; i++) s += r(); return (s - 3) / 0.707; };
+  const spb = 60 / o.bpm, lead = 1.0, truth: Truth[] = [], struck: Struck[] = [], extras: { t: number; cents: number; after: number }[] = [];
+  const timeOf = (b: number) => lead + spb * (b + (o.drift || 0) * 0.5 * b * b / Math.max(1, perf.totalTicks / TPQ));
+  const evs = perf.events.filter((e) => e.i >= (o.from ?? 0) && e.i <= (o.to ?? 1e9)), b0 = evs[0].tick / TPQ;
+  evs.forEach((e, k) => {
+    const t = timeOf(e.tick / TPQ - b0), dur = timeOf((e.tick + e.dur) / TPQ - b0) - t, edge = k === 0 || k === evs.length - 1;
+    const miss = !edge && r() < (o.missP || 0), w = !miss && !edge && r() < (o.wrongP || 0) ? [-300, -200, -150, 150, 200, 300][Math.floor(r() * 6)] : 0, dt = g() * (o.jitter ?? 0.012) + (o.bias || 0), dc = g() * (o.detune ?? 6);
+    truth.push({ i: e.i, miss, wrong: w, dt, cents: dc, t: t + dt }); if (miss) return;
+    struck.push({ t: t + dt, dur: dur * 0.98, freq: freqFromCents(e.cents + w + dc + (o.tuning || 0) + (o.shift || 0), 0), v: 0.62 + r() * 0.3, up: e.pick ? e.pick === 'u' : k % 2 === 1 });
+    if (!edge && e.dur >= 48 && r() < (o.extraP || 0)) { const c = e.cents + (r() < 0.5 ? 500 : -400), q = t + dt + dur * 0.5; extras.push({ t: q, cents: c, after: e.i }); struck[struck.length - 1].dur = dur * 0.5; struck.push({ t: q, dur: dur * 0.45, freq: freqFromCents(c + (o.tuning || 0) + (o.shift || 0), 0), v: 0.7 }); }
+  });
+  const end = timeOf((evs[evs.length - 1].tick + evs[evs.length - 1].dur) / TPQ - b0) + 1.2, y = renderNotes(struck, fs, end);
+  if (o.click) { const c = new Float32Array(Math.round(fs * 0.03)); for (let i = 0; i < c.length; i++) c[i] = (Math.sin((2 * Math.PI * 5200 * i) / fs) * 0.5 + (r() - 0.5) * 0.6) * Math.exp(-i / (fs * 0.004)); for (let t = lead - spb * Math.floor(lead / spb); t < end; t += spb) { const a = Math.round(t * fs); for (let i = 0; i < c.length && a + i < y.length; i++) y[a + i] += c[i] * 0.35; } }
+  if (o.drum) { const D = renderStroke('darbuka', 'D', fs)!, T = renderStroke('darbuka', 'T', fs)!; for (let b = 0; lead + b * spb < end; b += 0.5) { const s = 'DT.TD.T.'[(b * 2) % 8]; if (s === '.') continue; const S = s === 'D' ? D : T, a = Math.round((lead + b * spb) * fs); for (let i = 0; i < S.length && a + i < y.length; i++) y[a + i] += S[i] * 0.3; } }
+  const nz = o.noise ?? 0.0015; for (let i = 0; i < y.length; i++) y[i] = y[i] * 0.6 + (r() - 0.5) * 2 * nz;
+  return { y, fs, truth, extras };
+}
+/** A random but singable piece in a maqam. */
+export function randomPiece(seed: number, bars = 12, meter: [number, number] = [4, 4], scale = ['D4', 'Ek4', 'F4', 'G4', 'A4', 'Bb4', 'C5', 'D5'], bpm = 90): Piece {
+  const r = rng(seed); let deg = 0, s = 'title: s\nmeter: ' + meter.join('/') + '\nkey: Bb Ek\ntempo: ' + bpm + '\n| ';
+  const cells = [[4], [8, 8], [8, 8], [4], [8, 8]]; const den = meter[1];
+  for (let b = 0; b < bars; b++) { let left = meter[0] * (4 / den); while (left > 0) { const c = left === 1 || r() < 0.85 ? cells[Math.floor(r() * cells.length)] : [2]; if (c[0] === 2 && left < 2) continue; for (const d of c) { deg = Math.max(0, Math.min(scale.length - 1, deg + [-2, -1, -1, 0, 1, 1, 2, 3][Math.floor(r() * 8)])); s += scale[deg] + ':' + d + ' '; } left -= c[0] === 2 ? 2 : 1; } s += '| '; }
+  return parse(s).piece;
+}
+export { performance };

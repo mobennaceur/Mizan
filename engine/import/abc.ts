@@ -1,0 +1,74 @@
+/* ABC notation to the score model: headers, repeats and endings, triplets, broken rhythm, quarter-tone accidentals (_/ and ^/). */
+import { TPQ, type Acc, type Measure, type Meter, type Step } from '../score.ts';
+import { type Flow, type ImportResult, groupTriplets, makePiece, newMeasure, playOrder, values } from './build.ts';
+
+const SH: Step[] = ['F', 'C', 'G', 'D', 'A', 'E', 'B'];
+const FIFTHS: Record<string, number> = { C: 0, G: 1, D: 2, A: 3, E: 4, B: 5, 'F#': 6, 'C#': 7, F: -1, Bb: -2, Eb: -3, Ab: -4, Db: -5, Gb: -6, Cb: -7 };
+const MODE: Record<string, number> = { maj: 0, ion: 0, mix: -1, dor: -2, min: -3, m: -3, aeo: -3, phr: -4, loc: -5, lyd: 1 };
+function keyOf(s: string): Record<string, Acc> {
+  const k: Record<string, Acc> = {}, m = /^([A-G][#b]?)\s*([a-zA-Z]*)/.exec(s.trim());
+  if (m) { const mode = m[2].toLowerCase().slice(0, 3), n = (FIFTHS[m[1]] || 0) + (mode === 'm' ? -3 : MODE[mode] ?? 0); for (let i = 0; i < Math.abs(n); i++) k[n > 0 ? SH[i] : SH[6 - i]] = n > 0 ? 2 : -2; }
+  for (const q of s.matchAll(/([_^=])(\/?)([A-Ga-g])/g)) { const a = (q[1] === '=' ? 0 : (q[1] === '_' ? -1 : 1) * (q[2] ? 1 : 2)) as Acc; if (a) k[q[3].toUpperCase()] = a; else delete k[q[3].toUpperCase()]; }
+  return k;
+}
+export function importAbc(src: string): ImportResult {
+  let title = '', composer = '', meter: Meter = [4, 4], unit = 0, bpm = 90, key: Record<string, Acc> = {}, body = '', started = false; const out: string[] = [];
+  for (const raw of src.replace(/\r/g, '').split('\n')) {
+    const line = raw.replace(/(^|[^\\])%.*$/, '$1'), h = /^([A-Za-z]):\s*(.*)$/.exec(line);
+    if (h && !(started && /[|:]\s*$/.test(line) && !/^[KMLQVwWTC]:/.test(line))) {
+      const v = h[2].trim();
+      if (h[1] === 'X' && started) break; // only the first tune of a book
+      if (h[1] === 'T' && !title) title = v; else if (h[1] === 'C') composer = v;
+      else if (h[1] === 'M') { const m: Meter = v === 'C' ? [4, 4] : v === 'C|' ? [2, 2] : (v.split('/').map((x) => x.split('+').reduce((s, y) => s + +y, 0)) as Meter); if (m[0] && m[1]) { if (started) body += ' [M:' + m.join('/') + '] '; else meter = m; } }
+      else if (h[1] === 'L') { const [a, b] = v.split('/').map(Number); unit = (4 * TPQ * a) / b; }
+      else if (h[1] === 'Q') { const q = /(?:(\d+)\/(\d+)\s*=\s*)?(\d+)/.exec(v.replace(/"[^"]*"/g, '')); if (q) bpm = +q[3] * (q[1] ? (+q[1] / +q[2]) * 4 : 1); }
+      else if (h[1] === 'K') { if (!started) key = keyOf(v); started = true; }
+      continue;
+    }
+    if (started && !/^\s*w:/.test(line)) body += line.replace(/\\$/, '') + ' ';
+  }
+  if (!started) throw new Error('ليس ملف ABC');
+  if (!unit) unit = meter[0] / meter[1] < 0.75 ? 12 : 24;
+  const ms: Measure[] = [], flow: Flow[] = []; let m = newMeasure(meter), notes: any[] = [], accs: Record<string, Acc> = {}, rs = false, end: number[] | undefined, broken = 0, trip = 0, i = 0;
+  const close = (bar: string) => {
+    if (notes.length) {
+      groupTriplets(notes); m.notes = notes; m.ticks = notes.reduce((s, n) => s + n.ticks, 0); if (rs) { m.rs = true; rs = false; }
+      if (bar.startsWith(':')) m.re = true; if (/\]$/.test(bar) || bar === '|]') m.fin = true; else if (bar === '||') m.dbl = true;
+      ms.push(m); flow.push(end ? { ending: end } : {}); if (/[:\]]/.test(bar[0] || '') || bar === '||' || bar === '|]') end = undefined;
+      const mt = m.meter; m = newMeasure(mt); notes = []; accs = {};
+    }
+    if (bar.endsWith(':')) rs = true;
+  };
+  const add = (n: any, ticks: number) => { const v = trip > 0 ? [{ ticks: Math.round((ticks * 2) / 3), den: Math.round(192 / ticks), dots: 0, trip: true }] : values(ticks); if (trip > 0) trip--; v.forEach((q, k) => notes.push({ kind: n.rest ? 'r' : 'n', step: n.step, acc: n.acc ?? 0, oct: n.oct, ...q, tie: k < v.length - 1, pick: null, tup: null })); };
+  while (i < body.length) {
+    const s = body.slice(i); let q: RegExpExecArray | null;
+    if ((q = /^\s+/.exec(s))) { i += q[0].length; continue; }
+    if ((q = /^"[^"]*"|^![^!]*!|^\{[^}]*\}|^\+[^+]*\+/.exec(s))) { i += q[0].length; continue; }
+    if ((q = /^\[M:([^\]]*)\]/.exec(s))) { const a = q[1].split('/').map(Number); if (a[0] && a[1]) { m.meter = [a[0], a[1]]; m.meterChange = ms.length > 0; if (!ms.length) meter = m.meter; } i += q[0].length; continue; }
+    if ((q = /^\[[A-Za-z]:[^\]]*\]/.exec(s))) { i += q[0].length; continue; }
+    if ((q = /^(::|:\|:|:\|\]|:\|{1,2}|\|\]|\|\||\|:|\[\||\|)\s*(\[?([0-9][0-9,-]*))?/.exec(s))) { close(q[1] === '::' ? ':|:' : q[1]); if (q[3]) end = q[3].split(',').map(Number); i += q[0].length; continue; }
+    if ((q = /^\[([0-9][0-9,-]*)/.exec(s))) { end = q[1].split(',').map(Number); i += q[0].length; continue; }
+    if ((q = /^\((\d)(:\d*)?(:\d*)?/.exec(s))) { if (q[1] === '3') trip = 3; else out.push('مجموعة إيقاعية من ' + q[1] + ' لم تُقرأ بدقة.'); i += q[0].length; continue; }
+    if ((q = /^(\[)?((?:[_^=]{0,2}\/?[A-Ga-g][,']*\d*\/*\d*)+)(\])?(\d*)(\/*)(\d*)(-?)/.exec(s)) && (q[1] ? q[3] : true)) {
+      let part = s; let len = 0;
+      if (q[1]) { len = q[0].length; } // chord: the top note is kept
+      const all = [...q[2].matchAll(/([_^=]{0,2})(\/?)([A-Ga-g])([,']*)(\d*)(\/*)(\d*)/g)].map((x) => ({ x, h: 'CDEFGAB'.indexOf(x[3].toUpperCase()) + (x[3] >= 'a' ? 7 : 0) + 7 * ((x[4].match(/'/g) || []).length - (x[4].match(/,/g) || []).length) }));
+      const pick = q[1] ? all.sort((a, b) => b.h - a.h)[0].x : /^([_^=]{0,2})(\/?)([A-Ga-g])([,']*)(\d*)(\/*)(\d*)/.exec(part)!;
+      if (!q[1]) len = pick[0].length;
+      const st = pick[3].toUpperCase() as Step, oct = 4 + (pick[3] >= 'a' ? 1 : 0) + (pick[4].match(/'/g) || []).length - (pick[4].match(/,/g) || []).length, id = st + oct;
+      if (pick[1]) accs[id] = (pick[1][0] === '=' ? 0 : (pick[1][0] === '_' ? -1 : 1) * (pick[2] ? 1 : 2)) as Acc;
+      const L = q[1] ? [q[4] || pick[5], q[4] ? q[5] : pick[6], q[4] ? q[6] : pick[7]] : [pick[5], pick[6], pick[7]];
+      let ticks = (unit * (+L[0] || 1)) / (L[1] ? (L[2] ? +L[2] : Math.pow(2, L[1].length)) : 1);
+      i += len; let rest = body.slice(i); const tie = /^\s*-/.exec(rest); if (tie && !q[1]) { i += tie[0].length; rest = body.slice(i); }
+      if (broken) { ticks *= broken; broken = 0; }
+      const br = /^\s*([<>])/.exec(rest); if (br) { ticks *= br[1] === '>' ? 1.5 : 0.5; broken = br[1] === '>' ? 0.5 : 1.5; i += br[0].length; }
+      add({ step: st, oct, acc: accs[id] ?? key[st] ?? 0 }, Math.round(ticks)); if ((tie || (q[1] && q[7])) && notes.length) notes[notes.length - 1].tie = true; continue;
+    }
+    if ((q = /^([zxZ])(\d*)(\/*)(\d*)/.exec(s))) { if (q[1] === 'Z') add({ rest: true }, (meter[0] * 4 * TPQ) / meter[1]); else add({ rest: true }, Math.round((unit * (+q[2] || 1)) / (q[3] ? (q[4] ? +q[4] : Math.pow(2, q[3].length)) : 1))); i += q[0].length; continue; }
+    i++;
+  }
+  close('|');
+  if (!ms.length) throw new Error('لا توجد نغمات في ملف ABC');
+  const segs = playOrder(ms, flow);
+  return { piece: makePiece({ title: title || 'مقطوعة ABC', composer: composer || undefined, meter, key, bpm: Math.round(bpm), measures: ms, ...(segs ? { formSegs: segs, hasForm: true } : {}) }), info: { kind: 'abc', parts: [{ id: '1', name: title || 'ABC', notes: ms.reduce((s, x) => s + x.notes.length, 0) }], part: '1', notes: out } };
+}

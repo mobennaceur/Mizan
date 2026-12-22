@@ -1,0 +1,47 @@
+/* Accounts, saved items and files. One SQLite file and one folder; every row and every file belongs to one user. */
+import { DatabaseSync } from 'node:sqlite';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, openSync, readSync, closeSync, renameSync, rmSync, statSync } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
+import { Transform, type Readable } from 'node:stream';
+import { join } from 'node:path';
+export const COLLS = new Set(['pieces', 'analyses', 'sources', 'videos', 'sessions', 'drills', 'rhythms', 'kv', 'gone']), ID = /^[A-Za-z0-9_.~:@+-]{1,120}$/;
+export class Fail extends Error { code: string; status: number; constructor(status: number, code: string) { super(code); this.status = status; this.code = code; } }
+const sha = (s: string) => createHash('sha256').update(s).digest('hex'), N = 32768, hash = (pw: string, salt: Buffer) => new Promise<Buffer>((ok, bad) => scrypt(pw.normalize('NFKC'), salt, 64, { N, r: 8, p: 1, maxmem: 96 * 1048576 }, (e, k) => (e ? bad(e) : ok(k))));
+export interface User { id: string; email: string }
+export class Store {
+  db: DatabaseSync; dir: string; key: Buffer | null; quota: number; private dummy = randomBytes(16);
+  constructor(dir: string, o: { key?: string; quota: number }) {
+    mkdirSync(join(dir, 'files'), { recursive: true, mode: 0o700 }); this.dir = dir; this.quota = o.quota; this.key = o.key ? Buffer.from(o.key, 'base64') : null; if (this.key && this.key.length !== 32) throw new Error('MIZAN_KEY must be 32 bytes in base64'); this.db = new DatabaseSync(join(dir, 'mizan.db'));
+    this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;
+      CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, pw BLOB NOT NULL, salt BLOB NOT NULL, created INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, created INTEGER NOT NULL, seen INTEGER NOT NULL, device TEXT);
+      CREATE TABLE IF NOT EXISTS items(user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, coll TEXT NOT NULL, id TEXT NOT NULL, upd INTEGER NOT NULL, size INTEGER NOT NULL, body BLOB NOT NULL, PRIMARY KEY(user, coll, id));
+      CREATE TABLE IF NOT EXISTS files(user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, id TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(user, id));
+      CREATE TABLE IF NOT EXISTS usage(user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, day TEXT NOT NULL, asks INTEGER NOT NULL DEFAULT 0, tin INTEGER NOT NULL DEFAULT 0, tout INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(user, day));`);
+  }
+  private seal(b: Buffer): Buffer { if (!this.key) return b; const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', this.key, iv), e = Buffer.concat([c.update(b), c.final()]); return Buffer.concat([iv, c.getAuthTag(), e]); }
+  private open(b: Buffer): Buffer { if (!this.key) return b; const d = createDecipheriv('aes-256-gcm', this.key, b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]); }
+  /* accounts */
+  async register(email: string, pw: string, device: string): Promise<{ user: User; token: string }> { email = String(email || '').trim().toLowerCase(); if (!/^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 200) throw new Fail(400, 'bad_email'); if (typeof pw !== 'string' || pw.length < 10 || pw.length > 200) throw new Fail(400, 'weak_password'); if (this.db.prepare('SELECT 1 FROM users WHERE email=?').get(email)) throw new Fail(409, 'taken'); const salt = randomBytes(16), id = 'u' + randomBytes(9).toString('hex'), h = await hash(pw, salt); try { this.db.prepare('INSERT INTO users VALUES(?,?,?,?,?)').run(id, email, h, salt, Date.now()); } catch { throw new Fail(409, 'taken'); } return { user: { id, email }, token: this.session(id, device) }; }
+  async login(email: string, pw: string, device: string): Promise<{ user: User; token: string }> { const u = this.db.prepare('SELECT * FROM users WHERE email=?').get(String(email || '').trim().toLowerCase()) as any, h = await hash(String(pw || '').slice(0, 200), u ? Buffer.from(u.salt) : this.dummy); if (!u || !timingSafeEqual(h, Buffer.from(u.pw))) throw new Fail(401, 'bad_login'); return { user: { id: u.id, email: u.email }, token: this.session(u.id, device) }; }
+  private session(user: string, device: string): string { const t = randomBytes(32).toString('base64url'), n = Date.now(); this.db.prepare('INSERT INTO sessions VALUES(?,?,?,?,?)').run(sha(t), user, n, n, String(device || '').slice(0, 80)); return t; }
+  /** Sessions end after 180 days without use. Only a fingerprint of the token is kept. */
+  who(token: string): User | null { if (!token || token.length > 100) return null; const k = sha(token), s = this.db.prepare('SELECT s.seen, u.id, u.email FROM sessions s JOIN users u ON u.id=s.user WHERE s.token=?').get(k) as any; if (!s) return null; const n = Date.now(); if (n - s.seen > 180 * 86400000) { this.db.prepare('DELETE FROM sessions WHERE token=?').run(k); return null; } if (n - s.seen > 3600000) this.db.prepare('UPDATE sessions SET seen=? WHERE token=?').run(n, k); return { id: s.id, email: s.email }; }
+  logout(token: string, all: string | null) { if (all) this.db.prepare('DELETE FROM sessions WHERE user=?').run(all); else this.db.prepare('DELETE FROM sessions WHERE token=?').run(sha(token)); }
+  async erase(u: User, pw: string) { await this.login(u.email, pw, 'erase'); this.db.prepare('DELETE FROM users WHERE id=?').run(u.id); rmSync(join(this.dir, 'files', u.id), { recursive: true, force: true }); }
+  /* items */
+  used(u: string): number { return Number((this.db.prepare('SELECT (SELECT COALESCE(SUM(size),0) FROM items WHERE user=?)+(SELECT COALESCE(SUM(size),0) FROM files WHERE user=?) AS n').get(u, u) as any).n); }
+  list(u: string, c: string): any[] { return (this.db.prepare('SELECT body FROM items WHERE user=? AND coll=? ORDER BY upd DESC LIMIT 5000').all(u, c) as any[]).map((r) => JSON.parse(this.open(Buffer.from(r.body)).toString('utf8'))); }
+  put(u: string, c: string, id: string, v: any) { const b = Buffer.from(JSON.stringify({ ...v, id }), 'utf8'); if (b.length > 1048576) throw new Fail(413, 'too_large'); if (this.used(u) + b.length > this.quota) throw new Fail(413, 'space'); this.db.prepare('INSERT INTO items VALUES(?,?,?,?,?,?) ON CONFLICT(user,coll,id) DO UPDATE SET upd=excluded.upd,size=excluded.size,body=excluded.body').run(u, c, id, Number(v?.upd) || Date.now(), b.length, this.seal(b)); }
+  del(u: string, c: string, id: string) { this.db.prepare('DELETE FROM items WHERE user=? AND coll=? AND id=?').run(u, c, id); }
+  /* files */
+  private path(u: string, id: string) { return join(this.dir, 'files', u, sha(id).slice(0, 40)); }
+  async save(u: string, id: string, type: string, body: Readable, max: number): Promise<number> { const d = join(this.dir, 'files', u); mkdirSync(d, { recursive: true, mode: 0o700 }); const tmp = this.path(u, id) + '.' + randomBytes(5).toString('hex'), room = this.quota - this.used(u); let n = 0; const gate = new Transform({ transform(ch, _e, cb) { n += ch.length; if (n > max) cb(new Fail(413, 'too_large')); else if (n > room) cb(new Fail(413, 'space')); else cb(null, ch); } }), out = createWriteStream(tmp, { mode: 0o600 }); try { if (this.key) { const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', this.key, iv); out.write(iv); await pipeline(body, gate, c, new Transform({ transform(ch, _e, cb) { cb(null, ch); }, flush(cb) { cb(null, c.getAuthTag()); } }), out); } else await pipeline(body, gate, out); } catch (e) { rmSync(tmp, { force: true }); throw e; } renameSync(tmp, this.path(u, id)); this.db.prepare('INSERT INTO files VALUES(?,?,?,?,?) ON CONFLICT(user,id) DO UPDATE SET type=excluded.type,size=excluded.size,created=excluded.created').run(u, id, type.slice(0, 100), n, Date.now()); return n; }
+  /** Opens a stored file. With encryption the whole file is verified while it is sent. */
+  read(u: string, id: string): { type: string; size: number; body: Readable } | null { const f = this.db.prepare('SELECT type,size FROM files WHERE user=? AND id=?').get(u, id) as any, p = this.path(u, id); if (!f || !existsSync(p)) return null; if (!this.key) return { type: f.type, size: Number(f.size), body: createReadStream(p) }; const S = statSync(p).size, h = Buffer.alloc(12), t = Buffer.alloc(16), fd = openSync(p, 'r'); readSync(fd, h, 0, 12, 0); readSync(fd, t, 0, 16, S - 16); closeSync(fd); const d = createDecipheriv('aes-256-gcm', this.key, h); d.setAuthTag(t); return { type: f.type, size: Number(f.size), body: S > 28 ? createReadStream(p, { start: 12, end: S - 17 }).pipe(d) : d.end() }; }
+  drop(u: string, id: string) { this.db.prepare('DELETE FROM files WHERE user=? AND id=?').run(u, id); rmSync(this.path(u, id), { force: true }); }
+  /* use of Claude */
+  asks(u: string): number { return Number((this.db.prepare('SELECT asks FROM usage WHERE user=? AND day=?').get(u, new Date().toISOString().slice(0, 10)) as any)?.asks || 0); }
+  count(u: string, tin = 0, tout = 0, ask = 0) { this.db.prepare('INSERT INTO usage VALUES(?,?,?,?,?) ON CONFLICT(user,day) DO UPDATE SET asks=asks+excluded.asks,tin=tin+excluded.tin,tout=tout+excluded.tout').run(u, new Date().toISOString().slice(0, 10), ask, tin, tout); }
+}

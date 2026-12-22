@@ -1,0 +1,47 @@
+"""Shared by the browser tests: a phone-sized page, collected errors, and an ear on what the page plays."""
+import os, json, sys, tempfile
+from playwright.sync_api import sync_playwright
+from PIL import Image
+ROOT=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); EAR=open(os.path.join(ROOT,'test/e2e/ear.js'),encoding='utf-8').read(); STUB=open(os.path.join(ROOT,'test/e2e/stub.js'),encoding='utf-8').read(); URL=os.environ.get('MIZAN_URL','http://127.0.0.1:8140/'); OUT=os.environ.get('MIZAN_OUT','/tmp')
+BROWSER=os.environ.get('MIZAN_BROWSER','chromium') # webkit is the engine of Safari
+ARGS=['--autoplay-policy=no-user-gesture-required','--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']
+PW=[]
+def running():
+    if not PW: PW.append(sync_playwright().start())
+    return PW[0]
+class Phone:
+    def __init__(s,cfg=None,claude=True,extra=(),w=390,h=844,url=None):
+        s.url=url or URL; s.p=running(); s.b=s.p.chromium.launch(args=ARGS+list(extra)) if BROWSER=='chromium' else getattr(s.p,BROWSER).launch(); s.c=s.b.new_context(viewport={'width':w,'height':h},device_scale_factor=2,locale='ar-TN',has_touch=True,is_mobile=True,accept_downloads=True); s.errs=[]; s.cfg=cfg or {}; s.claude=claude; s.page()
+    def page(s):
+        s.pg=s.c.new_page()
+        if s.claude: s.pg.add_init_script('window.__CFG='+json.dumps(s.cfg)+';'+STUB)
+        s.pg.add_init_script(EAR)
+        s.pg.on('pageerror',lambda e: s.errs.append(str(e)[:500])); s.pg.on('console',lambda m: s.errs.append('C '+m.text[:300]) if m.type=='error' else None); return s.pg
+    def go(s,h='home'): 
+        if s.url not in s.pg.url: s.pg.goto(s.url+'#/'+h); s.pg.wait_for_selector('.screen')
+        else: s.pg.evaluate("h=>{location.hash='#/'+h}",h)
+        s.pg.wait_for_timeout(350)
+    def shot(s,name,full=False): s.pg.screenshot(path=f'{OUT}/{name}.png',full_page=full); return f'{OUT}/{name}.png'
+    def tap(s,text,exact=False): s.pg.get_by_role('button',name=text,exact=exact).first.click()
+    def end(s): s.b.close()
+def side(names,out,scale=0.66):
+    ims=[Image.open(f'{OUT}/{n}.png').convert('RGB') for n in names]; H=min(max(i.height for i in ims),2600); o=Image.new('RGB',(sum(i.width for i in ims)+20*(len(ims)-1),H),(90,90,90)); x=0
+    for i in ims: o.paste(i.crop((0,0,i.width,min(i.height,H))),(x,0)); x+=i.width+20
+    o.resize((int(o.width*scale),int(o.height*scale)),Image.LANCZOS).save(f'{OUT}/{out}.png')
+
+import base64, numpy as np
+def heard(pg):
+    """Samples the page played since __listen(), and the audio-clock time of the first one."""
+    r=pg.evaluate("()=>window.__stopListen()"); y=np.frombuffer(base64.b64decode(r['b64']),np.float32).astype(float); sr=r['sr']; n=int(sr*0.4); F=int(sr*0.004); e=[abs(np.sum(y[i:i+F]*np.exp(-2j*np.pi*15000*np.arange(F)/sr)))/F for i in range(0,n-F,F//4)]; th=max(e)*0.5; k=next(i for i,v in enumerate(e) if v>th)*(F//4); return y,sr,r['mark']-k/sr,r
+def onsets(y,sr,thr=9,gap=0.05,band=None):
+    """Attack times in seconds, by the rise of short energy."""
+    from numpy.lib.stride_tricks import sliding_window_view
+    if band: Y=np.fft.rfft(y); f=np.fft.rfftfreq(len(y),1/sr); Y[(f<band[0])|(f>band[1])]=0; y=np.fft.irfft(Y,len(y))
+    H=int(sr*0.001); n=len(y)//H; e=10*np.log10((y[:n*H].reshape(n,H)**2).mean(1)+1e-9); w=12; out=[]
+    for i in range(w,n-4):
+        r=e[i:i+4].max()-e[i-w:i-2].max()
+        if r>thr and e[i:i+4].max()>e.max()-34 and (not out or i*0.001-out[-1]>gap): 
+            j=i
+            while j<i+4 and e[j]<e[i:i+4].max()-6: j+=1
+            out.append(j*0.001)
+    return np.array(out)

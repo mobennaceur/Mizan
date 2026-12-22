@@ -1,0 +1,18 @@
+# On a small Linux server with Docker and a domain name pointing to it:
+#   cp server/.env.example server/.env    (then fill it in)
+#   MIZAN_DOMAIN=mizan.example.org docker compose up -d --build
+services:
+  mizan:
+    build: .
+    env_file: server/.env
+    environment: { MIZAN_PROXY: "1", HOST: 0.0.0.0 }
+    volumes: ["mizan:/data"]
+    restart: unless-stopped
+  https:
+    image: caddy:2
+    ports: ["80:80", "443:443"]
+    environment: { MIZAN_DOMAIN: "${MIZAN_DOMAIN:?set MIZAN_DOMAIN to the address of this server}" }
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    depends_on: [mizan]
+    restart: unless-stopped
+volumes: { mizan: {}, caddy: {} }
