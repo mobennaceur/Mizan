@@ -2,7 +2,7 @@ import { Btn, Empty, Head, Icon, Row, Sec, clock, count, dayName, minutes } from
 import { sessions, takes } from '../store.ts';
 import { go } from '../nav.ts';
 import { SESSION_AR, type Session, practice } from '../../engine/progress.ts';
-const ICON: Record<string, string> = { tuner: 'fork', metro: 'metro', rhythm: 'drum', play: 'play', drill: 'dumbbell', take: 'studio', coach: 'coach' }, D = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
+const ICON: Record<string, string> = { tuner: 'fork', metro: 'metro', rhythm: 'drum', play: 'play', drill: 'dumbbell', take: 'video', coach: 'coach', train: 'loop', maqam: 'maqam' }, D = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
 export function Sessions() {
   const L = sessions.value, P = practice(L), mx = Math.max(600, ...P.week.map((w) => w.sec)), days = new Map<string, Session[]>(); L.slice(0, 200).forEach((s) => { const k = dayName(s.ts); days.set(k, [...(days.get(k) || []), s]); });
   if (!L.length) return <><Head title="سجل التدريب" /><Empty icon="clock" title="لا جلسات بعد" act={<Btn kind="main" onClick={() => go('home')}>ابدأ التدريب</Btn>}>كل موازنة أو عزف أو تمرين يدوم أكثر من عشرين ثانية يُسجَّل هنا وحده.</Empty></>;

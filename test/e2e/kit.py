@@ -17,8 +17,18 @@ class Phone:
         if s.claude: s.pg.add_init_script('window.__CFG='+json.dumps(s.cfg)+';'+STUB)
         s.pg.add_init_script(EAR)
         s.pg.on('pageerror',lambda e: s.errs.append(str(e)[:500])); s.pg.on('console',lambda m: s.errs.append('C '+m.text[:300]) if m.type=='error' else None); return s.pg
+    def enter(s,name='سامي',login='sami',pw='oud-2026-test',tick=True):
+        """Makes an account at the entrance, as a person does the first time. Returns the recovery code."""
+        pg=s.pg; pg.wait_for_selector('.gform'); pg.wait_for_timeout(250); b=pg.get_by_role('button',name='أكمل داخل المتصفح')
+        if b.count(): b.first.click(); pg.wait_for_timeout(150)
+        if pg.get_by_role('button',name='حساب جديد').count(): pg.get_by_role('button',name='حساب جديد').click(); pg.wait_for_timeout(100)
+        pg.get_by_label('اسمك').fill(name); pg.get_by_label('البريد أو اسم مستخدم').fill(login); pg.get_by_label('كلمة المرور',exact=True).fill(pw); pg.get_by_role('button',name='أنشئ الحساب').click(); pg.wait_for_selector('.gcode',timeout=90000); code=pg.locator('.gcode').inner_text().strip()
+        if tick: pg.get_by_role('switch',name='حفظته في مكان آمن').click(); pg.get_by_role('button',name='تابع').click(); pg.wait_for_timeout(150); pg.get_by_role('button',name='ابدأ',exact=True).click(); pg.wait_for_selector('.screen')
+        return code
     def go(s,h='home'): 
-        if s.url not in s.pg.url: s.pg.goto(s.url+'#/'+h); s.pg.wait_for_selector('.screen')
+        if s.url not in s.pg.url:
+            s.pg.goto(s.url+'#/'+h); s.pg.wait_for_selector('.screen, .gform',timeout=30000)
+            if s.pg.locator('.gform').count(): s.enter(); s.pg.evaluate("h=>__mizan.go(h)",h)
         else: s.pg.evaluate("h=>{location.hash='#/'+h}",h)
         s.pg.wait_for_timeout(350)
     def shot(s,name,full=False): s.pg.screenshot(path=f'{OUT}/{name}.png',full_page=full); return f'{OUT}/{name}.png'

@@ -1,51 +1,58 @@
-/* The archive on the device: IndexedDB, with an in-memory stand-in when the browser refuses it. Same database as version 2, upgraded in place:
-   pieces, psrc (the picture or PDF a piece was read from), vmeta and vblob (videos), analyses, and the new sessions, drills, rhythms, kv. */
+/* The archive of the person who is signed in: one IndexedDB database for each account, its content encrypted with the key of that account.
+   When the browser refuses a database, an in-memory stand-in keeps the app usable until it closes. Inside Claude, where the viewer is already
+   signed in and the page has a private place of its own, the database is the plain one of earlier versions.
+   Stores: pieces, psrc (the pictures or the file a piece was read from), vmeta and vblob (films and recordings), analyses, sessions, drills, rhythms, kv. */
+import { type Page, Shut, blobOf, isSealed, readText, sealFile, sealText } from './vault.ts';
 export type Store = 'pieces' | 'psrc' | 'vmeta' | 'vblob' | 'analyses' | 'sessions' | 'drills' | 'rhythms' | 'kv';
 export const STORES: Store[] = ['pieces', 'psrc', 'vmeta', 'vblob', 'analyses', 'sessions', 'drills', 'rhythms', 'kv'];
 /** Stores that travel to the account or the server. Video bytes go with their vmeta record. */
 export const SYNCED: Store[] = ['pieces', 'psrc', 'vmeta', 'analyses', 'sessions', 'drills', 'rhythms', 'kv'];
-const NAME = 'mizan-archive', VERSION = 3;
+export const PLAIN = 'mizan-archive'; const VERSION = 3;
 type Rec = { id: string; upd?: number; [k: string]: any };
 /* Some WebKit sessions keep records but refuse files inside them. There a file is kept as its bytes, and given back as a file. */
 type Bytes = { __b: ArrayBuffer; t: string; n?: string };
-const isFile = (v: any): v is Blob => typeof Blob !== 'undefined' && v instanceof Blob, holds = (v: any): boolean => isFile(v) || (Array.isArray(v) && v.some(isFile));
-const flat = async (v: any): Promise<any> => (isFile(v) ? ({ __b: await v.arrayBuffer(), t: v.type, n: (v as File).name } as Bytes) : Array.isArray(v) && v.some(isFile) ? Promise.all(v.map(flat)) : v);
+const isFile = (v: any): v is Page => (typeof Blob !== 'undefined' && v instanceof Blob) || v instanceof Shut, holds = (v: any): boolean => isFile(v) || (Array.isArray(v) && v.some(isFile));
+const flat = async (v: any): Promise<any> => (isFile(v) ? (async () => { const b = await blobOf(v); return { __b: await b.arrayBuffer(), t: b.type, n: (b as File).name } as Bytes; })() : Array.isArray(v) && v.some(isFile) ? Promise.all(v.map(flat)) : v);
 const full = (v: any): any => (v && v.__b instanceof ArrayBuffer ? (v.n ? new File([v.__b], v.n, { type: v.t }) : new Blob([v.__b], { type: v.t })) : Array.isArray(v) && v.some((x) => x?.__b instanceof ArrayBuffer) ? v.map(full) : v);
 const revive = (r: any): any => { if (r && typeof r === 'object') for (const k of Object.keys(r)) { const v = full(r[k]); if (v !== r[k]) r[k] = v; } return r; };
-let bytesOnly = false;
+let bytesOnly = false, name = PLAIN, key: CryptoKey | null = null;
 const mem = new Map<Store, Map<string, Rec>>(STORES.map((s) => [s, new Map()]));
 let idb: IDBDatabase | null = null, opening: Promise<'idb' | 'memory'> | null = null;
+/** Opens a database by name. Never rejects. */
+export function openDb(n: string, stores: string[], version: number): Promise<{ d: IDBDatabase | null; why: string }> {
+  return new Promise((resolve) => {
+    let settled = false; const done = (d: IDBDatabase | null, why = '') => { if (settled) return; settled = true; resolve({ d, why }); };
+    const attempt = (k: number) => {
+      let q: IDBOpenDBRequest; try { if (!globalThis.indexedDB) return done(null, 'unsupported'); q = indexedDB.open(n, version); } catch { return done(null, 'blocked'); }
+      q.onupgradeneeded = () => { const d = q.result; stores.forEach((s) => { if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: 'id' }); }); };
+      q.onsuccess = () => { const d = q.result; if (settled) { try { d.close(); } catch { /* late */ } return; } done(d); }; q.onerror = () => { if (settled) return; if (k < 2) setTimeout(() => attempt(k + 1), 400); else done(null, 'error'); }; // the first open can fail on iPhone right after launch
+    }; setTimeout(() => done(null, 'timeout'), 9000); attempt(0);
+  });
+}
+export const dropDb = (n: string) => new Promise<void>((res) => { try { const q = indexedDB.deleteDatabase(n); q.onsuccess = q.onerror = q.onblocked = () => res(); } catch { res(); } });
+export function run<T>(d: IDBDatabase, s: string, mode: IDBTransactionMode, fn: (os: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> { return new Promise((res, rej) => { let out: IDBRequest<T> | void, t: IDBTransaction; try { t = d.transaction(s, mode); } catch (e) { rej(e); return; } t.oncomplete = () => res(out ? out.result : undefined); t.onerror = () => rej(t.error || new Error('idb')); t.onabort = () => rej(t.error || new Error('idb-abort')); out = fn(t.objectStore(s)); }); }
+
+/* what a record looks like in an encrypted database: { id, e: its fields, f: its files } */
+async function lock(s: Store, r: Rec, asBytes: boolean): Promise<any> { const f: Record<string, any> = {}, e: any = {}; for (const k of Object.keys(r)) { const v = r[k]; if (isFile(v)) f[k] = await sealFile(key!, await blobOf(v), s + '/' + r.id + '/' + k, asBytes); else if (Array.isArray(v) && v.some(isFile)) f[k] = await Promise.all(v.map(async (x, i) => (isFile(x) ? sealFile(key!, await blobOf(x), s + '/' + r.id + '/' + k + i, asBytes) : null))); else e[k] = v; } return { id: r.id, e: await sealText(key!, e, s + '/' + r.id), ...(Object.keys(f).length ? { f } : {}) }; }
+async function unlock(s: Store, x: any): Promise<any> { if (!x) return null; if (!x.e) return revive(x); const r = await readText(key!, x.e, s + '/' + x.id); for (const k of Object.keys(x.f || {})) { const v = x.f[k], t = s + '/' + x.id + '/' + k; r[k] = isSealed(v) ? new Shut(v, key!, t) : (v as any[]).map((q, i) => (isSealed(q) ? new Shut(q, key!, t + i) : null)).filter(Boolean); } return r; }
 
 export const db = {
-  mode: 'pending' as 'pending' | 'idb' | 'memory', reason: '',
+  mode: 'pending' as 'pending' | 'idb' | 'memory', reason: '', get name() { return name; }, get locked() { return !!key; },
   onPut: null as null | ((s: Store, r: Rec) => void), onDel: null as null | ((s: Store, id: string, old: Rec) => void),
-  /** Opens the database once. Never rejects: resolves to where the data will live. */
-  init(): Promise<'idb' | 'memory'> {
-    return (opening ??= new Promise((resolve) => {
-      let settled = false; const done = (m: 'idb' | 'memory', d: IDBDatabase | null, why = '') => { if (settled) return; settled = true; idb = d; db.mode = m; db.reason = why; resolve(m); };
-      const attempt = (n: number) => {
-        let q: IDBOpenDBRequest; try { if (!globalThis.indexedDB) return done('memory', null, 'unsupported'); q = indexedDB.open(NAME, VERSION); } catch { return done('memory', null, 'blocked'); }
-        q.onupgradeneeded = () => { const d = q.result; STORES.forEach((s) => { if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: 'id' }); }); };
-        q.onsuccess = () => { const d = q.result; if (settled) { try { d.close(); } catch { /* late */ } return; } d.onversionchange = () => { try { d.close(); } catch { /* closing */ } idb = null; db.mode = 'memory'; db.reason = 'closed'; }; done('idb', d); };
-        q.onerror = () => { if (settled) return; if (n < 2) setTimeout(() => attempt(n + 1), 400); else done('memory', null, 'error'); }; // the first open can fail on iPhone right after launch
-      };
-      setTimeout(() => done('memory', null, 'timeout'), 9000); attempt(0);
-    }));
-  },
-  async tx<T>(s: Store, mode: IDBTransactionMode, fn: (os: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
-    return new Promise((res, rej) => { let out: IDBRequest<T> | void, t: IDBTransaction; try { t = idb!.transaction(s, mode); } catch (e) { rej(e); return; } t.oncomplete = () => res(out ? out.result : undefined); t.onerror = () => rej(t.error || new Error('idb')); t.onabort = () => rej(t.error || new Error('idb-abort')); out = fn(t.objectStore(s)); });
-  },
+  /** Chooses whose archive is open. */
+  use(n: string, k: CryptoKey | null) { try { idb?.close(); } catch { /* closing */ } idb = null; opening = null; name = n; key = k; db.mode = 'pending'; mem.forEach((m) => m.clear()); db.onPut = null; db.onDel = null; },
+  init(): Promise<'idb' | 'memory'> { return (opening ??= openDb(name, STORES, VERSION).then(({ d, why }) => { idb = d; db.mode = d ? 'idb' : 'memory'; db.reason = why; if (d) d.onversionchange = () => { try { d.close(); } catch { /* closing */ } if (idb === d) { idb = null; db.mode = 'memory'; db.reason = 'closed'; } }; return db.mode as 'idb' | 'memory'; })); },
+  async tx<T>(s: Store, mode: IDBTransactionMode, fn: (os: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> { return run(idb!, s, mode, fn); },
   async put(s: Store, r: any, quiet = false): Promise<void> {
-    await db.init(); if (!quiet && SYNCED.includes(s)) r.upd = Date.now();
-    if (!idb) mem.get(s)!.set(r.id, r); else {
-      const F = Object.keys(r).filter((k) => holds(r[k])), write = (x: any) => db.tx(s, 'readwrite', (o) => { o.put(x); }), asBytes = async () => { const x = { ...r }; for (const k of F) x[k] = await flat(r[k]); await write(x); };
-      if (!F.length) await write(r); else if (bytesOnly) await asBytes(); else try { await write(r); } catch (e: any) { if (/quota/i.test(e?.name || '')) throw e; await asBytes(); bytesOnly = true; }
-    }
+    await db.init(); if (!quiet && SYNCED.includes(s)) r.upd = Date.now(); const write = (x: any) => db.tx(s, 'readwrite', (o) => { o.put(x); });
+    if (!idb) mem.get(s)!.set(r.id, r); else if (key) { try { await write(await lock(s, r, bytesOnly)); } catch (e: any) { if (bytesOnly || /quota/i.test(e?.name || '')) throw e; await write(await lock(s, r, true)); bytesOnly = true; } }
+    else { const F = Object.keys(r).filter((k) => holds(r[k])), asBytes = async () => { const x = { ...r }; for (const k of F) x[k] = await flat(r[k]); await write(x); }; if (!F.length) await write(r); else if (bytesOnly) await asBytes(); else try { await write(r); } catch (e: any) { if (/quota/i.test(e?.name || '')) throw e; await asBytes(); bytesOnly = true; } }
     if (!quiet) db.onPut?.(s, r);
   },
   async patch(s: Store, id: string, p: any, quiet = false): Promise<any | null> { const r = await db.get(s, id); if (!r) return null; const q = { ...r, ...p }; await db.put(s, q, quiet); return q; },
-  async get(s: Store, id: string): Promise<any | null> { await db.init(); if (!idb) return mem.get(s)!.get(id) || null; return revive(await db.tx<any>(s, 'readonly', (o) => o.get(id))) ?? null; },
-  async all(s: Store): Promise<any[]> { await db.init(); if (!idb) return [...mem.get(s)!.values()]; return ((await db.tx<any[]>(s, 'readonly', (o) => o.getAll())) || []).map(revive); },
+  async get(s: Store, id: string): Promise<any | null> { await db.init(); if (!idb) return mem.get(s)!.get(id) || null; return (await unlock(s, await db.tx<any>(s, 'readonly', (o) => o.get(id)))) ?? null; },
+  /** Every record of a store. One that cannot be opened is left out and named in the console, so that it does not hide the others. */
+  async all(s: Store): Promise<any[]> { await db.init(); if (!idb) return [...mem.get(s)!.values()]; const L = (await db.tx<any[]>(s, 'readonly', (o) => o.getAll())) || [], out = await Promise.all(L.map((x) => unlock(s, x).catch((e) => { console.warn('unreadable', s, x?.id, String(e?.name || e)); return null; }))); return out.filter(Boolean); },
   async ids(s: Store): Promise<string[]> { await db.init(); if (!idb) return [...mem.get(s)!.keys()]; return ((await db.tx<any[]>(s, 'readonly', (o) => o.getAllKeys())) || []) as string[]; },
   async del(s: Store, id: string, quiet = false): Promise<void> { await db.init(); const old = !quiet && db.onDel ? await db.get(s, id) : null; if (!idb) mem.get(s)!.delete(id); else await db.tx(s, 'readwrite', (o) => { o.delete(id); }); if (old) db.onDel?.(s, id, old); },
   async wipe(): Promise<void> { await db.init(); for (const s of STORES) { if (!idb) mem.get(s)!.clear(); else await db.tx(s, 'readwrite', (o) => { o.clear(); }); } },
@@ -54,4 +61,24 @@ export const db = {
   async persisted(): Promise<boolean> { try { return !!(await navigator.storage?.persisted?.()); } catch { return false; } },
   async space(): Promise<{ used: number; quota: number }> { try { const e = await navigator.storage.estimate(); return { used: e.usage || 0, quota: e.quota || 0 }; } catch { return { used: 0, quota: 0 }; } },
 };
+/** What an earlier version of Mizan, without accounts, left on this device. */
+export async function leftBehind(): Promise<{ pieces: number; takes: number; films: number } | null> {
+  try { const L = await (indexedDB as any).databases?.(); if (L && !L.some((d: any) => d.name === PLAIN)) return null; } catch { /* no list of databases: look inside */ }
+  const { d } = await openDb(PLAIN, STORES, VERSION); if (!d) return null; try { const n = async (s: Store) => (await run<number>(d, s, 'readonly', (o) => o.count())) || 0, r = { pieces: await n('pieces'), takes: await n('analyses'), films: await n('vmeta') }, rest = (await n('psrc')) + (await n('drills')) + (await n('sessions')) + (await n('rhythms')); d.close(); if (!r.pieces && !r.takes && !r.films && !rest) { await dropDb(PLAIN); return null; } return r; } catch { d.close(); return null; }
+}
+/** Moves that archive into the open account, record by record: each is written, read back, compared, and only then removed from the old place.
+    When something stops it half way, nothing is lost: what has not moved yet is still in the old place and moves the next time. */
+export async function adopt(say: (p: number) => void = () => {}): Promise<{ moved: number; left: number }> {
+  const { d } = await openDb(PLAIN, STORES, VERSION); if (!d) return { moved: 0, left: 0 }; await db.init(); if (!idb || !key) { d.close(); return { moved: 0, left: 0 }; }
+  const plan: [Store, string][] = []; for (const s of STORES) for (const id of ((await run<any[]>(d, s, 'readonly', (o) => o.getAllKeys())) || []) as string[]) plan.push([s, id]); let moved = 0, left = 0;
+  for (const [s, id] of plan) {
+    try {
+      const r = revive(await run<any>(d, s, 'readonly', (o) => o.get(id))); if (!r) continue; const here = await db.get(s, id);
+      if (!here) { await db.put(s, r, true); const b = await db.get(s, id), sizes = (x: any) => Object.keys(x || {}).filter((k) => holds(x[k])).sort().map((k) => k + ':' + [].concat(x[k]).map((f: any) => f.size).join()).join('|'), rest = (x: any) => JSON.stringify(Object.keys(x || {}).filter((k) => !holds(x[k])).sort().map((k) => [k, x[k]])); if (!b || sizes(b) !== sizes(r) || rest(b) !== rest(JSON.parse(JSON.stringify({ ...r, ...Object.fromEntries(Object.keys(r).filter((k) => holds(r[k])).map((k) => [k, undefined])) })))) throw new Error('not the same'); }
+      await run(d, s, 'readwrite', (o) => { o.delete(id); }); moved++;
+    } catch (e: any) { left++; console.warn('not moved', s, id, String(e?.name || e)); if (/quota/i.test(e?.name || '')) break; }
+    say(moved / Math.max(1, plan.length));
+  }
+  left = plan.length - moved; d.close(); if (!left) await dropDb(PLAIN); return { moved, left };
+}
 export const newId = (p: string) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);

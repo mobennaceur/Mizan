@@ -14,9 +14,9 @@ jobs:
         include:
           - { os: ubuntu-latest, browser: chromium, tests: '' }
           # the engine of Safari. The microphone and two phones at once are tested in Chromium only
-          - { os: macos-latest, browser: webkit, tests: photo install screens files player film places exercises saved comparing progress claude }
+          - { os: macos-latest, browser: webkit, tests: accounts moving photo install screens files library maqamat player film places exercises saved comparing progress plan archive claude }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     env: { MIZAN_BROWSER: "${{ matrix.browser }}" }
     steps:
       - uses: actions/checkout@v7

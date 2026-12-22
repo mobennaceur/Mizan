@@ -92,7 +92,7 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
         it.showAcc = n.acc !== eff;
         state[key] = n.acc;
         it.accName = ACCN[n.acc];
-        it.accW = it.showAcc ? adv(it.accName) + 0.3 * sp : 0;
+        it.grW = n.grace && n.grace.length ? n.grace.length * 1.15 * sp + 0.25 * sp : 0; it.accW = (it.showAcc ? adv(it.accName) + 0.3 * sp : 0) + it.grW;
         it.head = n.den === 1 ? 'noteheadWhole' : n.den === 2 ? 'noteheadHalf' : 'noteheadBlack';
         it.hw = adv(it.head);
       } else { it.accW = 0; it.hw = adv(n.den === 1 ? 'restWhole' : n.den === 2 ? 'restHalf' : 'restQuarter'); }
@@ -233,13 +233,20 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
           // pick marks
           if (it.n.pick) {
             const top = it.up && it.den >= 2 ? Math.min(it.tip, it.y) : it.y;
-            const py = Math.max(y0 - 2.4 * sp, Math.min(y0 - 1.0 * sp, top - 1.0 * sp));
+            const py = Math.max(y0 - 4.6 * sp, Math.min(y0 - 1.0 * sp, top - 1.45 * sp));
             const px = it.hx + it.hw / 2;
             const pd = it.n.pick === 'd'
               ? 'M' + r2(px - 0.5 * sp) + ' ' + r2(py + 0.75 * sp) + 'V' + r2(py) + 'H' + r2(px + 0.5 * sp) + 'V' + r2(py + 0.75 * sp)
               : 'M' + r2(px - 0.5 * sp) + ' ' + r2(py) + 'L' + r2(px) + ' ' + r2(py + 0.85 * sp) + 'L' + r2(px + 0.5 * sp) + ' ' + r2(py);
             body.push('<path d="' + pd + '" fill="none" stroke="' + INK + '" stroke-width="' + r2(0.15 * sp) + '" stroke-linejoin="miter"/>');
           }
+          // signs of the note: articulation next to the head, ornaments and holds above, loudness below
+          { const n = it.n, mid = it.hx + it.hw / 2, hi = Math.min(y0 - 0.4 * sp, it.up && it.den >= 2 ? it.tip - 0.35 * sp : it.y - 0.75 * sp), lo = Math.max(y0 + 4.4 * sp, !it.up && it.den >= 2 ? it.tip + 0.35 * sp : it.y + 0.75 * sp), put = (nm: string, x: number, y: number, k2 = 1) => { const g = G[nm]; return '<path d="' + g.d + '" transform="translate(' + r2(x - ((g.b[0] + g.b[2]) / 2) * k * k2) + ' ' + r2(y) + ') scale(' + (k * k2).toFixed(5) + ' -' + (k * k2).toFixed(5) + ')" fill="' + INK + '"/>'; }; let above = hi;
+            if (n.mark === 'st' || n.mark === 'te' || n.mark === 'ac') { const below = it.up, yy = below ? it.y + 1.05 * sp + (it.p % 2 === 0 && it.p >= 0 ? 0.45 * sp : 0) : it.y - 1.05 * sp - (it.p % 2 === 0 && it.p <= 8 ? 0.45 * sp : 0); body.push(put(n.mark === 'st' ? 'staccato' : n.mark === 'te' ? 'tenuto' : 'accent', mid, yy + (n.mark === 'ac' ? 0.45 * sp : 0.1 * sp))); }
+            if (n.pick) above -= 1.3 * sp; if (n.mark === 'ma') { body.push(put('marcato', mid, above)); above -= 1.3 * sp; } if (n.orn && n.orn !== 'tm') { body.push(put({ tr: 'trill', mo: 'mordent', im: 'mordentInv', tu: 'turn' }[n.orn as string]!, mid, above)); above -= 1.4 * sp; } if (n.mark === 'fe') body.push(put('fermata', mid, above));
+            if (n.orn === 'tm' && it.den >= 2) { const cy = it.up ? (it.sy + it.tip) / 2 - 0.2 * sp : (it.sy + it.tip) / 2 + 0.2 * sp; for (let d = -1; d <= 1; d++) body.push('<path d="M' + r2(it.sx - 0.6 * sp) + ' ' + r2(cy + d * 0.62 * sp + 0.24 * sp) + 'L' + r2(it.sx + 0.6 * sp) + ' ' + r2(cy + d * 0.62 * sp - 0.24 * sp) + '" stroke="' + INK + '" stroke-width="' + r2(0.34 * sp) + '"/>'); }
+            if (n.dyn) { const yy = lo + 1.75 * sp; if (n.dyn === 'cr' || n.dyn === 'de') { const a = mid, b = mid + Math.max(2.6 * sp, it.slotW * 0.95), o = 0.55 * sp, up2 = n.dyn === 'cr'; body.push('<path d="M' + r2(up2 ? b : a) + ' ' + r2(yy - 0.45 * sp - o) + 'L' + r2(up2 ? a : b) + ' ' + r2(yy - 0.45 * sp) + 'L' + r2(up2 ? b : a) + ' ' + r2(yy - 0.45 * sp + o) + '" fill="none" stroke="' + INK + '" stroke-width="' + r2(0.13 * sp) + '"/>'); } else { let x = mid - ([...n.dyn].reduce((w: number, c: string) => w + (G['dyn' + c.toUpperCase()].b[2] - G['dyn' + c.toUpperCase()].b[0]) * k * 0.82, 0)) / 2; for (const c of n.dyn as string) { const g = G['dyn' + c.toUpperCase()]; body.push('<path d="' + g.d + '" transform="translate(' + r2(x - g.b[0] * k * 0.82) + ' ' + r2(yy) + ') scale(' + (k * 0.82).toFixed(5) + ' -' + (k * 0.82).toFixed(5) + ')" fill="' + INK + '"/>'); x += (g.b[2] - g.b[0]) * k * 0.82; } } }
+            (n.grace || []).forEach((g: any, gi: number) => { const p2 = STEP_IDX[g.step as 'C'] + 7 * g.oct - E4IDX, gx = it.hx - it.accW + 0.15 * sp + gi * 1.15 * sp, gy = dY(p2, y0), s2 = 0.62; body.push('<g fill="' + INK + '"><path d="' + G.noteheadBlack.d + '" transform="translate(' + r2(gx) + ' ' + r2(gy) + ') scale(' + (k * s2).toFixed(5) + ' -' + (k * s2).toFixed(5) + ')"/>' + rect(gx + adv('noteheadBlack') * s2 - 0.1 * sp, gy - 2.1 * sp, 0.09 * sp, 2.05 * sp) + '<path d="M' + r2(gx + 0.1 * sp) + ' ' + r2(gy - 0.8 * sp) + 'L' + r2(gx + 1.25 * sp) + ' ' + r2(gy - 1.75 * sp) + '" stroke="' + INK + '" stroke-width="' + r2(0.09 * sp) + '"/></g>'); if (p2 <= -2) for (let p = -2; p >= p2; p -= 2) body.push(rect(gx - 0.2 * sp, dY(p, y0) - 0.05 * sp, 1.1 * sp, 0.1 * sp, ' fill="' + INK + '"')); if (p2 >= 10) for (let p = 10; p <= p2; p += 2) body.push(rect(gx - 0.2 * sp, dY(p, y0) - 0.05 * sp, 1.1 * sp, 0.1 * sp, ' fill="' + INK + '"')); }); }
           const lb = labelOf(si, q.mi, it.ni); if (lb) body.push(text(lb.text, it.cx, y0 + 6.5 * sp, 1.3 * sp, lb.color, 'middle', ' font-weight="600" direction="rtl"'));
           segFlat.push({ it, sys: sysId, y0, mi: q.mi, tie: !!it.n.tie, xr: 0 });
         });
@@ -310,6 +317,9 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
         if (b) tieSvg.push(arc(b.prefixEnd + 0.1 * sp, b.it.hx - 0.12 * sp, b.it.y + sgn * 0.55 * sp, b.it.y + sgn * 0.55 * sp, b.it.y + sgn * 0.55 * sp));
       }
     }
+    for (let i = 0; i < segFlat.length; i++) { const a = segFlat[i], o = a.it.n.slur; if (!o || o === 'z') continue; let j = i + 1; while (j < segFlat.length && !/z/.test(segFlat[j].it.n.slur || '') && j - i < 40) j++; if (j >= segFlat.length || j - i >= 40) continue; const b = segFlat[j], run = segFlat.slice(i, j + 1), over = run.filter((q) => q.it.up).length * 2 < run.length ? -1 : 1; // below when most stems go up
+      const part = (l: any[], x1: number, x2: number) => { const base = over > 0 ? Math.max(...l.map((q) => q.it.y)) + 1.1 * sp : Math.min(...l.map((q) => q.it.y)) - 1.1 * sp, y1 = l[0].it.y + over * 0.95 * sp, y2 = l[l.length - 1].it.y + over * 0.95 * sp, h = over * Math.min(1.7 * sp, 0.5 * sp + 0.09 * (x2 - x1)), cy = (over > 0 ? Math.max(base, (y1 + y2) / 2) : Math.min(base, (y1 + y2) / 2)) + h; tieSvg.push('<path d="M' + r2(x1) + ' ' + r2(y1) + 'Q' + r2((x1 + x2) / 2) + ' ' + r2(cy) + ' ' + r2(x2) + ' ' + r2(y2) + 'Q' + r2((x1 + x2) / 2) + ' ' + r2(cy - over * 0.36 * sp) + ' ' + r2(x1) + ' ' + r2(y1) + 'Z" fill="' + INK + '"/>'); };
+      if (a.sys === b.sys) part(run, a.it.cx, b.it.cx); else { const f = run.filter((q) => q.sys === a.sys), l = run.filter((q) => q.sys === b.sys); part(f, a.it.cx, a.sysEnd - 0.2 * sp); part(l, b.prefixEnd + 0.1 * sp, b.it.cx); } }
     out.push(tieSvg.join(''));
     Y += 0.5 * sp;
   });

@@ -3,16 +3,18 @@
 import { median } from './dsp.ts';
 import type { Assessment } from './assess.ts';
 import type { Finding, Kind } from './errors.ts';
-import { type Acc, type Measure, type Meter, type Piece, type ScoreNote, type Step, TPQ, barTicksOf, noteName, parse, spell, ticksOf, toText, writtenCents } from './score.ts';
+import { type Acc, type Measure, type Meter, type Piece, type ScoreNote, type Step, TPQ, barTicksOf, noteName, parse, pitchSettings, spell, ticksOf, toText, writtenCents } from './score.ts';
+import { type Degree, type MaqamInfo, type Tonic, degreesOn } from './maqam.ts';
 
-export type DrillKind = 'move' | 'loop' | 'pitch' | 'pick' | 'hold' | 'cross' | 'pulse';
+export type DrillKind = 'move' | 'loop' | 'pitch' | 'pick' | 'hold' | 'cross' | 'pulse' | 'maqam';
 export interface Drill {
-  id: string; ts: number; kind: DrillKind; from: Kind; title: string; why: string; how: string[]; text: string; pid: string | null; aid: string | null; bars: number[];
+  id: string; ts: number; kind: DrillKind; from: Kind | 'trainer'; title: string; why: string; how: string[]; text: string; pid: string | null; aid: string | null; bars: number[];
   start: number; target: number; step: number; bpm: number; reps: number; drone?: number;
   goal: { metric: 'timing' | 'pitch' | 'hold' | 'done' | 'steady' | 'score'; min: number; ar: string };
   status: 'new' | 'open' | 'done'; tries: { ts: number; bpm: number; value: number; score: number; pass: boolean; aid?: string }[];
+  /** the ladder of the exercise: each level is a new exercise made when the one before is mastered */ lvl?: number; next?: string | null; prev?: string | null;
 }
-export const DRILL_AR: Record<DrillKind, string> = { move: 'انتقال', loop: 'مقطع', pitch: 'موضع النغمة', pick: 'الريشة', hold: 'مدة النغمة', cross: 'تغيير الوتر', pulse: 'النبض' };
+export const DRILL_AR: Record<DrillKind, string> = { move: 'انتقال', loop: 'مقطع', pitch: 'موضع النغمة', pick: 'الريشة', hold: 'مدة النغمة', cross: 'تغيير الوتر', pulse: 'النبض', maqam: 'مقام' };
 
 type N = { step: Step; acc: Acc; oct: number };
 const fromCents = (sounding: number, p: Piece): N => { const s = spell(sounding - p.transpose * 100, p.key); return { step: s.step, acc: s.acc, oct: s.oct }; };
@@ -62,6 +64,26 @@ export function drillFor(f: Finding, p: Piece, o: { pid?: string | null; aid?: s
   return mk('loop', barsAr(mi, mi) + ' مع ما قبلها وما بعدها', ['اعزف المازورة وحدها أولًا حتى تثبت، ثم صلها بما قبلها.', 'كرّر المقطع بلا توقف، ولا ترفع السرعة قبل خمس مرات نظيفة.', f.kind === 'early' ? 'عدّ أنصاف النبضات بصوت مسموع حتى لا تسبق.' : 'حضّر الإصبع قبل النبضة بقليل.'], excerpt(p, a, b, barsAr(mi, mi), r5(base * 0.6)), { bars: [mi], goal: f.kind === 'miss' || f.kind === 'wrong' ? { metric: 'done', min: 97, ar: 'كل النغمات صحيحة ومسموعة' } : T });
 }
 
+/** Minutes one round of an exercise takes: its repetitions at its present tempo, with a breath after each and two recorded tries. */
+export function minutesOf(d: Pick<Drill, 'text' | 'reps' | 'bpm'>): number { const p = parse(d.text).piece, q = p.measures.reduce((s, m) => s + m.ticks, 0) / TPQ, one = (q * 60) / Math.max(30, d.bpm); return Math.max(2, Math.min(12, Math.round((one * d.reps * 2 + 20 * d.reps * 0.5 + one * 2 + 30) / 60))); }
+/** What must be true before an exercise counts as mastered, in one sentence. */
+export const masteryOf = (d: Pick<Drill, 'goal' | 'target'>): string => 'تسجيلان ناجحان على سرعة ' + d.target + ': ' + d.goal.ar;
+const passesAt = (d: Drill, bpm: number) => { let n = 0; for (let i = d.tries.length - 1; i >= 0 && d.tries[i].pass && d.tries[i].bpm >= bpm - 1; i--) n++; return n; };
+export const needsMore = (d: Drill): number => (d.status === 'done' ? 0 : Math.max(0, 2 - passesAt(d, d.target)));
+/** The next step of a mastered exercise: faster while there is room, else longer or with more turns. Null when nothing harder follows from it. */
+export function levelUp(d: Drill, o: { piece?: Piece | null; now?: number; limit?: number } = {}): Drill | null {
+  const now = o.now ?? Date.now(), lvl = (d.lvl || 1) + 1; if (lvl > 4) return null; const base = { ...d, id: 'd' + now.toString(36) + 'n' + lvl, ts: now, lvl, prev: d.id, next: null, status: 'new' as const, tries: [], step: 5 }, faster = r5(d.target * 1.15), top = o.limit || 240;
+  if (d.kind === 'loop' && o.piece && lvl === 2) { const a = Math.max(0, d.bars[0] - 3), b = Math.min(o.piece.measures.length - 1, d.bars[d.bars.length - 1] + 3); if (b - a > 2) return { ...base, title: 'المازورات من ' + (a + 1) + ' إلى ' + (b + 1) + ' متصلة', text: excerpt(o.piece, a, b, 'وصل المقطع', r5(d.target * 0.8)), start: r5(d.target * 0.8), bpm: r5(d.target * 0.8), target: d.target, reps: 4, how: ['اعزف المقطع كله دون أن تتوقف عند الموضع الصعب.', 'إن عاد الخطأ فارجع إلى المازورة وحدها مرتين ثم صلها من جديد.'] }; }
+  if (faster <= top && faster > d.target) return { ...base, start: d.target, bpm: d.target, target: faster, goal: { ...d.goal, min: Math.min(97, d.goal.min + 1) } }; return null;
+}
+/** A maqam as an exercise: the root jins, the second jins, then the scale up and down, judged by the place of each degree. */
+export function maqamDrill(m: MaqamInfo, tonic: Tonic, o: { bpm: number; now?: number }): Drill {
+  const up = degreesOn(m, 'up', tonic), dn = degreesOn(m, 'down', tonic), now = o.now ?? Date.now(), F: Meter = [4, 4], key: Record<string, Acc> = {}; up.slice(0, 7).forEach((d) => { if (d.acc) key[d.step] = d.acc; }); const N = (d: Degree): N => ({ step: d.step, acc: d.acc, oct: d.oct }), g = m.ghammaz - 1, seq: [Degree, number][] = []; const add = (l: Degree[], den: number) => l.forEach((d) => seq.push([d, den]));
+  add(up.slice(0, Math.min(4, g + 1)), 4); while (seq.length % 4) seq.push([up[0], 4]); add([up[Math.min(3, g)], ...up.slice(0, Math.min(3, g)).reverse()], 4); while (seq.length % 4) seq.push([up[0], 4]); add(up.slice(0, 4), 4); add(up.slice(4, 8), 4); add([dn[7], dn[6], dn[5], dn[4]], 4); add([dn[3], dn[2], dn[1], dn[0]], 4); const ms: Measure[] = []; for (let i = 0; i < seq.length; i += 4) ms.push(bar(seq.slice(i, i + 4).map(([d, den]) => nt(N(d), den)), F)); ms.push(bar([nt(N(up[0]), 1)], F)); ms[ms.length - 1].fin = true;
+  const text = toText({ title: m.ar + ' على ' + up[0].ar, maqam: m.ar, meter: F, key, bpm: r5(o.bpm), measures: ms, transpose: pitchSettings.transpose });
+  return { id: 'd' + now.toString(36) + 'mq' + m.id, ts: now, kind: 'maqam', from: 'low', title: 'درجات ' + m.ar + ' على ' + up[0].ar, why: 'لتثبيت موضع كل درجة، وأهمها ' + up.slice(1, g).map((d) => d.ar).join(' و') + '.', how: ['اعزف الجنس الأول ببطء مع قرار ممتد من نافذة المقامات.', 'قف على الغماز ' + up[g].ar + ' قبل أن تكمل الصعود.', 'انزل وأنت تنتبه إلى الدرجات التي تتغير في الهبوط.'], text, pid: null, aid: null, bars: [], start: r5(o.bpm), target: r5(o.bpm * 1.4), step: 5, bpm: r5(o.bpm), reps: 4, drone: writtenCents(N(up[0])) + pitchSettings.transpose * 100, goal: { metric: 'pitch', min: 92, ar: 'دقة الطبقة 92 من 100' }, status: 'new', tries: [], lvl: 1 };
+}
+
 /** The set of drills for a take: the heaviest findings first, no two drills on the same spot. */
 export function drillsFor(fs: Finding[], p: Piece, o: { pid?: string | null; aid?: string | null; bpm: number; max?: number; now?: number }): Drill[] {
   const out: Drill[] = [], keys = new Set<string>();
@@ -69,14 +91,12 @@ export function drillsFor(fs: Finding[], p: Piece, o: { pid?: string | null; aid
   return out;
 }
 
-export interface Verdict { pass: boolean; value: number; score: number; text: string; next: number }
-/** Judges a recording of the drill, and says which tempo comes next. */
+export interface Verdict { /** the goal was met at the tempo it was played */ ok: boolean; /** the exercise is mastered with this try */ pass: boolean; value: number; score: number; text: string; next: number; left: number }
+/** Judges a recording of the exercise and says which tempo comes next. Mastery takes two good recordings in a row at the target tempo: one may be luck. */
 export function judge(d: Drill, r: Assessment, bpm: number): Verdict {
-  const s = r.sum, v = Math.round((d.goal.metric === 'score' ? s.score : d.goal.metric === 'done' ? Math.min(s.done, s.acc) : s[d.goal.metric]) ?? 0), whole = s.cover >= 80, ok = whole && v >= d.goal.min && s.missing + s.wrong <= Math.max(0, Math.floor(s.N * 0.05)), top = bpm >= d.target - 0.5, next = ok ? Math.min(d.target, bpm + d.step) : v < d.goal.min - 15 ? Math.max(30, bpm - d.step) : bpm;
-  const text = !whole ? 'سُمع جزء من التمرين فقط. سجّله كاملًا مرة واحدة على الأقل.' : ok && top ? 'تحقق الهدف بالسرعة المطلوبة. أُغلق هذا التمرين.' : ok ? 'نظيف على ' + bpm + '. انتقل إلى ' + next + '.' : v >= d.goal.min ? 'النتيجة جيدة، لكن بقيت نغمات خاطئة أو ناقصة. أعده على السرعة نفسها.' : next < bpm ? 'السرعة أعلى من الآن. انزل إلى ' + next + ' وأعد خمس مرات.' : 'قريب من الهدف. أعده على ' + bpm + '.';
-  return { pass: ok && top, value: v, score: s.score, text, next };
+  const s = r.sum, v = Math.round((d.goal.metric === 'score' ? s.score : d.goal.metric === 'done' ? Math.min(s.done, s.acc) : s[d.goal.metric]) ?? 0), whole = s.cover >= 80, ok = whole && v >= d.goal.min && s.missing + s.wrong <= Math.max(0, Math.floor(s.N * 0.05)), top = bpm >= d.target - 0.5, left = ok && top ? Math.max(0, 1 - passesAt(d, d.target)) : 2, last = d.tries[d.tries.length - 1], twice = !ok && !!last && !last.pass && last.bpm >= bpm - 1, next = ok ? Math.min(d.target, bpm + d.step) : !whole ? bpm : v < d.goal.min - 15 || twice ? Math.max(30, bpm - d.step) : bpm;
+  const text = !whole ? 'سُمع جزء من التمرين فقط. سجّله كاملاً مرة واحدة على الأقل.' : ok && top && !left ? 'تسجيلان نظيفان على السرعة الهدف. أتقنت هذا التمرين.' : ok && top ? 'نجح على السرعة الهدف. سجّله مرة ثانية مثلها ليُعدّ متقناً.' : ok ? 'نظيف على ' + bpm + '. انتقل إلى ' + next + '.' : v >= d.goal.min ? 'النتيجة جيدة، لكن بقيت نغمات خاطئة أو ناقصة. أعده على السرعة نفسها.' : next < bpm ? 'السرعة أعلى مما يثبت الآن. انزل إلى ' + next + ' وأعد خمس مرات.' : 'وصلت إلى ' + v + ' والمطلوب ' + d.goal.min + '. أعده على ' + bpm + '.';
+  return { ok, pass: ok && top && !left, value: v, score: s.score, text, next, left };
 }
-export function record(d: Drill, v: Verdict, bpm: number, ts: number, aid?: string): Drill {
-  return { ...d, bpm: v.next, status: v.pass ? 'done' : 'open', tries: [...d.tries, { ts, bpm, value: v.value, score: v.score, pass: v.pass, aid }] };
-}
+export function record(d: Drill, v: Verdict, bpm: number, ts: number, aid?: string): Drill { return { ...d, bpm: v.next, status: v.pass || d.status === 'done' ? 'done' : 'open', tries: [...d.tries, { ts, bpm, value: v.value, score: v.score, pass: v.ok, aid }] }; }
 export { TPQ, barTicksOf, median, parse };

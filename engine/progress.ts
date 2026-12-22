@@ -4,13 +4,13 @@ import { mean } from './dsp.ts';
 import type { Assessment, Extra, Summary, TempoPoint } from './assess.ts';
 import { type Finding, keyOf } from './errors.ts';
 
-/** One row per note: [bar, level, time level, pitch level, length level, deviation ms, cents, early lift ms, flags, seconds].
+/** One row per note: [bar, level, time level, pitch level, length level, deviation ms, cents, early lift ms, flags, seconds, loudness in dB against the middle of the take].
     flags: 1 not heard, 2 another pitch, 4 softened judgement, 16 not attempted. Same layout as version 2, so old takes stay readable. */
-export type Row = [number, number, number, number | null, number | null, number | null, number | null, number | null, number, number | null];
+export type Row = [number, number, number, number | null, number | null, number | null, number | null, number | null, number, number | null, (number | null)?];
 export interface TakeRec {
   id: string; ts: number; pid: string; title: string; text: string; plan: any; nm: number; bpm: number; bpmGiven: number; clicksFound: boolean; tuning: number; duration: number;
   file: string; vid: string | null; acc: string; sm: any; sk: Parts | null; n: Row[]; heard: Record<string, string>; upd?: number;
-  v?: number; ex?: Extra[]; tp?: TempoPoint[]; fd?: Finding[]; q?: Assessment['quality']; shift?: number; hands?: any; drill?: string | null; coach?: any; kor?: number; ho?: Record<string, number>;
+  v?: number; ex?: Extra[]; tp?: TempoPoint[]; fd?: Finding[]; q?: Assessment['quality']; shift?: number; hands?: any; drill?: string | null; coach?: any; review?: any; off?: number; spt?: number; kor?: number; ho?: Record<string, number>;
 }
 export interface Parts { acc: number | null; pitch: number | null; timing: number | null; hold: number | null; done: number | null; steady?: number | null }
 export const SKILLS: { key: keyof Parts; ar: string; hint: string }[] = [
@@ -20,7 +20,7 @@ export const SKILLS: { key: keyof Parts; ar: string; hint: string }[] = [
 const rd = (v: number | null | undefined, k = 1) => (v == null ? null : Math.round(v * k) / k);
 export function compact(r: Assessment): { n: Row[]; heard: Record<string, string>; ho: Record<string, number> } {
   const heard: Record<string, string> = {}, ho: Record<string, number> = {};
-  const n = r.notes.map((o, i): Row => { if (o.wrong) { heard[i] = o.heard; ho[i] = o.heardOff; } return [o.mi, o.lc, o.lt, o.lp, o.lh, rd(o.dev), rd(o.rel), rd(o.lead), (o.miss ? 1 : 0) | (o.wrong ? 2 : 0) | (o.cap ? 4 : 0) | (o.unplayed ? 16 : 0), rd(o.t, 1000)]; });
+  const n = r.notes.map((o, i): Row => { if (o.wrong) { heard[i] = o.heard; ho[i] = o.heardOff; } return [o.mi, o.lc, o.lt, o.lp, o.lh, rd(o.dev), rd(o.rel), rd(o.lead), (o.miss ? 1 : 0) | (o.wrong ? 2 : 0) | (o.cap ? 4 : 0) | (o.unplayed ? 16 : 0), rd(o.t, 1000), rd(o.level, 10)]; });
   return { n, heard, ho };
 }
 export function partsOf(s: Summary): Parts { return { acc: s.acc, pitch: s.pitch, timing: s.timing, hold: s.hold, done: s.done, steady: s.steady }; }
@@ -102,8 +102,8 @@ export function byPiece(recs: TakeRec[]): PieceLine[] {
 }
 
 /* ---------- practice log ---------- */
-export type SessionKind = 'tuner' | 'metro' | 'rhythm' | 'play' | 'drill' | 'take' | 'coach';
-export const SESSION_AR: Record<SessionKind, string> = { tuner: 'دوزان', metro: 'مترونوم', rhythm: 'إيقاع', play: 'عزف مع المقطوعة', drill: 'تمرين', take: 'تحليل تسجيل', coach: 'حديث مع المدرب' };
+export type SessionKind = 'tuner' | 'metro' | 'rhythm' | 'play' | 'train' | 'drill' | 'maqam' | 'take' | 'coach';
+export const SESSION_AR: Record<SessionKind, string> = { tuner: 'دوزان', metro: 'مترونوم', rhythm: 'إيقاع', play: 'عزف مع المقطوعة', train: 'تكرار مقطع', maqam: 'تدريب مقام', drill: 'تمرين', take: 'تحليل تسجيل', coach: 'حديث مع المدرب' };
 export interface Session { id: string; ts: number; sec: number; kind: SessionKind; label: string; pid?: string | null; bpm?: number | null; ref?: string | null; upd?: number }
 const dayOf = (ts: number) => { const d = new Date(ts); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 export function practice(ss: Session[], now = Date.now()) {

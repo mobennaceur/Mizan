@@ -4,10 +4,11 @@ import { type Store, SYNCED, db } from './db.ts';
 import { cap } from '../ai/provider.ts';
 import { reload } from '../store.ts';
 import { native } from '../audio/core.ts';
+import { blobOf } from './vault.ts';
 const b64 = (b: Blob) => new Promise<string>((ok, bad) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = bad; f.readAsDataURL(b); });
 const unb64 = (u: string) => { const m = /^data:([^;,]+);base64,(.*)$/s.exec(u); if (!m) return null; return new Blob([Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0))], { type: m[1] }); };
 /** Everything except the films: they stay in the phone's album, and only their entries are listed. */
-export async function makeBackup(pictures = true): Promise<string> { const o: any = { app: 'mizan', v: 3, ts: Date.now(), data: {} }; for (const s of SYNCED) { const a = await db.all(s); o.data[s] = s === 'psrc' ? await Promise.all(a.map(async (r) => ({ ...r, cloud: undefined, pages: pictures ? await Promise.all((r.pages || []).map(b64)) : [] }))) : s === 'vmeta' ? a.map((r) => ({ ...r, cloud: undefined })) : a; } return JSON.stringify(o); }
+export async function makeBackup(pictures = true): Promise<string> { const o: any = { app: 'mizan', v: 3, ts: Date.now(), data: {} }; for (const s of SYNCED) { const a = await db.all(s); o.data[s] = s === 'psrc' ? await Promise.all(a.map(async (r) => ({ ...r, cloud: undefined, orig: undefined, pages: pictures ? await Promise.all((r.pages || []).map(async (p: any) => b64(await blobOf(p)))) : [] }))) : s === 'vmeta' ? a.map((r) => ({ ...r, cloud: undefined })) : s === 'kv' ? a.filter((r) => r.id !== 'server') : a; } return JSON.stringify(o); }
 export const stamp = () => { const d = new Date(), z = (n: number) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes()); };
 /** Reads a backup of version 2 or 3 and checks its shape. */
 export function openBackup(t: string): { counts: { pieces: number; analyses: number }; write: (replace: boolean) => Promise<void> } {

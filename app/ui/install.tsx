@@ -18,4 +18,4 @@ export function InstallSteps() {
   </ol>;
 }
 /** The first thing on the first page while Mizan is still inside the browser. */
-export const InstallCard = ({ onSkip }: { onSkip: () => void }) => <div class="lead1"><h2>ثبّت ميزان أولاً</h2><p>ما تضيفه داخل المتصفح لا ينتقل إلى النسخة المثبتة.</p><InstallSteps /><div class="btns"><Btn kind="quiet" onClick={onSkip}>أكمل داخل المتصفح</Btn></div></div>;
+export const InstallCard = ({ onSkip }: { onSkip: () => void }) => <div class="stack"><h2>ثبّت ميزان أولاً</h2><p>ما تضيفه داخل المتصفح لا ينتقل إلى النسخة المثبتة.</p><InstallSteps /><div class="btns"><Btn kind="quiet" onClick={onSkip}>أكمل داخل المتصفح</Btn></div></div>;

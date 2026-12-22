@@ -1,0 +1,61 @@
+/* Smart practice of one passage: the app plays it, listens to the player, measures, and chooses the next tempo. It goes round by itself, so both hands stay on the oud. */
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { Bar, Btn, Empty, Head, Icon, Note, Sec, Seg, Stepper, Toggle, cx, toast, useFrame } from '../ui/kit.tsx';
+import { type Cur, LEVEL, ScoreView } from '../ui/views.tsx';
+import { type PieceRec, courses, drills, logSession, pieceById, saveDrill, scoreOf, settings } from '../store.ts';
+import { newId } from '../data/db.ts';
+import { factsOf } from '../look.ts';
+import { Transport } from '../audio/transport.ts';
+import { Mic } from '../audio/mic.ts';
+import { Live } from '../audio/live.ts';
+import { decodeFile } from '../audio/decode.ts';
+import { curAt } from '../audio/cursor.ts';
+import { awake } from './player.tsx';
+import { work } from '../work.ts';
+import { go, route } from '../nav.ts';
+import { type Drill, type Verdict, excerpt, judge, record } from '../../engine/drills.ts';
+import { parse, performance as perform } from '../../engine/score.ts';
+import type { Assessment } from '../../engine/assess.ts';
+import { findings } from '../../engine/errors.ts';
+
+type Step = 'idle' | 'listen' | 'mine' | 'measure' | 'say';
+interface Round { n: number; bpm: number; v: Verdict; res: Assessment; tip: string }
+/** An exercise made of bars of the piece as they are written. The same bars keep the same exercise, so its history goes on. */
+export function passage(p: PieceRec, a: number, b: number, bpm: number): Drill {
+  const s = scoreOf(p)!, bars = Array.from({ length: b - a + 1 }, (_, i) => a - 1 + i), old = drills.value.find((d) => d.pid === p.id && d.kind === 'loop' && d.from === 'trainer' && d.bars.join() === bars.join()); if (old) return old; const start = Math.max(40, Math.min(bpm, s.bpm)), title = a === b ? 'المازورة ' + a : 'المازورات ' + a + ' إلى ' + b;
+  return { id: newId('d'), pid: p.id, aid: null, ts: Date.now(), kind: 'loop', from: 'trainer', bars, title, why: 'مقطع من «' + p.title + '» يتكرر حتى يثبت على سرعته.', text: excerpt(s, a - 1, b - 1, title, start), how: ['اسمعه مرة كما كُتب.', 'اعزفه بعد العدّ، ثم انتظر القياس.', 'لا ترفع السرعة بيدك: يرفعها ميزان حين ينجح.'], bpm: start, start, target: Math.max(start, s.bpm), step: 5, reps: 4, goal: { metric: 'score', min: 85, ar: 'تبلغ النتيجة 85 من 100 بلا نغمة ناقصة' }, status: 'open', tries: [] } as Drill;
+}
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export function Trainer() {
+  const q = route.value.q, rec = pieceById(route.value.id), given = q.drill ? drills.value.find((d) => d.id === q.drill) || null : null, N = scoreOf(rec)?.measures.length || 0, [a, setA] = useState(Math.max(1, Math.min(N || 1, +q.a || 1))), [b, setB] = useState(Math.max(1, Math.min(N || 1, +q.b || +q.a || Math.min(N, 2)))), mk = () => given || (rec && N ? passage(rec, Math.min(a, b), Math.max(a, b), +q.bpm || factsOf(rec).start) : null), [d, setD] = useState<Drill | null>(mk);
+  const piece = useMemo(() => (d ? parse(d.text).piece : null), [d?.text]), perf = useMemo(() => (piece ? perform(piece, { mode: 'full' }) : null), [piece]), [bpm, setBpm] = useState(d?.bpm || 60), [step, setStep] = useState<Step>('idle'), [R, setR] = useState<Round[]>([]), [err, setErr] = useState(''), [show, setShow] = useState(true), [click, setClick] = useState(true), [auto, setAuto] = useState(true), [say, setSay] = useState(''), run = useRef(0), mic = useRef<Mic | null>(null), live = useRef<Live | null>(null), tr = useRef<Transport | null>(null), used = useRef(0), off = useRef<() => void>(() => {}), O = useRef({ show, click, auto }); O.current = { show, click, auto };
+  if (!tr.current) tr.current = new Transport({ perf: null, bpm: 60, rhythm: null, click: true, countIn: true, loop: false, oud: 1 }); const T = tr.current, busy = step !== 'idle', last = R[R.length - 1];
+  const halt = () => { run.current++; T.stop(); mic.current?.close(); mic.current = null; live.current = null; off.current(); if (used.current) { const s = (Date.now() - used.current) / 1000; used.current = 0; if (d) logSession('train', s, d.title + (rec ? '، ' + rec.title : ''), { pid: d.pid, bpm, ref: d.id }); } setStep('idle'); setSay(''); };
+  useEffect(() => { const h = () => document.hidden && run.current && halt(); document.addEventListener('visibilitychange', h); return () => { document.removeEventListener('visibilitychange', h); halt(); }; }, []);
+  useEffect(() => { if (!busy && !given && rec) { const x = passage(rec, Math.min(a, b), Math.max(a, b), +q.bpm || factsOf(rec).start); if (x.bars.join() !== d?.bars.join()) { setD(x); setBpm(x.bpm); setR([]); } } }, [a, b]);
+  const cursor = (): Cur | null => (!perf ? null : step === 'mine' && live.current ? live.current.cur() : step === 'listen' ? curAt(perf, T.now()) : null);
+  useFrame(() => { live.current?.step(); }, step === 'mine');
+  /** One round: hear, play, measure. Goes on until it is stopped or the passage is mastered. */
+  const go1 = async () => {
+    if (!d || !perf || !piece) return; setErr(''); const k = ++run.current, on = () => run.current === k, spb = (x: number) => 60 / x, len = perf.totalTicks / 48; let cur = drills.value.find((x) => x.id === d.id) || d, tempo = bpm, n = R.length; const m = new Mic(); try { await m.open(16384); } catch (e: any) { m.close(); setErr(e.message); return; } mic.current = m; used.current = Date.now(); off.current = await awake(); T.set({ perf, rhythm: null, loop: false, countIn: true, countBars: 1 });
+    while (on()) {
+      const o = O.current; if (o.show && (n === R.length || (n - R.length) % 3 === 0)) { setStep('listen'); setSay('اسمع المقطع على سرعة ' + tempo); T.set({ bpm: tempo, oud: 1, click: true }); await T.play(0); await done(T, on); if (!on()) return; await wait(350); }
+      setStep('mine'); setSay('دورك بعد العدّ، على سرعة ' + tempo); T.set({ bpm: tempo, oud: 0, click: true }); m.startRec(); const beats = piece.meter[0] * (4 / piece.meter[1]); await T.play(0); live.current = await Live.open(perf, { bpm: tempo, a4: settings.value.a4, mic: m }); if (!o.click) { await wait(beats * spb(tempo) * 1000 + 160); T.set({ click: false }); } await done(T, on); if (!on()) return; await wait(700); const f = await m.stopRec(); live.current = null; if (!on()) return;
+      setStep('measure'); setSay('يُقاس عزفك'); let res: Assessment; try { const p = await decodeFile(f as any); res = await work<Assessment>('assess', { pcm: p.pcm, sr: p.sr, text: cur.text, plan: { mode: 'full' }, bpm: tempo, click: null, a4: settings.value.a4, kor: settings.value.kor }); } catch (e: any) { setErr(e?.message || 'لم يُسمع عزف واضح. قرّب الهاتف من العود.'); halt(); return; } if (!on()) return;
+      const v = judge(cur, res, tempo), F = findings(res, courses.value, settings.value.a4)[0]; cur = record(cur, v, tempo, Date.now()); await saveDrill(cur); setD(cur); n++; const at = tempo; setR((x) => [...x, { n, bpm: at, v, res, tip: F && !v.ok ? F.title + '. ' + (F.cause || '') : '' }].slice(-12)); setStep('say'); setSay(v.text); tempo = v.next; setBpm(tempo); if (v.pass) { toast('أتقنت المقطع على سرعة ' + cur.target); halt(); setSay(v.text); return; } if (!O.current.auto) { halt(); setSay(v.text); return; } await wait(v.ok ? 2200 : 4200); void len;
+    }
+  };
+  if (!d || !piece || !perf) return <><Head title="تكرار ذكي" to="drills" /><Empty icon="loop" title="اختر مقطعاً من مقطوعة" act={<Btn kind="main" onClick={() => go('pieces')}>المكتبة</Btn>}>افتح بطاقة مقطوعة، واضغط «درّبني» عند أحد مواضعها الصعبة.</Empty></>;
+  const cols = last ? new Map(last.res.notes.map((x: any) => [x.mi + ':' + x.ni, x.unplayed ? null : LEVEL[x.level ?? 0]])) : null, prog = d.status === 'done' ? 1 : (d.bpm - d.start) / Math.max(1, d.target - d.start);
+  return <><Head title={d.title} sub={rec ? 'تكرار ذكي، من ' + rec.title : 'تكرار ذكي'} to={rec ? 'card/' + rec.id : 'drills'} />
+    <Sec><div class="cols"><span><b>السرعة {bpm}</b><span class="sub">{d.status === 'done' ? 'متقن على ' + d.target : 'من ' + d.start + ' حتى ' + d.target}</span></span><span style={{ flex: 1.4 }}><Bar v={prog} ok={d.status === 'done'} label="التقدم في المقطع" /></span></div></Sec>
+    <div class="paper"><ScoreView piece={piece} sp={11} numbers={false} follow={false} ver={String(R.length) + step} colors={cols && (step === 'say' || step === 'idle') ? (_s, mi, ni) => (cols.get(mi + ':' + ni) as string) || null : undefined} running={step === 'listen' || step === 'mine'} cursor={cursor} /></div>
+    <Sec><div class={cx('tcue', step)} role="status" aria-live="polite">{step === 'mine' ? <span class="rec" /> : <Icon n={step === 'listen' ? 'ear' : step === 'measure' ? 'chart' : step === 'say' || say ? (last?.v.ok ? 'check' : 'refresh') : 'loop'} s={26} />}<b>{say || 'يسمعك المقطع، ثم يستمع إليك، ثم يختار السرعة التالية.'}</b></div>{last?.tip && (step === 'say' || step === 'idle') && <p class="dimt small" style={{ marginTop: '8px' }}>{last.tip}</p>}{err && <Note kind="bad">{err}</Note>}</Sec>
+    <div class="ctl"><span class="center"><b class="num" style={{ fontSize: 'var(--t5)' }}>{R.length}</b><span class="sub">جولات</span></span><button type="button" class="go fol" aria-label={busy ? 'أوقف التدريب' : 'ابدأ التدريب'} onClick={() => (busy ? halt() : go1())}><Icon n={busy ? 'stop' : 'play'} s={34} fill /></button><span class="center"><b class="num" style={{ fontSize: 'var(--t5)' }}>{R.filter((r) => r.v.ok).length}</b><span class="sub">ناجحة</span></span></div>
+    {!busy && <Sec><div class="stack">{!given && N > 1 && <div class="cols"><Stepper label="من المازورة" value={a} min={1} max={N} unit="من" onChange={(v) => { setA(v); if (v > b) setB(v); }} /><Stepper label="إلى المازورة" value={b} min={1} max={N} unit="إلى" onChange={(v) => { setB(v); if (v < a) setA(v); }} /></div>}<div class="cols"><span>السرعة الآن</span><Stepper label="السرعة" value={bpm} min={30} max={260} onChange={setBpm} /></div><div><Toggle on={show} label="أسمعني المقطع" sub="قبل أول جولة، ثم كل ثلاث جولات" onChange={setShow} /><Toggle on={click} label="المترونوم أثناء عزفي" sub="بدونه تبقى نقرات العدّ وحدها" onChange={setClick} /><Toggle on={auto} label="تابع الجولات وحدك" sub="ويداي على العود، حتى أوقفك" onChange={setAuto} /></div></div></Sec>}
+    {R.length > 0 && <Sec title="جولات هذه الجلسة"><div>{R.slice().reverse().map((r) => <div class="cols" style={{ minHeight: '40px' }}><span class="small">الجولة {r.n}</span><span class="small num">سرعة {r.bpm}</span><span class="small num">{r.v.score} من 100</span><span class={'fix tag ' + (r.v.ok ? 'ok' : 'mid')}>{r.v.ok ? 'نجحت' : 'لم تثبت'}</span></div>)}</div></Sec>}</>;
+}
+/** Waits until the transport has finished one round. */
+const done = async (T: Transport, on: () => boolean) => { while (T.playing.value && on()) await wait(40); };
+export { Seg };

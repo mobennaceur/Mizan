@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { simulate, randomPiece } from './simulate.ts';
 import { assess, type Assessment } from '../engine/assess.ts';
 import { findings, keyOf, placeOf } from '../engine/errors.ts';
-import { drillsFor, judge, record, excerpt } from '../engine/drills.ts';
+import { drillsFor, judge, levelUp, needsMore, record, excerpt } from '../engine/drills.ts';
 import { fromQuarterBpm, renderRhythm, rhythmById } from '../engine/iqa.ts';
 import { compact, compare, faults, partsOf, spots, standing, practice, ladder, series, trend, byPiece, type TakeRec } from '../engine/progress.ts';
 import { dailyPlan } from '../engine/plan.ts';
@@ -65,7 +65,7 @@ test('findings name the note, the place and a cause; the drill uses the same not
   const ds = drillsFor(f, p, { bpm: 80, now: 1 }); assert.ok(ds.length >= 2); for (const d of ds) { const q = parse(d.text); assert.deepEqual(q.errors, []); assert.deepEqual(q.warnings, [], d.text); assert.ok(d.start < d.target); assert.ok(d.why && d.how.length >= 3); }
   const dm = ds.find((d) => d.kind === 'move')!, names = new Set(parse(dm.text).piece.measures[0].notes.map((n) => n.step)); assert.deepEqual([...names].sort(), ['F', 'G']);
   // the drill is recorded cleanly and passes; recorded with the same delay it does not
-  const dp = parse(dm.text).piece, pf = performance(dp), clean = simulate(pf, { bpm: dm.target, seed: 2, jitter: 0.005 }), good = judge(dm, await assess(clean.y, clean.fs, pf, { bpm: dm.target, meter: dp.meter }), dm.target); assert.equal(good.pass, true, JSON.stringify(good)); assert.equal(record(dm, good, dm.target, 5).status, 'done');
+  const dp = parse(dm.text).piece, pf = performance(dp), clean = simulate(pf, { bpm: dm.target, seed: 2, jitter: 0.005 }), good = judge(dm, await assess(clean.y, clean.fs, pf, { bpm: dm.target, meter: dp.meter }), dm.target); assert.equal(good.ok, true, JSON.stringify(good)); assert.equal(good.pass, false); const once = record(dm, good, dm.target, 5); assert.equal(once.status, 'open'); assert.equal(needsMore(once), 1); const twice = judge(once, await assess(clean.y, clean.fs, pf, { bpm: dm.target, meter: dp.meter }), dm.target); assert.equal(twice.pass, true); const over = record(once, twice, dm.target, 6); assert.equal(over.status, 'done'); assert.equal(needsMore(over), 0); const up = levelUp(over, { piece: p }); if (up) { assert.ok(up.lvl! > (dm.lvl || 1)); assert.equal(up.status !== 'done', true); }
   const low = simulate(pf, { bpm: dm.start, seed: 2, jitter: 0.005 }), step = judge(dm, await assess(low.y, low.fs, pf, { bpm: dm.start, meter: dp.meter }), dm.start); assert.equal(step.pass, false); assert.equal(step.next, dm.start + dm.step);
   const bad = simulate(pf, { bpm: dm.start, seed: 2, jitter: 0.09, click: true }), v = judge(dm, await assess(bad.y, bad.fs, pf, { bpm: dm.start, meter: dp.meter }), dm.start); assert.equal(v.pass, false); assert.ok(v.next <= dm.start);
   assert.equal(parse(excerpt(p, 1, 2)).piece.measures.length, 2);
@@ -85,8 +85,8 @@ test('takes are compared from their saved data: what was fixed, what stays, what
   const c = compare(recs[3], recs[0]); assert.equal(c.a.id, 'a'); assert.ok(c.score > 10); assert.ok(c.better.length >= 1 && c.worse.length === 0); assert.ok(c.fixed.length >= 1);
   const sp = spots(recs, 'p1'); assert.ok(sp.length >= 1 && sp.every((s) => s.state === 'fix')); assert.ok(spots(recs.slice(0, 2), 'p1').every((s) => s.state === 'rep')); assert.ok(faults(recs, 'p1').some((f) => f.state === 'fix')); assert.ok(faults(recs.slice(0, 2)).every((f) => f.state === 'rep'));
   const st = standing(recs, 'd')!; assert.equal(st.n, 4); assert.ok(st.vsFirst! > 10); assert.equal(trend(series(recs, { pid: 'p1', now: 5 * D })).n, 4); assert.equal(ladder(recs, 'p1').top, 80); assert.equal(byPiece(recs)[0].n, 4); assert.ok(new Set(recs[0].fd!.map(keyOf)).size === recs[0].fd!.length);
-  const plan = dailyPlan({ minutes: 30, takes: recs, drills: [], pieces: [{ id: 'p1', title: 'x', bpm: 90, bars: 8 }], now: 5 * D }); assert.equal(plan.steps.reduce((s, x) => s + x.min, 0), 30); assert.equal(plan.steps[0].go.to, 'tuner'); assert.equal(plan.steps[plan.steps.length - 1].go.to, 'studio');
-  for (const m of [10, 15, 20, 45, 60]) { const q = dailyPlan({ minutes: m, takes: [], drills: [], pieces: [] }); assert.equal(q.steps.reduce((s, x) => s + x.min, 0), m); }
+  const plan = dailyPlan({ minutes: 30, takes: recs, drills: [], pieces: [{ id: 'p1', title: 'x', bpm: 90, bars: 8 }], now: 5 * D }); assert.equal(plan.steps.reduce((s, x) => s + x.min, 0), 30); assert.equal(plan.steps[0].go.to, 'tuner'); assert.ok(plan.steps.some((x) => x.go.to === 'play' && x.go.pid === 'p1')); const late = dailyPlan({ minutes: 30, takes: recs, drills: [], pieces: [{ id: 'p1', title: 'x', bpm: 90, bars: 8 }], aim: 'take', now: 5 * D }); assert.equal(late.steps[late.steps.length - 1].go.to, 'studio');
+  for (const m of [10, 15, 20, 25, 30, 45, 60, 90]) { const q = dailyPlan({ minutes: m, takes: [], drills: [], pieces: [] }); assert.equal(q.steps.reduce((s, x) => s + x.min, 0), m); assert.equal(q.steps[q.steps.length - 1].go.to, 'pieces', m + ' minutes without the step that brings a piece'); assert.ok(q.steps.every((x) => x.min >= 2)); }
   const now = new Date(2026, 11, 21, 20).getTime(), pr = practice([{ id: '1', ts: now, sec: 600, kind: 'metro', label: '' }, { id: '2', ts: now - D, sec: 900, kind: 'play', label: '' }, { id: '3', ts: now - 3 * D, sec: 300, kind: 'play', label: '' }], now); assert.equal(pr.today, 600); assert.equal(pr.streak, 2); assert.equal(pr.weekSec, 1800);
 });
 // a filmed exercise with a note-by-note evaluation made by hand earlier

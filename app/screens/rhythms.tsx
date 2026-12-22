@@ -9,8 +9,7 @@ import { stroke, unlock } from '../audio/core.ts';
 import { Mic } from '../audio/mic.ts';
 import { decodeFile } from '../audio/decode.ts';
 import { work } from '../work.ts';
-import { back, go, route } from '../nav.ts';
-import { markStep } from './home.tsx';
+import { go, route } from '../nav.ts';
 import { newId } from '../data/db.ts';
 import { type Iqa, type Region, LIBRARY, REGIONS, SOURCE_AR, cycleTicks, kitOf, rhythmById, toQuarterBpm } from '../../engine/iqa.ts';
 import { INSTRUMENTS, type InstId, instById } from '../../engine/percussion.ts';
@@ -30,7 +29,7 @@ export function Rhythms() {
 }
 const VOICE: Record<string, string> = { D: 'دم', T: 'تك', K: 'كا', k: 'كا خفيفة', t: 'تك خفيفة', S: 'صفعة', X: 'تصفيق', x: 'مغلق', o: 'مفتوح', J: 'صنوج', j: 'صنوج خفيفة' };
 export function RhythmScreen() {
-  const r = rhythmById(route.value.id), s = settings.value, on = !!r && playing.value === r.id, [busy, setBusy] = useState(false), step = route.value.q.step, bpm = r ? tempoOf(r) : 90;
+  const r = rhythmById(route.value.id), s = settings.value, on = !!r && playing.value === r.id, [busy, setBusy] = useState(false), bpm = r ? tempoOf(r) : 90;
   useEffect(() => { const b = +route.value.q.bpm; if (r && b) setSettings({ tempos: { ...s.tempos, [r.id]: Math.max(20, Math.min(320, b)) } }); return () => { if (route.value.name !== 'rhythms') stopRhythm(); }; }, []);
   useEffect(() => { if (on && r) loop.set({ bpm: toQuarterBpm(r, bpm), kit: s.kits[r.id], fill: s.fill }); }, [bpm, s.kits, s.fill, on]);
   if (!r) return <><Head title="الإيقاع" /><Empty title="هذا الإيقاع غير موجود" act={<Btn onClick={() => go('rhythms', { replace: true })}>كل الإيقاعات</Btn>} /></>;
@@ -38,11 +37,10 @@ export function RhythmScreen() {
   const inBack = async () => { if (bg.value) { stopTrack(); return; } setBusy(true); try { const w = await work<Uint8Array>('loop', { rhythm: r, bpm, kit, fill: s.fill }); stopRhythm(); await playTrack(w, r.ar + ' ' + bpm, 'إيقاع'); toast('يستمر الإيقاع مع قفل الشاشة.'); } catch { toast('لم يسمح الهاتف بالتشغيل. المس الزر مرة أخرى.'); } setBusy(false); };
   const withPiece = () => { const list = pieces.value; if (!list.length) { toast('أضف مقطوعة أولاً', 3000, { ar: 'أضف', go: () => go('pieces?add=1') }); return; } menu('اعزف مع أي مقطوعة؟', list.slice(0, 12).map((p) => ({ icon: 'sheet', ar: p.title, go: async () => { await savePiece({ ...p, rhythm: r.id }); go('piece/' + p.id); } }))); };
   return <><Head title={r.ar} sub={r.alt}><Tap n="more" label="خيارات الإيقاع" onClick={() => menu(r.ar, [{ icon: 'edit', ar: mine ? 'عدّل هذا الإيقاع' : 'انسخه إلى إيقاعاتي وعدّله', go: () => go('makerhythm/' + r.id) }, ...(mine ? [{ icon: 'trash', ar: 'احذف هذا الإيقاع', bad: true, go: async () => { if (await ask('حذف الإيقاع', 'يُحذف «' + r.ar + '» من إيقاعاتك.', 'احذف', true)) { stopRhythm(); await removeRhythm(r.id); go('rhythms', { replace: true }); } } }] : [])])} /></Head>
-    <div style={{ marginTop: '4px' }}><Wheel r={r} on={on} pos={() => { const k = loop.now(); return k < 0 ? null : k; }}><span class="bpm" style={{ fontSize: '58px' }}>{bpm}</span><span class="small dimt">{beat} في الدقيقة</span></Wheel></div>
-    <div class="ctl"><Stepper label="السرعة" value={bpm} min={20} max={320} onChange={(v) => setSettings({ tempos: { ...s.tempos, [r.id]: v } })} /><button type="button" class="go" aria-label={on ? 'إيقاف' : 'تشغيل'} onClick={() => (on ? stopRhythm() : playRhythm(r))}><Icon n={on ? 'stop' : 'play'} s={34} fill /></button><span class="num" style={{ fontSize: '24px', fontWeight: 600 }}><bdi dir="ltr">{r.meter[0]}/{r.meter[1]}</bdi></span></div>
-    {step && <Sec><Btn wide icon="check" onClick={() => { markStep(+step); back(); }}>أنهيت هذه الخطوة</Btn></Sec>}
+    <div style={{ marginTop: '4px' }}><Wheel r={r} on={on} pos={() => { const k = loop.now(); return k < 0 ? null : k; }}><span class="bpm" style={{ fontSize: 'var(--t8)' }}>{bpm}</span><span class="small dimt">{beat} في الدقيقة</span></Wheel></div>
+    <div class="ctl"><Stepper label="السرعة" value={bpm} min={20} max={320} onChange={(v) => setSettings({ tempos: { ...s.tempos, [r.id]: v } })} /><button type="button" class="go" aria-label={on ? 'إيقاف' : 'تشغيل'} onClick={() => (on ? stopRhythm() : playRhythm(r))}><Icon n={on ? 'stop' : 'play'} s={34} fill /></button><span class="num" style={{ fontSize: 'var(--t5)', fontWeight: 600 }}><bdi dir="ltr">{r.meter[0]}/{r.meter[1]}</bdi></span></div>
     <Sec><div class="btns"><Btn icon="sheet" onClick={withPiece}>مع مقطوعة</Btn>{bg.value ? <Btn icon={bg.value.playing ? 'pause' : 'play'} onClick={toggleTrack}>المسار المقفل</Btn> : <Btn icon="lock" busy={busy} onClick={inBack}>والشاشة مقفلة</Btn>}{bg.value && <Btn icon="stop" onClick={stopTrack}>أوقف المسار</Btn>}</div></Sec>
-    <Sec title="النقرات"><p style={{ lineHeight: 2.1 }}>{[...r.base].map((c) => (VOICE[c] ? <span class={cx('tag', c === 'D' && 'mid')} style={{ margin: '0 0 0 5px', fontSize: '15px' }}>{VOICE[c]}</span> : <span style={{ margin: '0 0 0 9px', color: 'var(--faint)' }}>إس</span>))}</p>{r.note && <p class="small dimt" style={{ marginTop: '8px' }}>{r.note}</p>}<p class="small dimt" style={{ marginTop: '6px' }}>المصدر: {SOURCE_AR[r.src]}. السرعة المعتادة من {r.tempo[0]} إلى {r.tempo[1]}.</p></Sec>
+    <Sec title="النقرات"><p style={{ lineHeight: 2.1 }}>{[...r.base].map((c) => (VOICE[c] ? <span class={cx('tag', c === 'D' && 'mid')} style={{ margin: '0 0 0 5px', fontSize: 'var(--t2)' }}>{VOICE[c]}</span> : <span style={{ margin: '0 0 0 9px', color: 'var(--faint)' }}>إس</span>))}</p>{r.note && <p class="small dimt" style={{ marginTop: '8px' }}>{r.note}</p>}<p class="small dimt" style={{ marginTop: '6px' }}>المصدر: {SOURCE_AR[r.src]}. السرعة المعتادة من {r.tempo[0]} إلى {r.tempo[1]}.</p></Sec>
     <Sec title="الآلات"><div>{INSTRUMENTS.filter((i) => r.kit.includes(i.id) || r.parts?.[i.id] || active.includes(i.id) || (r.region === 'mine' ? ['darbuka', 'riqq', 'bendir', 'tar', 'krakeb', 'claps'] : ['darbuka', 'riqq', 'daff']).includes(i.id)).map((i) => { const a = active.includes(i.id); return <><Toggle on={a} label={i.ar} onChange={(v) => setK(i.id, { on: v })} />{a && <Slider label={'مستوى ' + i.ar} value={kit[i.id]?.vol ?? 1} min={0} max={1.6} show={Math.round((kit[i.id]?.vol ?? 1) * 100) + '%'} onChange={(v) => setK(i.id, { vol: v })} />}</>; })}</div><Slider label="مستوى الإيقاع كله" value={s.rhythmVol} min={0} max={1.2} show={Math.round(s.rhythmVol * 100) + '%'} onChange={(v) => setSettings({ rhythmVol: v })} /><Toggle on={s.fill} label="حشو وزخرفة" sub="نقرات خفيفة بين النقرات الأساسية" onChange={(v) => setSettings({ fill: v })} /></Sec></>;
 }
 

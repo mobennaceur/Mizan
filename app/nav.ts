@@ -2,8 +2,17 @@
 import { signal } from '@preact/signals';
 export interface Route { name: string; id: string; q: Record<string, string>; key: string }
 const parse = (h: string): Route => { const [path, qs] = h.replace(/^#\/?/, '').split('?'), [name, id] = path.split('/'); return { name: name || 'home', id: id ? decodeURIComponent(id) : '', q: Object.fromEntries(new URLSearchParams(qs || '')), key: h }; };
-export const TABS = ['home', 'pieces', 'studio', 'progress', 'coach'];
-const DEPTH: Record<string, number> = { home: 0, pieces: 0, studio: 0, progress: 0, coach: 0, tuner: 1, metro: 1, rhythms: 1, drills: 1, sessions: 1, settings: 1, piece: 1, take: 1, rhythm: 2, read: 2, drill: 2, compare: 2, makerhythm: 3 };
+/** Every section of the app, in the order of the menu. The first five stand at the bottom of a phone; the rest open from them, and all stand at the side of a wider screen. */
+export interface Place { id: string; ar: string; n: string; group: 'main' | 'track' | 'tools' }
+export const PLACES: Place[] = [
+  { id: 'home', ar: 'الرئيسية', n: 'home', group: 'main' }, { id: 'pieces', ar: 'المكتبة', n: 'note', group: 'main' }, { id: 'studio', ar: 'التقييم', n: 'video', group: 'main' }, { id: 'maqamat', ar: 'المقامات', n: 'maqam', group: 'main' }, { id: 'coach', ar: 'المدرب', n: 'coach', group: 'main' },
+  { id: 'plan', ar: 'الخطة والأهداف', n: 'calendar', group: 'track' }, { id: 'drills', ar: 'التمارين', n: 'dumbbell', group: 'track' }, { id: 'progress', ar: 'التطور', n: 'chart', group: 'track' }, { id: 'sessions', ar: 'سجل التدريب', n: 'clock', group: 'track' },
+  { id: 'tuner', ar: 'الموالف', n: 'fork', group: 'tools' }, { id: 'metro', ar: 'المترونوم', n: 'metro', group: 'tools' }, { id: 'rhythms', ar: 'الإيقاعات', n: 'drum', group: 'tools' },
+];
+export const TABS = PLACES.filter((p) => p.group === 'main').map((p) => p.id);
+/** Which section a screen belongs to: it stays lit in the menu while the screen is open. */
+export const UNDER: Record<string, string> = { read: 'pieces', piece: 'pieces', card: 'pieces', record: 'studio', take: 'progress', compare: 'progress', drill: 'drills', trainer: 'drills', rhythm: 'rhythms', makerhythm: 'rhythms', maqam: 'maqamat', chat: 'coach' };
+const DEPTH: Record<string, number> = { home: 0, pieces: 0, studio: 0, maqamat: 0, coach: 0, plan: 1, drills: 1, progress: 1, sessions: 1, tuner: 1, metro: 1, rhythms: 1, settings: 1, account: 1, files: 1, card: 1, maqam: 1, take: 1, chat: 1, rhythm: 2, piece: 2, read: 2, record: 2, drill: 2, trainer: 2, compare: 2, makerhythm: 3 };
 export const route = signal<Route>(parse(typeof location === 'undefined' ? '' : location.hash)), motion = signal<'push' | 'pop' | 'fade'>('fade');
 const guards = new Set<() => boolean>(), stack: string[] = []; let cur = '#/home';
 /** A screen may close its own sheet first when the user goes back. */
@@ -17,3 +26,5 @@ export function startNav() {
   if (!location.hash.startsWith('#/')) try { history.replaceState(null, '', '#/home'); } catch { /* the address stays */ } set(location.hash.startsWith('#/') ? location.hash : '#/home'); motion.value = 'fade';
 }
 export const here = () => cur;
+/** Another person has signed in: the way back of the last one is forgotten. */
+export const freshNav = () => { stack.length = 0; go('home', { replace: true }); };

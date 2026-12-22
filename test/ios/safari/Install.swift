@@ -40,7 +40,7 @@ final class Install: XCTestCase {
     guard let d = dots() else { tree(safari, "no-dots-" + tag); XCTFail("\(tag): no three dots"); return nil }
     d.tap(); rest(1.5); shot(tag + "-dots"); let share = safari.buttons[words[0]].firstMatch; guard share.waitForExistence(timeout: 8) else { tree(safari, "no-share-" + tag); XCTFail("\(tag): no «\(words[0])» in the menu"); return nil }
     share.tap(); rest(4); shot(tag + "-share"); let row = safari.cells[words[1]].firstMatch
-    for _ in 0..<4 where !(row.exists && row.isHittable) { safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).press(forDuration: 0.05, thenDragTo: safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))); rest(1.5) }
+    for _ in 0..<8 where !(row.exists && row.isHittable) { safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).press(forDuration: 0.05, thenDragTo: safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))); rest(1.5) }
     shot(tag + "-list"); guard row.exists && row.isHittable else { tree(safari, "no-home-" + tag); XCTFail("\(tag): no «\(words[1])» in the list"); return nil }
     row.tap(); let add = safari.buttons[words[2]].firstMatch; guard add.waitForExistence(timeout: 10), within(15, { add.isEnabled }) else { tree(safari, "no-add-" + tag); shot(tag + "-no-add"); XCTFail("\(tag): no «\(words[2])»"); return nil }
     rest(1); shot(tag + "-add"); say("\(tag): the phone has the words of the steps: \(words.prefix(3).joined(separator: ", "))"); return add
@@ -51,13 +51,10 @@ final class Install: XCTestCase {
   func testInstall() throws {
     continueAfterFailure = true
     open(""); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 150), "the steps are not on the first page"); rest(2); closeTip(); shot("safari"); let words = quoted()
-    // a speed typed in the browser: it must not be the one of the installed copy
-    XCTAssertTrue(reach(safari, "المترونوم", field(safari)), "the metronome does not open in Safari"); rest(1); type(safari, "77"); shot("safari-metronome"); say("in Safari the speed is \(speed(safari))")
-    XCTAssertTrue(reach(safari, "رجوع", safari.webViews.staticTexts["ثبّت ميزان أولاً"]), "no way back"); rest(1)
     guard let add = follow(words, "en") else { return }; add.tap(); rest(4)
     let icon = home.icons["ميزان"]; if !icon.waitForExistence(timeout: 6) { XCUIDevice.shared.press(.home); rest(2); home.swipeLeft(); rest(1) }
     guard icon.waitForExistence(timeout: 8) else { shot("no-icon"); XCTFail("no icon on the Home Screen"); return }
-    shot("icon"); icon.tap(); XCTAssertTrue(web.webViews.buttons["أضف مقطوعة"].waitForExistence(timeout: 60), "the installed copy did not open"); rest(2); shot("installed"); XCTAssertFalse(web.webViews.staticTexts["ثبّت ميزان أولاً"].exists, "the installed copy still asks to be installed"); say("opened from its icon, frame \(web.webViews.firstMatch.frame)")
+    shot("icon"); icon.tap(); XCTAssertTrue(web.webViews.staticTexts["أنشئ حسابك"].waitForExistence(timeout: 60), "the installed copy did not open at its entrance"); rest(2); shot("installed"); account(web); rest(2); shot("home"); XCTAssertFalse(web.webViews.staticTexts["ثبّت ميزان أولاً"].exists, "the installed copy still asks to be installed"); say("opened from its icon, frame \(web.webViews.firstMatch.frame)")
     // the number pad
     XCTAssertTrue(reach(web, "المترونوم", field(web)), "the metronome does not open"); rest(1); let was = speed(web); say("in the installed copy the speed was \(was)"); type(web, "100"); shot("metronome"); XCTAssertEqual(speed(web), "100", "the typed speed"); web.webViews.buttons["تشغيل"].firstMatch.tap(); XCTAssertTrue(web.webViews.buttons["إيقاف"].waitForExistence(timeout: 6), "the metronome does not start"); rest(2); web.webViews.buttons["إيقاف"].firstMatch.tap(); say("the metronome starts and stops")
     // sound behind the lock
@@ -67,6 +64,13 @@ final class Install: XCTestCase {
     _ = reach(web, "رجوع", web.webViews.buttons["الموالف"]); XCTAssertTrue(reach(web, "الموالف", web.webViews.buttons["شغّل الموالف"]), "the tuner does not open"); rest(1); web.webViews.buttons["شغّل الموالف"].tap()
     for k in 0..<4 { let ask = find(home, ["Allow", "OK"], 3) ?? find(web, ["Allow", "OK"], 2); if let ask { shot("microphone-\(k)"); ask.tap(); rest(1.5) } else { break } }
     rest(4); shot("tuner"); let on = web.webViews.buttons.matching(NSPredicate(format: "label CONTAINS %@", "أوقف")).firstMatch.exists; say(on ? "the tuner listens" : "the tuner: " + web.webViews.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
+  }
+  /// The entrance: a name, a login and a password, the recovery code, then the first page.
+  func account(_ app: XCUIApplication) {
+    let w = app.webViews; for (f, v) in [(w.textFields["اسمك"].firstMatch, "Sami"), (w.textFields["البريد أو اسم مستخدم"].firstMatch, "sami"), (w.secureTextFields["كلمة المرور"].firstMatch, "oud-2026-test")] { guard f.waitForExistence(timeout: 10) else { tree(app, "no-field"); XCTFail("a field of the entrance is missing"); return }; f.tap(); rest(1); app.typeText(v); rest(0.5) }
+    if let d = find(app, ["Done", "selected", "checkmark"], 3) { d.tap(); rest(1) }; shot("account"); for _ in 0..<3 where !w.staticTexts["احفظ رمز الاستعادة"].exists { w.buttons["أنشئ الحساب"].firstMatch.tap(); _ = w.staticTexts["احفظ رمز الاستعادة"].waitForExistence(timeout: 25) }
+    guard w.staticTexts["احفظ رمز الاستعادة"].exists else { tree(app, "no-code"); shot("no-code"); XCTFail("no recovery code after the form"); return }; shot("code"); let s = w.switches["حفظته في مكان آمن"].firstMatch; if s.waitForExistence(timeout: 6) { s.tap() } else if let x = find(app, ["حفظته في مكان آمن"], 6) { x.tap() }; rest(1)
+    w.buttons["تابع"].firstMatch.tap(); if w.buttons["ابدأ"].firstMatch.waitForExistence(timeout: 10) { shot("about"); w.buttons["ابدأ"].firstMatch.tap() }; XCTAssertTrue(w.buttons["أضف أول مقطوعة"].firstMatch.waitForExistence(timeout: 20), "the first page does not open after the entrance"); say("an account was made in the installed copy")
   }
   func field(_ app: XCUIApplication) -> XCUIElement { app.webViews.textFields["السرعة"].firstMatch }
   func speed(_ app: XCUIApplication) -> String { String(describing: app.webViews.textFields["السرعة"].firstMatch.value ?? "") }

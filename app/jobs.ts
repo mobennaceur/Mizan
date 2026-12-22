@@ -1,5 +1,5 @@
 /* Heavy work, written once: it runs in a worker when the page may start one, else on the page itself. */
-import { type Performance, parse, performance as perform, pitchSettings } from '../engine/score.ts';
+import { type Performance, parse, performance as perform, pitchSettings, strokesOf } from '../engine/score.ts';
 import { assess } from '../engine/assess.ts';
 import { mapSheet } from '../engine/sheetmap.ts';
 import { readScore } from '../engine/reader.ts';
@@ -14,7 +14,7 @@ type Say = (label: string, p: number) => void; let net: Net | null = null;
 const tune = (d: any) => { if (d.a4) pitchSettings.a4 = d.a4; if (d.kor) pitchSettings.kor = d.kor; };
 /** Melody, rhythm and click of a piece mixed to one track. */
 export function mixdown(perf: Performance, o: { bpm: number; rhythm?: Iqa | null; kit?: any; fill?: boolean; click?: boolean; oud: number; perc: number; clickVol: number; fs: number }): Float32Array {
-  const { fs } = o, spt = 60 / o.bpm / 48, total = perf.totalTicks * spt, y = new Float32Array(Math.round(total * fs)); if (o.oud > 0) { const m = renderNotes(perf.events.map((e) => ({ t: e.tick * spt, dur: e.dur * spt, freq: e.freq, up: e.pick === 'u' })), fs, total); for (let i = 0; i < y.length && i < m.length; i++) y[i] += m[i] * o.oud * 0.8; }
+  const { fs } = o, spt = 60 / o.bpm / 48, total = perf.totalTicks * spt, y = new Float32Array(Math.round(total * fs)); if (o.oud > 0) { const m = renderNotes(perf.events.flatMap((e) => strokesOf(e, e.dur * spt).map((q) => ({ t: e.tick * spt + q.t, dur: q.d, freq: q.f, up: q.up, v: 0.8 * q.v }))), fs, total); for (let i = 0; i < y.length && i < m.length; i++) y[i] += m[i] * o.oud * 0.8; }
   if (o.rhythm) { const c = cycleTicks(o.rhythm), k = Math.ceil(perf.totalTicks / c), r = renderRhythm(o.rhythm, (o.bpm * (o.rhythm.beat ? 48 / o.rhythm.beat : 1)), k, fs, { kit: o.kit, fill: o.fill, human: true }); for (let i = 0; i < y.length && i < r.length; i++) y[i] += r[i] * o.perc; }
   if (o.click) { let t = 0; perf.barTicks.forEach((b, i) => { const m = perf.meters[i], beat = m[1] === 8 && m[0] % 3 === 0 && m[0] > 3 ? 72 : 192 / m[1]; for (let q = 0; q < b; q += beat) { const c = renderClick('wood', q ? 1 : 2, fs), a = Math.round((t + q) * spt * fs); for (let j = 0; j < c.length && a + j < y.length; j++) y[a + j] += c[j] * o.clickVol * 0.8; } t += b; }); }
   let pk = 0; for (let i = 0; i < y.length; i++) pk = Math.max(pk, Math.abs(y[i])); if (pk > 0.96) for (let i = 0; i < y.length; i++) y[i] *= 0.96 / pk; return y;
