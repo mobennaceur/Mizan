@@ -10,8 +10,8 @@ def running():
     if not PW: PW.append(sync_playwright().start())
     return PW[0]
 class Phone:
-    def __init__(s,cfg=None,claude=True,extra=(),w=390,h=844,url=None):
-        s.url=url or URL; s.p=running(); s.b=s.p.chromium.launch(args=ARGS+list(extra)) if BROWSER=='chromium' else getattr(s.p,BROWSER).launch(); s.c=s.b.new_context(viewport={'width':w,'height':h},device_scale_factor=2,locale='ar-TN',has_touch=True,is_mobile=True,accept_downloads=True); s.errs=[]; s.cfg=cfg or {}; s.claude=claude; s.page()
+    def __init__(s,cfg=None,claude=True,extra=(),w=390,h=844,url=None,**more):
+        s.url=url or URL; s.p=running(); s.b=s.p.chromium.launch(args=ARGS+list(extra)) if BROWSER=='chromium' else getattr(s.p,BROWSER).launch(); s.c=s.b.new_context(viewport={'width':w,'height':h},device_scale_factor=2,locale='ar-TN',has_touch=True,is_mobile=True,accept_downloads=True,**more); s.errs=[]; s.cfg=cfg or {}; s.claude=claude; s.page()
     def page(s):
         s.pg=s.c.new_page()
         if s.claude: s.pg.add_init_script('window.__CFG='+json.dumps(s.cfg)+';'+STUB)
