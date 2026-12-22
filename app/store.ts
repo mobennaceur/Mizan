@@ -24,6 +24,8 @@ export const DEFAULTS: Settings = {
   a4: 440, kor: 50, tuning: 'ar', custom: {}, tunerMode: 'strings', staff: 9, volume: 0.9, room: 0.16, rhythmVol: 0.62, clickVol: 0.75, countIn: true, accomp: 'rhythm', fill: false, regions: [],
   kits: {}, tempos: {}, metro: defaultMetro(), view: 'sheet', keepVideo: 'all', handCheck: true, name: '', level: 'new', since: '', goal: '', minutes: 25, left: false, server: '',
 };
+/** `failed` says why the saved data could not be read at the start; the app then stays closed rather than look empty. */
+export const failed = signal('');
 export const ready = signal(false), settings = signal<Settings>(DEFAULTS), pieces = signal<PieceRec[]>([]), sources = signal<SourceRec[]>([]), videos = signal<VideoRec[]>([]), takes = signal<TakeRec[]>([]), drills = signal<Drill[]>([]), sessions = signal<Session[]>([]), rhythms = signal<Iqa[]>([]), plan = signal<DayPlan | null>(null), chat = signal<ChatMsg[]>([]), curPiece = signal<string | null>(null);
 
 export const tuning = computed(() => { const s = settings.value, t = TUNINGS.find((q) => q.id === s.tuning) || TUNINGS[0]; return { ...t, custom: (s.custom[t.id] || []).map((v) => v || 0) }; });
@@ -60,7 +62,7 @@ export async function reload(which: Store[] = ['pieces', 'psrc', 'vmeta', 'analy
 /** First start: opens the archive and brings in what version 2 kept in the small browser storage. */
 export async function boot() {
   try { const s = localStorage.getItem('mizan.v3.settings'); if (s) { settings.value = { ...DEFAULTS, ...cleanSettings(JSON.parse(s)) }; applySettings(); } } catch { /* none */ }
-  await db.init(); await reload();
+  await db.init(); try { await reload(); } catch { await new Promise((r) => setTimeout(r, 600)); await reload(); }
   if (!(await db.get('kv', 'v3'))) {
     const old = (k: string) => { try { return JSON.parse(localStorage.getItem('mizan.' + k) || 'null'); } catch { return null; } }; const os = old('settings'), op = old('pieces');
     if (os && !(await db.get('kv', 'settings'))) { const c: any = cleanSettings(os); const rh = c.oldRh; delete c.oldRh; settings.value = { ...DEFAULTS, ...c }; setSettings({}, true); if (rh) for (const p of pieces.value) if (typeof rh[p.id] === 'string') await db.put('pieces', { ...p, rhythm: rh[p.id] }, true); }
