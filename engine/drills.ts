@@ -1,5 +1,6 @@
 /* Drills made from the findings of a take: short pieces built out of the player's own notes, with a tempo ladder, a number of
    repetitions, a measurable goal, and a judge that decides from a new recording whether the goal is met. */
+import type { Level } from './ability.ts';
 import { median } from './dsp.ts';
 import type { Assessment } from './assess.ts';
 import type { Finding, Kind } from './errors.ts';
@@ -74,7 +75,7 @@ export const needsMore = (d: Drill): number => (d.status === 'done' ? 0 : Math.m
 export function levelUp(d: Drill, o: { piece?: Piece | null; now?: number; limit?: number } = {}): Drill | null {
   const now = o.now ?? Date.now(), lvl = (d.lvl || 1) + 1; if (lvl > 4) return null; const base = { ...d, id: 'd' + now.toString(36) + 'n' + lvl, ts: now, lvl, prev: d.id, next: null, status: 'new' as const, tries: [], step: 5 }, faster = r5(d.target * 1.15), top = o.limit || 240;
   if (d.kind === 'loop' && o.piece && lvl === 2) { const a = Math.max(0, d.bars[0] - 3), b = Math.min(o.piece.measures.length - 1, d.bars[d.bars.length - 1] + 3); if (b - a > 2) return { ...base, title: 'المازورات من ' + (a + 1) + ' إلى ' + (b + 1) + ' متصلة', text: excerpt(o.piece, a, b, 'وصل المقطع', r5(d.target * 0.8)), start: r5(d.target * 0.8), bpm: r5(d.target * 0.8), target: d.target, reps: 4, how: ['اعزف المقطع كله دون أن تتوقف عند الموضع الصعب.', 'إن عاد الخطأ فارجع إلى المازورة وحدها مرتين ثم صلها من جديد.'] }; }
-  if (faster <= top && faster > d.target) return { ...base, start: d.target, bpm: d.target, target: faster, goal: { ...d.goal, min: Math.min(97, d.goal.min + 1) } }; return null;
+  if (faster <= top && faster > d.target) { const min = Math.max(d.goal.min, Math.min(97, d.goal.min + 1)); return { ...base, start: d.target, bpm: d.target, target: faster, goal: { ...d.goal, min, ar: d.goal.ar.replace(String(d.goal.min), String(min)) } }; } return null;
 }
 /** A maqam as an exercise: the root jins, the second jins, then the scale up and down, judged by the place of each degree. */
 export function maqamDrill(m: MaqamInfo, tonic: Tonic, o: { bpm: number; now?: number }): Drill {
@@ -84,10 +85,12 @@ export function maqamDrill(m: MaqamInfo, tonic: Tonic, o: { bpm: number; now?: n
   return { id: 'd' + now.toString(36) + 'mq' + m.id, ts: now, kind: 'maqam', from: 'low', title: 'درجات ' + m.ar + ' على ' + up[0].ar, why: 'لتثبيت موضع كل درجة، وأهمها ' + up.slice(1, g).map((d) => d.ar).join(' و') + '.', how: ['اعزف الجنس الأول ببطء مع قرار ممتد من نافذة المقامات.', 'قف على الغماز ' + up[g].ar + ' قبل أن تكمل الصعود.', 'انزل وأنت تنتبه إلى الدرجات التي تتغير في الهبوط.'], text, pid: null, aid: null, bars: [], start: r5(o.bpm), target: r5(o.bpm * 1.4), step: 5, bpm: r5(o.bpm), reps: 4, drone: writtenCents(N(up[0])) + pitchSettings.transpose * 100, goal: { metric: 'pitch', min: 92, ar: 'دقة الطبقة 92 من 100' }, status: 'new', tries: [], lvl: 1 };
 }
 
+/** The same exercise for another level: where it starts and how strict its criterion is. That every note must be there and right holds for everybody. */
+export function fitTo(d: Drill, level: Level): Drill { if (level === 'mid') return d; const start = Math.min(d.target, r5(d.start * (level === 'new' ? 0.9 : 1.2))), min = d.goal.metric === 'done' ? d.goal.min : Math.max(80, Math.min(97, d.goal.min + (level === 'new' ? -4 : 3))); return { ...d, start, bpm: start, goal: { ...d.goal, min, ar: d.goal.ar.replace(String(d.goal.min), String(min)) } }; }
 /** The set of drills for a take: the heaviest findings first, no two drills on the same spot. */
-export function drillsFor(fs: Finding[], p: Piece, o: { pid?: string | null; aid?: string | null; bpm: number; max?: number; now?: number }): Drill[] {
+export function drillsFor(fs: Finding[], p: Piece, o: { pid?: string | null; aid?: string | null; bpm: number; max?: number; now?: number; level?: Level }): Drill[] {
   const out: Drill[] = [], keys = new Set<string>();
-  for (const f of fs) { if (out.length >= (o.max ?? 5)) break; if (f.sev < 2 && out.length >= 2) continue; const d = drillFor(f, p, o); if (!d) continue; const body = d.text.split('\n').filter((l) => l.startsWith('|')).join(); if (keys.has(body)) continue; keys.add(body); out.push(d); }
+  for (const f of fs) { if (out.length >= (o.max ?? 5)) break; if (f.sev < 2 && out.length >= 2) continue; const e = drillFor(f, p, o), d = e && fitTo(e, o.level || 'mid'); if (!d) continue; const body = d.text.split('\n').filter((l) => l.startsWith('|')).join(); if (keys.has(body)) continue; keys.add(body); out.push(d); }
   return out;
 }
 

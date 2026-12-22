@@ -5,7 +5,8 @@ import { mean, median, std } from './dsp.ts';
 import { type Piece, performance } from './score.ts';
 import { type MaqamInfo, type Tonic, degreesOn, infoOfGuess, maqamByName, maqamInfo, tonicKey } from './maqam.ts';
 import { detectMaqam, maqamConfidence } from './theory.ts';
-import { type TakeRec, SKILLS, barStats, causeText, faults, ladder, partsOfTake, spots, standing } from './progress.ts';
+import { type TakeRec, SKILLS, barStats, causeText, faults, ladder, partsOfTake, rangeStat, spots, standing } from './progress.ts';
+import { phrases } from './phrases.ts';
 import { parse } from './score.ts';
 
 export interface DegStat { i: number; ar: string; n: number; dev: number; off: number; colour: boolean }
@@ -39,12 +40,19 @@ export interface Flow { stops: { mi: number; sec: number }[]; score: number }
 export interface Dyn { range: number; accent: number | null; even: number | null; marks: { mi: number; what: string; ok: boolean; db: number }[]; score: number } // null: this take was saved before loudness was kept
 export interface Moves { good: number; of: number; lift: number; score: number }
 export interface Orn { asked: number; heard: number; where: { mi: number; ni: number; ok: boolean }[] }
-export interface Review { flow: Flow | null; dyn: Dyn | null; moves: Moves | null; orn: Orn | null; maqam: MaqTake | null; strong: string[]; weak: string[]; todo: Todo[]; unseen: string[]; again: { from: number; to: number; why: string; bpm: number }[] }
+/** How each phrase of the piece went. `why` names what weighed most in it, empty when it was clean. */
+export interface PhraseRes { from: number; to: number; score: number; miss: number; wrong: number; why: string }
+export interface Review { phrases: PhraseRes[]; flow: Flow | null; dyn: Dyn | null; moves: Moves | null; orn: Orn | null; maqam: MaqTake | null; strong: string[]; weak: string[]; todo: Todo[]; unseen: string[]; again: { from: number; to: number; why: string; bpm: number }[] }
 export interface Todo { text: string; go?: { to: 'loop' | 'drill' | 'maqam' | 'tuner' | 'metro' | 'studio' | 'read'; id?: string; a?: number; b?: number; bpm?: number } }
+const few = (n: number, one: string, two: string, some: string, many: string) => (n === 1 ? one : n === 2 ? two : n + ' ' + (n <= 10 ? some : many));
+/** Each phrase that was played, and what weighed most in it. */
+export function phrasesOf(t: TakeRec, piece: Piece): PhraseRes[] {
+  return phrases(piece).flatMap(({ from, to }) => { const b = rangeStat(t, from, to); if (!b) return []; const L = b.max < 2 ? [] : [b.wrong ? few(b.wrong, 'نغمة تخالف المكتوب', 'نغمتان تخالفان المكتوب', 'نغمات تخالف المكتوب', 'نغمة تخالف المكتوب') : '', b.miss ? few(b.miss, 'نغمة لم تُسمع', 'نغمتان لم تُسمعا', 'نغمات لم تُسمع', 'نغمة لم تُسمع') : '', Math.max(b.lt, b.lp, b.lh) >= 0.8 ? causeText({ ...b, wrong: 0, miss: 0 }) : ''].filter(Boolean); return [{ from, to, score: Math.round(100 * (1 - b.mean / 4)), miss: b.miss, wrong: b.wrong, why: L.length ? L.join('، ') : b.max < 2 ? '' : 'أخطاء متفرقة' }]; });
+}
 const LOUD: Record<string, number> = { pp: 1, p: 2, mp: 3, mf: 4, f: 5, ff: 6 };
 
 export function review(t: TakeRec, all: TakeRec[], drills: { id: string; from: string; bars: number[]; aid: string | null; status: string; title: string }[], chosen?: string | null): Review {
-  const { piece, perf, ok } = played(t), R = t.n, E = perf.events, P = partsOfTake(t), spt = 60 / t.bpm / 48, out: Review = { flow: null, dyn: null, moves: null, orn: null, maqam: null, strong: [], weak: [], todo: [], unseen: [], again: [] }; out.maqam = ok ? maqamOfTake(t, chosen) : null;
+  const { piece, perf, ok } = played(t), R = t.n, E = perf.events, P = partsOfTake(t), spt = 60 / t.bpm / 48, out: Review = { flow: null, dyn: null, moves: null, orn: null, maqam: null, strong: [], weak: [], todo: [], unseen: [], again: [], phrases: phrasesOf(t, piece) }; out.maqam = ok ? maqamOfTake(t, chosen) : null;
   const heard = ok ? E.map((e, i) => ({ e, r: R[i], i })).filter((x) => x.r[9] != null && !(x.r[8] & 17)) : [];
   if (heard.length > 5) {
     // a stop: far more time between two neighbours than the notes ask for, beyond any slowing down

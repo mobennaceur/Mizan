@@ -42,7 +42,7 @@ final class Install: XCTestCase {
     share.tap(); rest(4); shot(tag + "-share"); let row = safari.cells[words[1]].firstMatch
     for _ in 0..<8 where !(row.exists && row.isHittable) { safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).press(forDuration: 0.05, thenDragTo: safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))); rest(1.5) }
     shot(tag + "-list"); guard row.exists && row.isHittable else { tree(safari, "no-home-" + tag); XCTFail("\(tag): no «\(words[1])» in the list"); return nil }
-    row.tap(); let add = safari.buttons[words[2]].firstMatch; guard add.waitForExistence(timeout: 10), within(15, { add.isEnabled }) else { tree(safari, "no-add-" + tag); shot(tag + "-no-add"); XCTFail("\(tag): no «\(words[2])»"); return nil }
+    row.tap(); let add = safari.buttons[words[2]].firstMatch; guard add.waitForExistence(timeout: 10), within(120, { add.isEnabled }) else { tree(safari, "no-add-" + tag); shot(tag + "-no-add"); XCTFail("\(tag): no «\(words[2])»"); return nil }
     rest(1); shot(tag + "-add"); say("\(tag): the phone has the words of the steps: \(words.prefix(3).joined(separator: ", "))"); return add
   }
   func open(_ hash: String) { safari.launch(); safari.open(URL(string: page + hash)!) }

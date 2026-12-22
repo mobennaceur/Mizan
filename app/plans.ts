@@ -1,7 +1,7 @@
 /* The plan of the week and of today, the goals, and the levels in each maqam: always computed from what the archive holds. */
 import { computed } from '@preact/signals';
 import { curPiece, drills, ear, goals, pieceById, pieces, plan, scoreOf, sessions, setGoals, setPlan, setWeek, settings, takes, week } from './store.ts';
-import { factsOf } from './look.ts';
+import { ability, factsOf, levelNow } from './look.ts';
 import { newId } from './data/db.ts';
 import { type Aim, type DayPlan, type PlanInput, type PlanStep, dailyPlan, mondayOf, proofOf, todayOf, weekPlan } from '../engine/plan.ts';
 import { type Archive, type Goal, proposals, settle } from '../engine/goals.ts';
@@ -16,7 +16,7 @@ const planPieces = (): PlanInput['pieces'] => pieces.value.map((x) => { const s 
 export function makeWeek() { const s = settings.value, w = weekPlan({ days: s.days, minutes: s.minutes, takes: takes.value, drills: drills.value, pieces: planPieces(), cur: curPiece.value, weakMaqam: weakMaqam() }); setWeek(w); return w; }
 /** Today's programme, following the aim that the week gives this day. */
 export function makePlan(o: { aim?: Aim; min?: number } = {}): DayPlan {
-  let w = week.value; if (!w || w.days[0].ts !== mondayOf(Date.now())) w = makeWeek(); const d = todayOf(w), aim = o.aim || d?.aim || 'repair', rest = aim === 'rest', p = dailyPlan({ minutes: o.min || (rest ? Math.min(15, settings.value.minutes) : d?.min || settings.value.minutes), takes: takes.value, drills: drills.value, pieces: planPieces(), level: settings.value.level, aim: rest ? 'light' : aim, cur: w.pid && pieceById(w.pid) ? w.pid : curPiece.value, weakMaqam: weakMaqam() }); const q = { ...p, aim }; setPlan(q); return q;
+  let w = week.value; if (!w || w.days[0].ts !== mondayOf(Date.now())) w = makeWeek(); const d = todayOf(w), aim = o.aim || d?.aim || 'repair', rest = aim === 'rest', p = dailyPlan({ minutes: o.min || (rest ? Math.min(15, settings.value.minutes) : d?.min || settings.value.minutes), takes: takes.value, drills: drills.value, pieces: planPieces(), level: levelNow.value, aim: rest ? 'light' : aim, cur: w.pid && pieceById(w.pid) ? w.pid : curPiece.value, weakMaqam: weakMaqam() }); const q = { ...p, aim }; setPlan(q); return q;
 }
 const today = () => (plan.value && day0(plan.value.ts) === day0() ? plan.value : null);
 /** Called when a screen that shows the plan opens: a new day or a new week gets its plan, and one made before the first piece is made again. */
@@ -37,6 +37,6 @@ export function checkGoals(): Goal[] { const r = settle(goals.value, archive());
 /* ---------- what to learn next ---------- */
 /** Pieces of the library that stand just above what the player has mastered, or that serve the maqam he is working on. */
 export function suggestPieces(): { p: (typeof pieces.value)[number]; level: number; why: string }[] {
-  const best = (id: string) => Math.max(0, ...takes.value.filter((t) => t.pid === id && !t.drill).map((t) => t.sm.score)), L = pieces.value.map((p) => ({ p, f: factsOf(p), b: best(p.id) })).filter((x) => x.f.l), can = Math.max(12, ...L.filter((x) => x.b >= 85).map((x) => x.f.l!.points)), wm = weakMaqam()?.id;
+  const best = (id: string) => Math.max(0, ...takes.value.filter((t) => t.pid === id && !t.drill).map((t) => t.sm.score)), L = pieces.value.map((p) => ({ p, f: factsOf(p), b: best(p.id) })).filter((x) => x.f.l), can = Math.max(12, ability.value?.points || 0, ability.value?.n ? ability.value.top.points * 0.9 : 0), wm = weakMaqam()?.id;
   return L.filter((x) => x.b < 85 && x.p.id !== curPiece.value && x.f.l!.points <= can + 22).map((x) => ({ p: x.p, level: x.f.level, same: x.f.maqam?.id === wm, d: Math.abs(x.f.l!.points - (can + 6)), b: x.b })).sort((a, b) => Number(b.same) - Number(a.same) || a.d - b.d).slice(0, 3).map((x) => ({ p: x.p, level: x.level, why: x.same ? 'من المقام الذي يحتاج إلى عمل أكثر عندك.' : x.b ? 'أفضل نتيجة فيها ' + x.b + '، وهي في حدود ما تتقنه.' : 'أصعب قليلاً مما أتقنته، ولم تُقيّمها بعد.' }));
 }

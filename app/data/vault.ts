@@ -26,15 +26,16 @@ export async function unseal(k: CryptoKey, b: ArrayBuffer, tag: string): Promise
 export const sealText = (k: CryptoKey, v: any, tag: string) => seal(k, te.encode(JSON.stringify(v)), tag);
 export const readText = async (k: CryptoKey, b: ArrayBuffer, tag: string) => JSON.parse(td.decode(await unseal(k, b, tag)));
 
-export interface SealedFile { __s: 1; t: string; n?: string; size: number; all?: ArrayBuffer; head?: ArrayBuffer; mid?: Blob | ArrayBuffer; tail?: ArrayBuffer }
+export interface SealedFile { __s: 1; t: string; /** a name beside the sealed bytes: only in what 4.0 and 4.1 wrote */ n?: string; size: number; all?: ArrayBuffer; head?: ArrayBuffer; mid?: Blob | ArrayBuffer; tail?: ArrayBuffer }
+/** The name of a file says what is in it, so it is not kept here: it goes with the fields of its record, under the same key. */
 export async function sealFile(k: CryptoKey, f: Blob, tag: string, plainBytes = false): Promise<SealedFile> {
-  const o: SealedFile = { __s: 1, t: f.type, n: (f as File).name, size: f.size }; if (f.size <= LONG) { o.all = await seal(k, await f.arrayBuffer(), tag); return o; }
+  const o: SealedFile = { __s: 1, t: f.type, size: f.size }; if (f.size <= LONG) { o.all = await seal(k, await f.arrayBuffer(), tag); return o; }
   o.head = await seal(k, await f.slice(0, END).arrayBuffer(), tag + '<'); o.tail = await seal(k, await f.slice(f.size - END).arrayBuffer(), tag + '>'); const mid = f.slice(END, f.size - END); o.mid = plainBytes ? await mid.arrayBuffer() : mid; return o;
 }
 /** A stored file that is opened only when somebody looks at it. */
 export class Shut { size: number; type: string; name: string; private got: Promise<Blob> | null = null; private s: SealedFile; private k: CryptoKey; private tag: string;
-  constructor(s: SealedFile, k: CryptoKey, tag: string) { this.s = s; this.k = k; this.tag = tag; this.size = s.size; this.type = s.t; this.name = s.n || ''; }
-  open(): Promise<Blob> { return (this.got ??= (async () => { const s = this.s, o = { type: s.t }; const parts: BlobPart[] = s.all ? [await unseal(this.k, s.all, this.tag)] : [await unseal(this.k, s.head!, this.tag + '<'), s.mid as BlobPart, await unseal(this.k, s.tail!, this.tag + '>')]; return s.n ? new File(parts, s.n, o) : new Blob(parts, o); })().catch((e) => { this.got = null; throw e; })); }
+  constructor(s: SealedFile, k: CryptoKey, tag: string, name = '') { this.s = s; this.k = k; this.tag = tag; this.size = s.size; this.type = s.t; this.name = name || s.n || ''; }
+  open(): Promise<Blob> { return (this.got ??= (async () => { const s = this.s, o = { type: s.t }; const parts: BlobPart[] = s.all ? [await unseal(this.k, s.all, this.tag)] : [await unseal(this.k, s.head!, this.tag + '<'), s.mid as BlobPart, await unseal(this.k, s.tail!, this.tag + '>')]; return this.name ? new File(parts, this.name, o) : new Blob(parts, o); })().catch((e) => { this.got = null; throw e; })); }
 }
 export type Page = Blob | Shut;
 export const blobOf = async (p: Page): Promise<Blob> => (p instanceof Blob ? p : p.open());

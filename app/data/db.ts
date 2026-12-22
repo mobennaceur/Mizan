@@ -32,9 +32,17 @@ export function openDb(n: string, stores: string[], version: number): Promise<{ 
 export const dropDb = (n: string) => new Promise<void>((res) => { try { const q = indexedDB.deleteDatabase(n); q.onsuccess = q.onerror = q.onblocked = () => res(); } catch { res(); } });
 export function run<T>(d: IDBDatabase, s: string, mode: IDBTransactionMode, fn: (os: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> { return new Promise((res, rej) => { let out: IDBRequest<T> | void, t: IDBTransaction; try { t = d.transaction(s, mode); } catch (e) { rej(e); return; } t.oncomplete = () => res(out ? out.result : undefined); t.onerror = () => rej(t.error || new Error('idb')); t.onabort = () => rej(t.error || new Error('idb-abort')); out = fn(t.objectStore(s)); }); }
 
-/* what a record looks like in an encrypted database: { id, e: its fields, f: its files } */
-async function lock(s: Store, r: Rec, asBytes: boolean): Promise<any> { const f: Record<string, any> = {}, e: any = {}; for (const k of Object.keys(r)) { const v = r[k]; if (isFile(v)) f[k] = await sealFile(key!, await blobOf(v), s + '/' + r.id + '/' + k, asBytes); else if (Array.isArray(v) && v.some(isFile)) f[k] = await Promise.all(v.map(async (x, i) => (isFile(x) ? sealFile(key!, await blobOf(x), s + '/' + r.id + '/' + k + i, asBytes) : null))); else e[k] = v; } return { id: r.id, e: await sealText(key!, e, s + '/' + r.id), ...(Object.keys(f).length ? { f } : {}) }; }
-async function unlock(s: Store, x: any): Promise<any> { if (!x) return null; if (!x.e) return revive(x); const r = await readText(key!, x.e, s + '/' + x.id); for (const k of Object.keys(x.f || {})) { const v = x.f[k], t = s + '/' + x.id + '/' + k; r[k] = isSealed(v) ? new Shut(v, key!, t) : (v as any[]).map((q, i) => (isSealed(q) ? new Shut(q, key!, t + i) : null)).filter(Boolean); } return r; }
+/* what a record looks like in an encrypted database: { id, e: its fields and the names of its files, f: its files } */
+const nameOf = (v: any): string => (typeof v?.name === 'string' ? v.name : '');
+async function lock(s: Store, r: Rec, asBytes: boolean): Promise<any> {
+  const f: Record<string, any> = {}, e: any = {}, names: Record<string, string> = {}, tag = s + '/' + r.id; const put = async (v: Page, at: string) => { if (nameOf(v)) names[at] = nameOf(v); return sealFile(key!, await blobOf(v), tag + '/' + at, asBytes); };
+  for (const k of Object.keys(r)) { const v = r[k]; if (isFile(v)) f[k] = await put(v, k); else if (Array.isArray(v) && v.some(isFile)) f[k] = await Promise.all(v.map(async (x, i) => (isFile(x) ? put(x, k + i) : null))); else e[k] = v; }
+  if (Object.keys(names).length) e.__n = names; return { id: r.id, e: await sealText(key!, e, tag), ...(Object.keys(f).length ? { f } : {}) };
+}
+async function unlock(s: Store, x: any): Promise<any> {
+  if (!x) return null; if (!x.e) return revive(x); const { __n: names = {}, ...r } = await readText(key!, x.e, s + '/' + x.id);
+  for (const k of Object.keys(x.f || {})) { const v = x.f[k], t = s + '/' + x.id + '/'; r[k] = isSealed(v) ? new Shut(v, key!, t + k, names[k]) : (v as any[]).map((q, i) => (isSealed(q) ? new Shut(q, key!, t + k + i, names[k + i]) : null)).filter(Boolean); } return r;
+}
 
 export const db = {
   mode: 'pending' as 'pending' | 'idb' | 'memory', reason: '', get name() { return name; }, get locked() { return !!key; },
@@ -55,6 +63,19 @@ export const db = {
   async all(s: Store): Promise<any[]> { await db.init(); if (!idb) return [...mem.get(s)!.values()]; const L = (await db.tx<any[]>(s, 'readonly', (o) => o.getAll())) || [], out = await Promise.all(L.map((x) => unlock(s, x).catch((e) => { console.warn('unreadable', s, x?.id, String(e?.name || e)); return null; }))); return out.filter(Boolean); },
   async ids(s: Store): Promise<string[]> { await db.init(); if (!idb) return [...mem.get(s)!.keys()]; return ((await db.tx<any[]>(s, 'readonly', (o) => o.getAllKeys())) || []) as string[]; },
   async del(s: Store, id: string, quiet = false): Promise<void> { await db.init(); const old = !quiet && db.onDel ? await db.get(s, id) : null; if (!idb) mem.get(s)!.delete(id); else await db.tx(s, 'readwrite', (o) => { o.delete(id); }); if (old) db.onDel?.(s, id, old); },
+  /** Versions 4.0 and 4.1 left the names of files beside the sealed bytes. Once on each device they are put under the key; a record that changed meanwhile is left for the next time. */
+  async tidy(): Promise<number> {
+    const mark = 'mizan.tidy.' + name; try { if (localStorage.getItem(mark)) return 0; } catch { /* asked again next time */ } await db.init(); if (!idb || !key) return 0; let n = 0, left = 0; const mine = idb;
+    for (const s of ['psrc', 'vblob'] as Store[]) for (const id of await db.ids(s)) {
+      if (idb !== mine) return n; try {
+        const x = await db.tx<any>(s, 'readonly', (o) => o.get(id)); if (!x?.e || !x.f) continue; const names: Record<string, string> = {}; let any = false;
+        for (const k of Object.keys(x.f)) { const v = x.f[k], L = Array.isArray(v) ? v : [v]; L.forEach((q: any, i: number) => { if (q?.n) { names[Array.isArray(v) ? k + i : k] = q.n; delete q.n; any = true; } }); } if (!any) continue;
+        const was = new Uint8Array(x.e, 0, 12), e = await readText(key!, x.e, s + '/' + id); e.__n = { ...names, ...e.__n }; const y = { ...x, e: await sealText(key!, e, s + '/' + id) }; let ok = false;
+        await db.tx(s, 'readwrite', (o) => { const g = o.get(id); g.onsuccess = () => { const c = g.result?.e; if (c && new Uint8Array(c, 0, 12).every((b, i) => b === was[i])) { o.put(y); ok = true; } }; }); if (ok) n++; else left++;
+      } catch (e: any) { left++; console.warn('a file name stays', s, id, String(e?.name || e)); }
+    }
+    if (!left) try { localStorage.setItem(mark, '1'); } catch { /* asked again next time */ } return n;
+  },
   async wipe(): Promise<void> { await db.init(); for (const s of STORES) { if (!idb) mem.get(s)!.clear(); else await db.tx(s, 'readwrite', (o) => { o.clear(); }); } },
   /** Asks the system not to evict the data when space runs low. */
   async persist(): Promise<boolean> { try { if (await navigator.storage?.persisted?.()) return true; return !!(await navigator.storage?.persist?.()); } catch { return false; } },

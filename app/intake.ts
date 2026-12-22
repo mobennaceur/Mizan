@@ -9,6 +9,7 @@ import { type FileKind, kindOf, openScore } from '../engine/import/index.ts';
 import { parse } from '../engine/score.ts';
 import type { SheetMap } from '../engine/sheetmap.ts';
 import { type PageReading, rekey } from '../engine/reader.ts';
+import { newer } from '../engine/look.ts';
 import { ACC_OUT, AR_ACC, AR_STEP } from '../engine/score.ts';
 export interface PageMap { from: number; to: number; map: SheetMap }
 export interface Reading { stage: string; p: number; bars: number; err: string; sid: string; stop?: AbortController }
@@ -79,14 +80,29 @@ export async function read(sid: string, how: 'phone' | 'claude' = 'phone'): Prom
           if (how === 'claude' || !own || (c2.bad.length <= c!.bad.length && c2.ratio >= 0.85)) { const d = keyDiff(r.text, own); text = Object.keys(d).length ? rekey(r.text, d) : r.text; maps = m2.some((x) => x.map.ok) || !own ? m2 : maps; doubts = []; } }
       } catch (e: any) { if (e?.name === 'AbortError' || !own) throw e; /* the phone's reading stands */ }
     }
-    stopped(); const p = parse(text).piece, title = p.title && p.title !== 'مقطوعة' ? p.title : /^(IMG|image|photo|screenshot|لقطة)/i.test(name) ? 'مقطوعة ' + (pieces.value.length + 1) : name, old = s.pid && pieceById(s.pid), o = { map: maps, doubts, keySeen: 1 }; if (old) { await savePiece({ ...old, text: named(text, old.title), ...o }); await patchSource(sid, { status: 'read', err: '' }); } else await addPiece(title, text, { src: sid, kind: s.kind, ...o }); done(sid);
+    stopped(); const p = parse(text).piece, title = p.title && p.title !== 'مقطوعة' ? p.title : /^(IMG|image|photo|screenshot|لقطة)/i.test(name) ? 'مقطوعة ' + (pieces.value.length + 1) : name, old = s.pid && pieceById(s.pid), o = { map: maps, doubts, keySeen: READER, keyHint: null, fresh: null }; if (old) { await savePiece({ ...old, text: named(text, old.title), ...o }); await patchSource(sid, { status: 'read', err: '' }); } else await addPiece(title, text, { src: sid, kind: s.kind, ...o }); done(sid);
   } catch (e) { await fail(sid, e); }
 }
 /** Marks of an edited piece are found again in the picture. */
 export async function remap(p: PieceRec): Promise<PieceRec> { const s = sources.value.find((x) => x.id === p.src); if (!s?.pages.length) return p; const q = { ...p, map: await mapPages(await pagesOf(s), p.text) }; await savePiece(q); return q; }
 /** Pieces kept by version 2, or restored from a copy, get their marks on the sheet once. */
 export async function fillMaps() { for (const p of pieces.value.slice()) { const c = pieces.value.find((x) => x.id === p.id), s = c && sources.value.find((x) => x.id === c.src); if (c && c.map === undefined && s?.pages.length) { try { await remap(c); } catch { await savePiece({ ...c, map: [] }); } await new Promise((r) => setTimeout(r, 200)); } } }
-/** Pieces read earlier are looked at once more for the signs of their key: a half-flat is easily taken for a flat, and then every such note is judged wrong. */
-export async function seeKeys() { for (const p of pieces.value.slice()) { const c = pieces.value.find((x) => x.id === p.id), s = c && sources.value.find((x) => x.id === c.src); if (!c || c.keySeen || !s?.pages.length) continue; try { const d = keyDiff(c.text, await phoneRead(await pagesOf(s), c.title)), now = pieces.value.find((x) => x.id === p.id); if (now) await savePiece({ ...now, keySeen: 1, ...(Object.keys(d).length ? { keyHint: d } : {}) }); } catch { return; } await new Promise((r) => setTimeout(r, 400)); } }
+/** The reader of this version. A picture read by an older one, or by Claude, is looked at once more: a half-flat is easily taken for a flat, and then every such note is judged wrong; and older readers left out triplets and most signs. */
+const READER = 2;
+/** What the text in use says about the whole piece stays: a new reading knows only what stands on the staves. */
+const carry = (was: string, now: string) => ['tempo', 'maqam', 'composer'].reduce((t, k) => { const r = new RegExp('^' + k + ':.*$', 'im'), o = was.match(r)?.[0]; return !o ? t : r.test(t) ? t.replace(r, () => o) : t.replace(/^title:.*$/im, (x) => x + '\n' + o); }, now);
+export async function lookAgain() {
+  for (const p of pieces.value.slice()) {
+    const find = () => pieces.value.find((x) => x.id === p.id), c = find(), s = c && sources.value.find((x) => x.id === c.src); if (!c || (c.keySeen || 0) >= READER || !s?.pages.length) continue;
+    try {
+      await savePiece({ ...c, keySeen: READER }); // before the work: a phone that closes the page in the middle of it must not begin again at every start
+      const r = await phoneRead(await pagesOf(s), c.title), now = find(); if (!now) continue; const d = keyDiff(now.text, r), key = Object.keys(d).length > 0, text = r ? carry(now.text, named(r.text, now.title)) : '', bad = (t: string) => parse(t).piece.measures.filter((m) => m.warn).length;
+      const diff = r && bad(text) <= bad(now.text) ? newer(parse(key ? rekey(now.text, d) : now.text).piece, parse(text).piece) : null, worth = diff && (diff.bars.length > 0 || diff.more.length > 0);
+      await savePiece({ ...now, keySeen: READER, keyHint: key ? d : now.keyHint || null, fresh: worth ? { text, map: r!.maps, doubts: r!.doubts, diff } : null });
+    } catch { return; } await new Promise((q) => setTimeout(q, 400));
+  }
+}
+/** The offered reading takes the place of the one in use. */
+export const useFresh = (p: PieceRec) => savePiece({ ...p, text: carry(p.text, named(p.fresh!.text, p.title)), map: p.fresh!.map, doubts: p.fresh!.doubts, fresh: null, keyHint: null });
 export const stopReading = (sid: string) => { reading.value[sid]?.stop?.abort(); done(sid); };
 export { scoreOf };

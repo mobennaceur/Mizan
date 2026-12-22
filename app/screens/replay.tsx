@@ -1,6 +1,6 @@
 /* The film of a take next to its sheet: the green line stands where the player really was at each moment, taken from the measured times. */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { Btn, Note, Seg, useBlobUrl } from '../ui/kit.tsx';
+import { Btn, Note, Seg, useBlobUrl, useOpen } from '../ui/kit.tsx';
 import { type Cur, LEVEL, PictureView, ScoreView, type Spot } from '../ui/views.tsx';
 import { settings, videoBlob, videos } from '../store.ts';
 import type { PageMap } from '../intake.ts';
@@ -16,6 +16,7 @@ export function timeline(t: TakeRec, perf: Performance) {
 export function Replay({ t, piece, perf, pages, maps, col, from }: { t: TakeRec; piece: Piece; perf: Performance; pages: Page[] | null; maps: PageMap[]; col: (s: Spot) => string | null; from?: number | null }) {
   const [blob, setBlob] = useState<Blob | null | undefined>(undefined), url = useBlobUrl(blob), v = useRef<HTMLVideoElement>(null), [on, setOn] = useState(false), [rate, setRate] = useState('1'), [page, setPage] = useState(0), [say, setSay] = useState(''), L = useMemo(() => timeline(t, perf), [t.id, t.n]), off = t.off || 0, m = videos.value.find((x) => x.id === t.vid), sound = !!m && /^audio\//.test(m.type);
   useEffect(() => { let ok = true; videoBlob(t.vid).then((x) => ok && setBlob(x)); return () => { ok = false; }; }, [t.vid]);
+  useOpen(v, url);
   useEffect(() => { const e = v.current as any; if (e) { e.preservesPitch = true; e.webkitPreservesPitch = true; e.playbackRate = +rate; } }, [rate, url]);
   const jump = (s: number, play = true) => { const e = v.current; if (!e) return; e.currentTime = Math.max(0, s - off); if (play) e.play().catch(() => {}); }; useEffect(() => { if (from == null || !url) return; const e = v.current!, f = () => jump(from - 0.3); if (e.readyState >= 1) f(); else e.addEventListener('loadedmetadata', f, { once: true }); }, [from, url]);
   const cursor = (): Cur | null => { const e = v.current, c = e ? L.at(e.currentTime + off) : null; if (c) { const k = maps.findIndex((x) => c.mi >= x.from && c.mi <= x.to); if (k >= 0 && k !== page) setPage(k); const w = 'المازورة ' + (c.mi + 1) + (c.look === 'wait' ? '، توقف' : ''); if (w !== say) setSay(w); } return c; };

@@ -1,6 +1,7 @@
 /* One audio output for the whole app: the context, the instruments' samples (rendered once), and a little room. */
-import { renderPluck } from '../../engine/oud.ts';
-import { type ClickVoice, type InstId, instById, renderClick, renderStroke, rng } from '../../engine/percussion.ts';
+import { type ClickVoice, type InstId, instById, renderClick, rng } from '../../engine/percussion.ts';
+import { type Need, sound } from '../jobs.ts';
+import { work } from '../work.ts';
 import { toWav } from '../../engine/metronome.ts';
 import { settings } from '../store.ts';
 
@@ -24,10 +25,18 @@ export async function unlock(): Promise<AudioContext> {
 export function audioSession(type: 'playback' | 'play-and-record') { try { native()?.AudioMode?.set({ mode: type === 'playback' ? 'play' : 'measure' }).catch(() => {}); } catch { /* not in the shell */ } try { const s = (navigator as any).audioSession; if (s) s.type = type; } catch { /* older system */ } }
 if (typeof document !== 'undefined') { const wake = () => { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); }; document.addEventListener('pointerdown', wake, { passive: true }); document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); }); }
 
-function buf(key: string, make: (fs: number) => Float32Array | null): AudioBuffer | null { const h = bufs.get(key); if (h) return h; const c = ac(), y = make(c.sampleRate); if (!y || !y.length) return null; const b = c.createBuffer(1, y.length, c.sampleRate); b.getChannelData(0).set(y); if (bufs.size > 420) bufs.delete(bufs.keys().next().value!); bufs.set(key, b); return b; }
-export const strokeBuf = (i: InstId, s: string, v = 0) => buf('p' + i + s + v, (fs) => renderStroke(i, s, fs, v));
+const store = (key: string, y: Float32Array, fs: number): AudioBuffer => { const b = ac().createBuffer(1, y.length, fs); b.getChannelData(0).set(y); if (bufs.size > 240) bufs.delete(bufs.keys().next().value!); bufs.set(key, b); return b; };
+/* Sounds made in the background thread before the first touch, when there is no audio output yet, wait here. */
+const made = new Map<string, { y: Float32Array; fs: number }>(), asked = new Map<string, Promise<void>>(), keyOf = (n: Need) => (n[0] === 'p' ? 'p' + n[1] + n[2] + n[3] : 'o' + n[1].toFixed(1) + (n[2] ? 'u' : 'd'));
+/** Makes these sounds in the background, so that nothing has to be computed while the music runs. Done when the last one is there. */
+export async function prepare(N: Need[]): Promise<void> {
+  const fs = ctx?.sampleRate || 48000, todo = N.filter((n) => { const k = keyOf(n); return !bufs.has(k) && !made.has(k) && !asked.has(k); }); for (let i = 0; i < todo.length; i += 3) { const part = todo.slice(i, i + 3), p = work<Float32Array[]>('sounds', { fs, list: part }).then((L) => part.forEach((n, j) => { if (!L[j]?.length) return; if (ctx) store(keyOf(n), L[j], fs); else made.set(keyOf(n), { y: L[j], fs }); })).catch(() => { /* made when they are played */ }).then(() => { part.forEach((n) => asked.delete(keyOf(n))); while (made.size > 60) made.delete(made.keys().next().value!); }); part.forEach((n) => asked.set(keyOf(n), p)); } await Promise.all(N.map((n) => asked.get(keyOf(n))));
+}
+function buf(key: string, make: (fs: number) => Float32Array | null): AudioBuffer | null { const h = bufs.get(key); if (h) return h; const m = made.get(key), fs = m ? m.fs : ac().sampleRate, y = m ? m.y : make(fs); made.delete(key); return y?.length ? store(key, y, fs) : null; }
+const make = (n: Need) => buf(keyOf(n), (fs) => sound(n, fs));
+export const strokeBuf = (i: InstId, s: string, v = 0) => make(['p', i, s, v]);
 export const clickBuf = (v: ClickVoice, l: 0 | 1 | 2) => buf('c' + v + l, (fs) => renderClick(v, l, fs));
-export const pluckBuf = (f: number, up = false) => buf('o' + f.toFixed(1) + (up ? 'u' : 'd'), (fs) => renderPluck(f, fs, 3.4, { up }));
+export const pluckBuf = (f: number, up = false) => make(['o', f, up]);
 export function start(b: AudioBuffer | null, t: number, gain: number, to: AudioNode, pan = 0): { src: AudioBufferSourceNode; g: GainNode } | null {
   if (!b) return null; const c = ac(), src = c.createBufferSource(), g = c.createGain(); src.buffer = b; g.gain.value = gain; src.connect(g); if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(to); } else g.connect(to); src.start(Math.max(t, c.currentTime)); return { src, g };
 }

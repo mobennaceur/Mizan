@@ -6,12 +6,12 @@ import { inClaude, probeAi } from './ai/provider.ts';
 import { join, unjoin } from './data/sync.ts';
 import { probeDrive } from './data/backup.ts';
 import { checkServer, dropServer, loadServer } from './data/server.ts';
-import { fillMaps, seeKeys } from './intake.ts';
+import { fillMaps, lookAgain } from './intake.ts';
 import { freshNav } from './nav.ts';
 
 /** Opens the archive that is now chosen, shows the app, then does what can wait. */
 export async function openApp() {
-  try { await boot(); gate.value = 'open'; await loadServer(); await probeAi(); await checkServer(); await probeAi(); probeDrive(); await join(); await fillMaps(); seeKeys(); } catch (e: any) { console.error(e); if (gate.value !== 'open') { failed.value = String(e?.message || e).slice(0, 160); gate.value = 'open'; } }
+  try { await boot(); gate.value = 'open'; await loadServer(); await probeAi(); await checkServer(); await probeAi(); probeDrive(); await join(); await fillMaps(); await db.tidy(); lookAgain(); } catch (e: any) { console.error(e); if (gate.value !== 'open') { failed.value = String(e?.message || e).slice(0, 160); gate.value = 'open'; } }
 }
 export async function start() {
   paint(true); if (inClaude()) { db.use(PLAIN, null); return openApp(); } // inside Claude the viewer has already signed in, and the page has a place of its own there

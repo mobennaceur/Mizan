@@ -12,11 +12,11 @@ import type { Drill } from '../engine/drills.ts';
 import type { DayPlan } from '../engine/plan.ts';
 import { typed } from './media.ts';
 import type { SysId } from '../engine/maqam.ts';
-import type { Look } from '../engine/look.ts';
+import type { Look, Newer } from '../engine/look.ts';
 import type { Goal } from '../engine/goals.ts';
 import type { WeekPlan } from '../engine/plan.ts';
 
-export interface PieceRec { id: string; title: string; text: string; src?: string | null; ts: number; upd?: number; rhythm?: string; bpm?: number; map?: any; zones?: { from: number; to: number; f: number }[]; kind?: string; /** bars the reading of the picture was not sure of */ doubts?: { bar: number; why: string }[]; /** signs of the key that the picture shows and the text does not */ keyHint?: Record<string, any> | null; keySeen?: number;
+export interface PieceRec { id: string; title: string; text: string; src?: string | null; ts: number; upd?: number; rhythm?: string; bpm?: number; map?: any; zones?: { from: number; to: number; f: number }[]; kind?: string; /** bars the reading of the picture was not sure of */ doubts?: { bar: number; why: string }[]; /** signs of the key that the picture shows and the text does not */ keyHint?: Record<string, any> | null; /** the reader that has looked at the picture last */ keySeen?: number; /** a better reading of the same picture, offered once */ fresh?: { text: string; map: any; doubts: { bar: number; why: string }[]; diff: Newer } | null;
   /** what the player decided about the piece; each one stands above what the analysis proposes */ level?: number | null; maq?: string | null; sub?: number | null; startBpm?: number | null; fav?: boolean; lists?: string[]; memo?: string;
   /** the analysis of the score, kept with the text it was made from */ look?: Look | null }
 export interface SourceRec { id: string; sig: string; name: string; size: number; type: string; kind: string; pages: Page[]; /** the file as it was given, when it is not a picture */ orig?: Page | null; thumb: string; w: number; h: number; pid: string | null; status: string; err: string; ts: number; upd?: number; cloud?: { pages: string[] } }
@@ -26,12 +26,12 @@ export interface Settings {
   a4: number; kor: number; tuning: string; custom: Record<string, (number | null)[]>; tunerMode: 'strings' | 'free';
   staff: number; volume: number; room: number; rhythmVol: number; clickVol: number; countIn: boolean; countBars: number; accomp: 'rhythm' | 'metro' | 'none'; fill: boolean; regions: Region[];
   kits: Record<string, Partial<Record<InstId, KitSetting>>>; tempos: Record<string, number>; metro: MetroConfig; view: 'notes' | 'sheet';
-  keepVideo: 'all' | 'analysis'; handCheck: boolean; name: string; level: 'new' | 'mid' | 'adv'; since: string; goal: string; minutes: number; left: boolean; server: string;
+  keepVideo: 'all' | 'analysis'; handCheck: boolean; name: string; level: 'new' | 'mid' | 'adv'; /** the level follows what the takes show */ autoLevel: boolean; since: string; goal: string; minutes: number; left: boolean; server: string;
   theme: 'auto' | 'night' | 'day'; instrument: string; days: number[]; sys: SysId; maqOwn: Record<string, number[]>; click: number; setUp: boolean;
 }
 export const DEFAULTS: Settings = {
   a4: 440, kor: 50, tuning: 'ar', custom: {}, tunerMode: 'strings', staff: 9, volume: 0.9, room: 0.16, rhythmVol: 0.62, clickVol: 0.75, countIn: true, countBars: 1, accomp: 'rhythm', fill: false, regions: [],
-  kits: {}, tempos: {}, metro: defaultMetro(), view: 'sheet', keepVideo: 'all', handCheck: true, name: '', level: 'new', since: '', goal: '', minutes: 25, left: false, server: '',
+  kits: {}, tempos: {}, metro: defaultMetro(), view: 'sheet', keepVideo: 'all', handCheck: true, name: '', level: 'new', autoLevel: true, since: '', goal: '', minutes: 25, left: false, server: '',
   theme: 'auto', instrument: '', days: [0, 1, 2, 3, 4, 6], sys: 'q24', maqOwn: {}, click: 1, setUp: false,
 };
 /** `failed` says why the saved data could not be read at the start; the app then stays closed rather than look empty. */

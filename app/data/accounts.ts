@@ -42,5 +42,5 @@ export const staysIn = async () => (await all('session').catch(() => [])).length
 export async function setStay(on: boolean, password: string) { if (!on) { await drop('session', 'now'); return; } const raw = await prove(password); await stay(me.value!, raw, await sessionKey(raw), true); raw.fill(0); }
 export async function signOut() { await drop('session', 'now').catch(() => {}); db.use('mizan-none', null); me.value = null; }
 /** Removes the account and its whole database from this device. */
-export async function removeAccount(password: string) { (await prove(password)).fill(0); const u = me.value!; await signOut(); await dropDb(dbOf(u.id)); await drop('users', u.id); people.value = people.value.filter((x) => x.id !== u.id); }
+export async function removeAccount(password: string) { (await prove(password)).fill(0); const u = me.value!; await signOut(); await dropDb(dbOf(u.id)); await drop('users', u.id); try { for (const k of ['mizan.tidy.', 'mizan.dead.']) localStorage.removeItem(k + dbOf(u.id)); } catch { /* nothing was kept there */ } people.value = people.value.filter((x) => x.id !== u.id); }
 export { ROUNDS };

@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { type PlanStep, dailyPlan, mondayOf, proofOf, todayOf, weekPlan } from '../engine/plan.ts';
 import { type Goal, proposals, reached, settle, stateOfGoal } from '../engine/goals.ts';
-import { levelUp, maqamDrill, masteryOf, minutesOf } from '../engine/drills.ts';
+import { type Drill, fitTo, levelUp, maqamDrill, masteryOf, minutesOf } from '../engine/drills.ts';
+import { abilityOf, carried, levelFrom } from '../engine/ability.ts';
 import { maqamInfo } from '../engine/maqam.ts';
 import { DAY } from '../engine/progress.ts';
 import { parse } from '../engine/score.ts';
@@ -25,4 +26,15 @@ test('goals are counted, not claimed', () => {
 });
 test('an exercise on a maqam is playable, says how long it takes and what mastery means, and has a next level', () => {
   const m = maqamInfo('hijaz')!, d = maqamDrill(m, m.home, { bpm: 60, now }); const p = parse(d.text).piece; assert.ok(p.measures.length >= 5 && p.measures.every((x) => !x.warn)); assert.ok(minutesOf(d) >= 2); assert.match(masteryOf(d), /تسجيلان ناجحان/); const up = levelUp({ ...d, status: 'done' }, { now: now + 1 }); assert.ok(up && up.lvl === 2 && up.target > d.target - 1 && up.id !== d.id);
+});
+test('the level is read from what was carried: whole takes, played well, at the tempo of the piece, and never from one take alone', () => {
+  const look = (id: string) => (({ easy: { points: 12, bpm: 100 }, mid: { points: 40, bpm: 100 }, hard: { points: 60, bpm: 120 } }) as any)[id] || null, of = (T: any[], d: any = 'new') => abilityOf(T, look, d, now), by = (T: any[], d: any = 'new') => levelFrom(d, of(T, d));
+  assert.equal(of([]), null); assert.equal(by([]), 'new'); assert.equal(by([take(95, 1, 100, 'gone')], 'mid'), 'mid', 'a piece that was removed proves nothing');
+  assert.equal(by([take(92, 1, 100, 'mid')]), 'new', 'one good take may be luck'); assert.equal(by([take(92, 1, 100, 'mid'), take(88, 2, 98, 'mid')]), 'mid'); assert.equal(by([take(92, 1, 122, 'hard'), take(90, 2, 120, 'hard')]), 'adv');
+  assert.equal(by([take(92, 1, 50, 'mid'), take(90, 2, 50, 'mid')]), 'new', 'at half its tempo a piece is easier'); assert.equal(by([take(72, 1, 100, 'mid'), take(74, 2, 100, 'mid')]), 'new', 'played badly it shows nothing');
+  const part = { ...take(95, 1, 100, 'mid'), plan: { mode: 'range', from: 1, to: 2 } }, drill = { ...take(95, 2, 100, 'mid'), drill: 'd' }; assert.equal(of([part, drill]), null); assert.equal(by([take(95, 200, 100, 'mid'), take(95, 201, 100, 'mid')]), 'new', 'half a year ago is not now');
+  assert.equal(by([take(95, 1, 100, 'easy'), take(95, 2, 100, 'easy')], 'adv'), 'adv', 'easy pieces played well say nothing against the declared level'); assert.equal(by([1, 2, 3, 4].map((d) => take(50, d, 100, 'mid')), 'mid'), 'new'); assert.equal(by([1, 2, 3].map((d) => take(50, d, 100, 'mid')), 'mid'), 'mid'); assert.equal(by([1, 2, 3, 4].map((d) => take(50, d, 120, 'hard')), 'mid'), 'mid', 'pieces above the level are allowed to fail');
+  assert.ok(carried({ points: 40, bpm: 100 }, 100, 85) === 40 && carried({ points: 40, bpm: 100 }, 100, 74) === 0 && carried({ points: 40, bpm: 100 }, 50, 90) < 30);
+  const d = { start: 60, bpm: 60, target: 100, goal: { metric: 'timing', min: 90, ar: 'توقيت 90 من 100' }, tries: [], kind: 'move', lvl: 1 } as any as Drill, e = fitTo(d, 'new'), h = fitTo(d, 'adv'); assert.deepEqual([e.start, e.goal.min, e.goal.ar], [55, 86, 'توقيت 86 من 100']); assert.deepEqual([h.start, h.goal.min, h.goal.ar], [70, 93, 'توقيت 93 من 100']); assert.equal(fitTo(d, 'mid'), d); assert.equal(fitTo({ ...d, goal: { metric: 'done', min: 97, ar: 'x' } }, 'new').goal.min, 97);
+  const up = levelUp({ ...d, status: 'done' } as any)!; assert.equal(up.goal.ar, 'توقيت ' + up.goal.min + ' من 100', 'the sentence and the criterion say the same');
 });

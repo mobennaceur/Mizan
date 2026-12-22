@@ -30,6 +30,6 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - if: runner.os == 'macOS'
-        run: brew install ffmpeg
+        run: pip install imageio-ffmpeg && sudo mkdir -p /usr/local/bin && sudo ln -sf "$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg && ffmpeg -version | head -1
       - run: pip install playwright numpy pillow opencv-python-headless && playwright install --with-deps ${{ matrix.browser }}
       - run: python test/e2e/accept.py ${{ matrix.tests }}

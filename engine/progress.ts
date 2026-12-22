@@ -53,10 +53,10 @@ export function ladder(recs: TakeRec[], pid: string, goal = 85) {
 
 /* ---------- bars followed over takes ---------- */
 interface BarStat { mi: number; n: number; mean: number; max: number; faulty: boolean; miss: number; wrong: number; lt: number; lp: number; lh: number; dev: number; rel: number }
-export function barStats(r: TakeRec): Map<number, BarStat> {
-  const g = new Map<number, Row[]>(); r.n.forEach((x) => { if (x[8] & 16) return; g.set(x[0], [...(g.get(x[0]) || []), x]); }); const out = new Map<number, BarStat>(), av = (a: (number | null)[]) => { const q = a.filter((v): v is number => v != null); return q.length ? mean(q) : 0; };
-  g.forEach((a, mi) => { const m = mean(a.map((x) => x[1])), mx = Math.max(...a.map((x) => x[1])), ok = a.filter((x) => !(x[8] & 1)); out.set(mi, { mi, n: a.length, mean: m, max: mx, faulty: mx >= 3 || m >= 1.25, miss: a.filter((x) => x[8] & 1).length, wrong: a.filter((x) => x[8] & 2).length, lt: av(ok.map((x) => x[2])), lp: av(ok.map((x) => x[3])), lh: av(ok.map((x) => x[4])), dev: av(ok.map((x) => x[5])), rel: av(ok.map((x) => x[6])) }); }); return out;
-}
+const statOf = (mi: number, a: Row[]): BarStat => { const av = (v: (number | null)[]) => { const q = v.filter((x): x is number => x != null); return q.length ? mean(q) : 0; }, m = mean(a.map((x) => x[1])), mx = Math.max(...a.map((x) => x[1])), ok = a.filter((x) => !(x[8] & 1)); return { mi, n: a.length, mean: m, max: mx, faulty: mx >= 3 || m >= 1.25, miss: a.filter((x) => x[8] & 1).length, wrong: a.filter((x) => x[8] & 2).length, lt: av(ok.map((x) => x[2])), lp: av(ok.map((x) => x[3])), lh: av(ok.map((x) => x[4])), dev: av(ok.map((x) => x[5])), rel: av(ok.map((x) => x[6])) }; };
+export function barStats(r: TakeRec): Map<number, BarStat> { const g = new Map<number, Row[]>(); r.n.forEach((x) => { if (x[8] & 16) return; const a = g.get(x[0]); if (a) a.push(x); else g.set(x[0], [x]); }); return new Map([...g].map(([mi, a]) => [mi, statOf(mi, a)])); }
+/** The same over a run of bars. Null where nothing of it was played. */
+export function rangeStat(r: TakeRec, from: number, to: number): BarStat | null { const a = r.n.filter((x) => !(x[8] & 16) && x[0] >= from && x[0] <= to); return a.length ? statOf(from, a) : null; }
 export function causeText(b: BarStat): string {
   if (b.wrong * 2 >= b.n) return 'نغمات تخالف المكتوب'; if (b.miss * 2 >= b.n) return 'نغمات لم تُسمع'; const c = ([['t', b.lt], ['p', b.lp], ['h', b.lh]] as [string, number][]).sort((x, y) => y[1] - x[1])[0]; if (c[1] < 0.8) return b.wrong ? 'نغمة تخالف المكتوب' : b.miss ? 'نغمة لم تُسمع' : 'أخطاء متفرقة';
   return c[0] === 't' ? (Math.abs(b.dev) < 15 ? 'توقيت غير منتظم' : (b.dev < 0 ? 'استعجال بنحو ' : 'تأخر بنحو ') + Math.abs(Math.round(b.dev)) + ' مللي ثانية') : c[0] === 'p' ? (Math.abs(b.rel) < 10 ? 'طبقة غير ثابتة' : 'طبقة ' + (b.rel > 0 ? 'أعلى' : 'أخفض') + ' بنحو ' + Math.abs(Math.round(b.rel)) + ' سنتًا') : 'رفع الإصبع قبل أوانه';
