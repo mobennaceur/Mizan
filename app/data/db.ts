@@ -31,10 +31,18 @@ export function openDb(n: string, stores: string[], version: number): Promise<{ 
 }
 /** Removes a database. A browser that is slow to let go of it finishes on its own: the person does not wait for more than some seconds. */
 export const dropDb = (n: string) => new Promise<void>((res) => { setTimeout(res, 8000); try { const q = indexedDB.deleteDatabase(n); q.onsuccess = q.onerror = q.onblocked = () => res(); } catch { res(); } });
-export function run<T>(d: IDBDatabase, s: string, mode: IDBTransactionMode, fn: (os: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> { return new Promise((res, rej) => { let out: IDBRequest<T> | void, t: IDBTransaction; try { t = d.transaction(s, mode); } catch (e) { rej(e); return; } t.oncomplete = () => res(out ? out.result : undefined); t.onerror = () => rej(t.error || new Error('idb')); t.onabort = () => rej(t.error || new Error('idb-abort')); out = fn(t.objectStore(s)); }); }
+/* Safari can leave a question to its database without any answer. After this long the connection counts as dead: the question is withdrawn and asked again on a new one. Films and pictures are large and may take their time. */
+const SILENT = 15000, LARGE = 180000;
+export function run<T>(d: IDBDatabase, s: string, mode: IDBTransactionMode, fn: (os: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
+  return new Promise((res, rej) => {
+    let out: IDBRequest<T> | void, t: IDBTransaction, clock: any = 0; const no = (e: any) => { clearTimeout(clock); rej(e); }; try { t = d.transaction(s, mode); } catch (e) { rej(e); return; }
+    t.oncomplete = () => { clearTimeout(clock); res(out ? out.result : undefined); }; t.onerror = () => no(t.error || new Error('idb')); t.onabort = () => no(t.error || new Error('idb-abort'));
+    clock = setTimeout(() => { t.oncomplete = t.onerror = t.onabort = null; try { t.abort(); } catch { /* it is over already */ } rej(new Error('idb-silent')); }, s === 'vblob' || s === 'psrc' ? LARGE : SILENT); out = fn(t.objectStore(s));
+  });
+}
 
 /* An iPhone can cut an app off from its database while the app sleeps. The connection is then dead, although the data is safe: the next use opens it anew and asks again. */
-export const isCut = (e: any) => e?.name === 'InvalidStateError' || /connection|server lost|in-progress transaction|^idb-abort$/i.test(String(e?.message || ''));
+export const isCut = (e: any) => e?.name === 'InvalidStateError' || /connection|server lost|in-progress transaction|^idb-(abort|silent)$/i.test(String(e?.message || ''));
 let healing: Promise<boolean> | null = null;
 /** The archive in use. Another window can remove the account: its archive is then gone here too. */
 function hold(d: IDBDatabase) { idb = d; db.mode = 'idb'; db.reason = ''; d.onversionchange = (e) => { try { d.close(); } catch { /* closing */ } if (idb === d && e.newVersion === null) { idb = null; db.mode = 'memory'; db.reason = 'closed'; db.onGone?.(); } }; }
