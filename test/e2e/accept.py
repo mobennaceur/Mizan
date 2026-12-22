@@ -39,12 +39,15 @@ def tuner():
     return '، '.join(out)
 def metronome():
     'المترونوم يعمل بالصوت والتوقيت الصحيحين'
-    ph = Phone(); pg = ph.pg; ph.go('metro')
-    def run(sec): pg.locator('.go').click(); pg.wait_for_function('()=>window.__ear.ctx'); pg.evaluate('()=>window.__listen()'); pg.wait_for_timeout(int(sec * 1000)); y, sr, *_ = heard(pg); pg.locator('.go').click(); return np.diff(onsets(y, sr, band=(300, 9000)))
-    pg.locator('.go').click(); pg.wait_for_timeout(500); pg.locator('.go').click(); d = run(8); assert len(d) >= 7 and abs(d - 0.75).max() < 0.012, d; a = 1000 * abs(d - 0.75).max()
-    field(pg, 'السرعة', 132); pg.get_by_role('radiogroup', name='تقسيم النقرة').get_by_role('radio', name='2').click(); d = run(6); near(float(np.median(d)), 30 / 132, 0.003, 'halves at 132')
-    pg.get_by_role('radiogroup', name='تقسيم النقرة').get_by_role('radio', name='بلا تقسيم').click(); pg.get_by_role('switch', name='زد السرعة أثناء العزف').click(); field(pg, 'كل كم مازورة', 1); field(pg, 'مقدار الزيادة', 8); d = 60 / run(11); d = np.array([np.median(d[i:i + 4]) for i in range(0, len(d) - 3, 4)]); assert d[-1] > d[0] + 14 and (np.diff(d) > -3).all(), d # one number per bar: a slow machine shifts single clicks in the recording
-    btn(pg, 'شغّله في الخلفية').click(); pg.wait_for_function("()=>document.querySelector('.cols .tap')", timeout=60000); pg.wait_for_timeout(900); assert 'المترونوم' in pg.evaluate("()=>navigator.mediaSession.metadata?.title||''"); assert not ph.errs, ph.errs; ph.end(); return f'أكبر خطأ بين النقرات {a:.0f} أجزاء من ألف، والزيادة التدريجية من {d[0]:.0f} إلى {d[-1]:.0f}، ومقطع الخلفية يعمل'
+    # two measures: the moment each click is given to the phone's audio clock, and the clicks heard in what the page plays.
+    # The first is exact. The second loses pieces of sound on a slow machine, so it only shows that the clicks sound.
+    ph = Phone(); pg = ph.pg; ph.go('metro'); pg.evaluate("()=>{const S=AudioBufferSourceNode.prototype,o=S.start;window.__at=[];S.start=function(t,...a){if(this.buffer&&t>0)window.__at.push(t);return o.call(this,t,...a)}}")
+    def run(sec):
+        pg.evaluate('()=>{window.__at=[]}'); pg.locator('.go').click(); pg.wait_for_function('()=>window.__ear.ctx'); pg.evaluate('()=>window.__listen()'); pg.wait_for_timeout(int(sec * 1000)); y, sr, *_ = heard(pg); pg.locator('.go').click(); d = np.diff(sorted(pg.evaluate('()=>window.__at'))); h = np.diff(onsets(y, sr, band=(300, 9000))); assert len(h) >= 0.6 * len(d) and abs(np.median(h) - np.median(d)) < 0.03, f'clicks sent {d}, heard {h}'; return d
+    pg.locator('.go').click(); pg.wait_for_timeout(500); pg.locator('.go').click(); d = run(8); assert len(d) >= 7 and abs(d - 0.75).max() < 0.002, d; a = 1000 * abs(d - 0.75).max()
+    field(pg, 'السرعة', 132); pg.get_by_role('radiogroup', name='تقسيم النقرة').get_by_role('radio', name='2').click(); d = run(6); assert abs(d - 30 / 132).max() < 0.002, d
+    pg.get_by_role('radiogroup', name='تقسيم النقرة').get_by_role('radio', name='بلا تقسيم').click(); pg.get_by_role('switch', name='زد السرعة أثناء العزف').click(); field(pg, 'كل كم مازورة', 1); field(pg, 'مقدار الزيادة', 8); d = 60 / run(11); assert d[-1] > d[0] + 14 and (np.diff(d) > -0.5).all(), d
+    btn(pg, 'شغّله في الخلفية').click(); pg.wait_for_function("()=>document.querySelector('.cols .tap')", timeout=60000); pg.wait_for_timeout(900); assert 'المترونوم' in pg.evaluate("()=>navigator.mediaSession.metadata?.title||''"); assert not ph.errs, ph.errs; ph.end(); return f'أكبر خطأ بين النقرات {a:.2f} جزء من ألف، والزيادة التدريجية من {d[0]:.0f} إلى {d[-1]:.0f}، ومقطع الخلفية يعمل'
 def rhythms():
     'الإيقاعات العربية تعمل صوتياً'
     ph = Phone(); pg = ph.pg; ph.go('rhythms'); lost = []
@@ -75,7 +78,7 @@ def files():
 def player():
     'المقطوعة تعمل بالتزامن مع النوطة'
     ph = Phone(); pg = ph.pg; sheet(ph); pg.locator('.row .rowb').first.click(); pg.wait_for_timeout(600); pg.locator('.deck .chip').first.click(); pg.wait_for_timeout(250); pg.locator('.sheet .rowb', has_text='بلا مرافقة').first.click(); pg.wait_for_timeout(200); btn(pg, 'إغلاق').click(); pg.wait_for_timeout(250); field(pg, 'السرعة', 100)
-    pg.evaluate("()=>{const S=AudioBufferSourceNode.prototype,o=S.start;window.__at=[];S.start=function(t,...a){if(this.buffer&&this.buffer.duration>0.25)window.__at.push(t);return o.call(this,t,...a)}}"); box = pg.evaluate("()=>{const v=document.querySelector('.pic svg').viewBox.baseVal;return [v.x,v.y,v.width,v.height]}"); X = lambda l, t: (box[0] + l / 100 * box[2], box[1] + t / 100 * box[3])
+    pg.evaluate("()=>{const S=AudioBufferSourceNode.prototype,o=S.start;window.__at=[];S.start=function(t,...a){if(this.buffer&&this.buffer.duration>0.25&&t>0)window.__at.push(t);return o.call(this,t,...a)}}"); box = pg.evaluate("()=>{const v=document.querySelector('.pic svg').viewBox.baseVal;return [v.x,v.y,v.width,v.height]}"); X = lambda l, t: (box[0] + l / 100 * box[2], box[1] + t / 100 * box[3])
     def play(sec): pg.evaluate('()=>{window.__at=[]}'); btn(pg, 'تشغيل', True).click(); pg.wait_for_function('()=>window.__ear.ctx'); pg.evaluate('()=>{window.__listen();window.__watch()}'); pg.wait_for_timeout(int(sec * 1000)); y, sr, t0, r = heard(pg); btn(pg, 'إيقاف مؤقت').click(); pg.wait_for_timeout(200); return y, sr, t0, r, pg.evaluate('()=>window.__at')
     def check(bpm, sec):
         y, sr, t0, r, at = play(sec); spt = 60 / bpm / 48; want = np.array([e['tick'] * spt for e in PRINTED]); at = np.array(sorted(at)); s = at[0]; n = min(len(at), len(want)); err = abs(at[:n] - s - want[:n]); assert n > 10 and err.max() < 0.004, f'notes sent at the wrong time: {err.max()}'
