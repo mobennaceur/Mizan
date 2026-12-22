@@ -1,5 +1,5 @@
 /* MusicXML (partwise) to the score model: one melodic voice, quarter tones, repeats and endings, ties, triplets, picking signs. */
-import { TPQ, type Acc, type Measure, type Meter, type Step } from '../score.ts';
+import { TPQ, type Acc, type Dyn, type Mark, type Measure, type Meter, type Orn, type ScoreNote, type Step } from '../score.ts';
 import { kid, kids, parseXml, path, text, type XNode } from './xml.ts';
 import { type Flow, type ImportResult, type RawNote, groupTriplets, liftIfSounding, makePiece, newMeasure, playOrder, values } from './build.ts';
 
@@ -10,6 +10,14 @@ function accOf(alter: string, sign: string): { acc: Acc; odd: boolean } {
   if (HALF_FLAT.test(sign) && !/three-quarters/.test(sign)) return { acc: -1, odd: false };
   if (HALF_SHARP.test(sign) && !/three-quarters/.test(sign)) return { acc: 1, odd: false };
   const q = Math.round(a * 2); return { acc: Math.max(-2, Math.min(2, q)) as Acc, odd: Math.abs(q) > 2 };
+}
+/** What stands on a note: ornament, mark, loudness, slurs. */
+type Signs = Pick<ScoreNote, 'orn' | 'mark' | 'dyn' | 'slur' | 'grace'>;
+const ORN: [string, Orn][] = [['trill-mark', 'tr'], ['wavy-line', 'tr'], ['mordent', 'mo'], ['inverted-mordent', 'im'], ['turn', 'tu'], ['delayed-turn', 'tu'], ['inverted-turn', 'tu'], ['tremolo', 'tm']], ART: [string, Mark][] = [['staccato', 'st'], ['staccatissimo', 'st'], ['spiccato', 'st'], ['strong-accent', 'ma'], ['accent', 'ac'], ['tenuto', 'te'], ['detached-legato', 'te']];
+const DYN: Record<string, Dyn> = { ppp: 'pp', pppp: 'pp', pp: 'pp', p: 'p', mp: 'mp', mf: 'mf', f: 'f', ff: 'ff', fff: 'ff', ffff: 'ff', sf: 'sf', sfz: 'sf', sffz: 'sf', rf: 'sf', rfz: 'sf', fz: 'sf', fp: 'fp', sfp: 'fp', pf: 'f' };
+function signsOf(x: XNode): Signs {
+  const o: Signs = {}, N = kids(x, 'notations'); let a = false, z = false; for (const n of N) { const or = kid(n, 'ornaments'), ar = kid(n, 'articulations'), dy = kid(n, 'dynamics'); if (or && !o.orn) o.orn = ORN.find(([t]) => kid(or, t))?.[1]; if (ar && !o.mark) o.mark = ART.find(([t]) => kid(ar, t))?.[1]; if (kid(n, 'fermata')) o.mark = 'fe'; if (dy) { const d = dy.c.map((q) => DYN[q.n]).find(Boolean); if (d) o.dyn = d; } for (const s of kids(n, 'slur')) { if (s.a.type === 'start') a = true; if (s.a.type === 'stop') z = true; } }
+  if (a || z) o.slur = a && z ? 'az' : a ? 'a' : 'z'; for (const k of Object.keys(o) as (keyof Signs)[]) if (!o[k]) delete o[k]; return o;
 }
 const DEN: Record<string, number> = { whole: 1, half: 2, quarter: 4, eighth: 8, '16th': 16, '32nd': 32 };
 
@@ -28,10 +36,10 @@ export function importMusicXml(src: string, want?: string): ImportResult {
   if (count.size > 1) notesOut.push('في الملف أكثر من صوت. أُخذ الصوت الذي يحمل أكثر النغمات.');
 
   let div = 1, meter: Meter = [4, 4], key: Record<string, Acc> = {}, bpm = 0, octShift = 0, transposed = false, firstKey = true;
-  let grace = 0, chords = 0, odd = 0, tied: any = null; // tied = last written note still waiting for its second half
-  const ms: Measure[] = [], flow: Flow[] = []; let open: number[] | null = null;
+  let chords = 0, odd = 0, tied: any = null; // tied = last written note still waiting for its second half
+  const ms: Measure[] = [], flow: Flow[] = []; let open: number[] | null = null, owed: Dyn | null = null; // a loudness written after the last note of a bar waits for the next one
   kids(part, 'measure').forEach((xm) => {
-    const m = newMeasure(meter), fl: Flow = {}, raw: (RawNote & { den?: number; dots?: number; trip?: boolean; stop?: boolean })[] = []; let pos = 0;
+    const m = newMeasure(meter), fl: Flow = {}, raw: (RawNote & { den?: number; dots?: number; trip?: boolean; stop?: boolean; signs?: Signs })[] = [], loud: { tick: number; dyn: Dyn }[] = []; let pos = 0, small: NonNullable<ScoreNote['grace']> = [];
     const endings = new Set<number>(open || []);
     for (const x of xm.c) {
       if (x.n === 'attributes') {
@@ -55,23 +63,24 @@ export function importMusicXml(src: string, want?: string): ImportResult {
         kids(x, 'direction-type').forEach((d) => {
           const w = kids(d, 'words').map((q) => q.t.trim()).filter(Boolean).join(' ');
           if (w) { if (/^D\.?\s*C/i.test(w)) fl.dc = true; else if (/^D\.?\s*S/i.test(w)) fl.ds = true; else if (/^fine$/i.test(w)) fl.fine = true; else if (/to coda/i.test(w)) fl.toCoda = true; if (w.length < 40) m.annot.push(w); }
+          const dy = kid(d, 'dynamics'), wd = kid(d, 'wedge'), D = dy ? dy.c.map((q) => DYN[q.n]).find(Boolean) : wd?.a.type === 'crescendo' ? 'cr' : wd?.a.type === 'diminuendo' ? 'de' : /^cresc/i.test(w) ? 'cr' : /^(dim|decresc)/i.test(w) ? 'de' : undefined; if (D && (!text(x, 'staff') || text(x, 'staff') === voice.split('/')[0])) loud.push({ tick: pos + Math.round((parseFloat(text(x, 'offset') || '0') / div) * TPQ), dyn: D });
           if (kid(d, 'segno')) fl.segno = true; if (kid(d, 'coda')) fl.coda = true;
           const mt = kid(d, 'metronome'); if (mt && !(snd && snd.a.tempo)) { const u = DEN[text(mt, 'beat-unit')] || 4, pm = parseFloat(text(mt, 'per-minute')); if (pm) set(pm * (4 / u) * (kid(mt, 'beat-unit-dot') ? 1.5 : 1)); }
         });
       } else if (x.n === 'note') {
         const d = Math.round((parseFloat(text(x, 'duration') || '0') / div) * TPQ);
-        if (kid(x, 'grace')) { grace++; continue; }
-        const v = (text(x, 'staff') || '1') + '/' + (text(x, 'voice') || '1'), chord = !!kid(x, 'chord');
+        const v = (text(x, 'staff') || '1') + '/' + (text(x, 'voice') || '1'), chord = !!kid(x, 'chord'), p0 = kid(x, 'pitch');
+        if (kid(x, 'grace')) { if (v === voice && p0 && !chord) small.push({ step: text(p0, 'step') as Step, oct: +text(p0, 'octave'), acc: accOf(text(p0, 'alter'), text(x, 'accidental')).acc }); continue; }
         if (v === voice) {
-          const p = kid(x, 'pitch');
+          const p = p0;
           if (chord) { chords++; const l = raw[raw.length - 1]; if (p && l && !l.rest) { const o = +text(p, 'octave'), s = text(p, 'step') as Step; if (o * 7 + 'CDEFGAB'.indexOf(s) > l.oct! * 7 + 'CDEFGAB'.indexOf(l.step!)) { l.step = s; l.oct = o; l.acc = accOf(text(p, 'alter'), text(x, 'accidental')).acc; } } continue; }
           const tm = kid(x, 'time-modification'), trip = !!tm && +text(tm, 'actual-notes') === 3 && +text(tm, 'normal-notes') === 2, den = DEN[text(x, 'type')], dots = kids(x, 'dot').length;
           const base = { tick: pos, dur: d, den, dots, trip };
           if (p) {
             const a = accOf(text(p, 'alter'), text(x, 'accidental')); if (a.odd) odd++;
             const tie = kids(x, 'tie').some((t) => t.a.type === 'start'), tech = path(x, 'notations', 'technical');
-            raw.push({ ...base, step: text(p, 'step') as Step, oct: +text(p, 'octave'), acc: a.acc, tie, stop: kids(x, 'tie').some((t) => t.a.type === 'stop'), pick: kid(tech, 'down-bow') ? 'd' : kid(tech, 'up-bow') ? 'u' : null });
-          } else if (kid(x, 'rest')) raw.push({ ...base, rest: true });
+            raw.push({ ...base, step: text(p, 'step') as Step, oct: +text(p, 'octave'), acc: a.acc, tie, stop: kids(x, 'tie').some((t) => t.a.type === 'stop'), pick: kid(tech, 'down-bow') ? 'd' : kid(tech, 'up-bow') ? 'u' : null, signs: { ...signsOf(x), ...(small.length ? { grace: small.slice(-4) } : {}) } }); small = [];
+          } else if (kid(x, 'rest')) raw.push({ ...base, rest: true, signs: signsOf(x).mark === 'fe' ? { mark: 'fe' } : undefined });
         }
         if (!chord) pos += d;
       } else if (x.n === 'backup') pos -= Math.round((parseFloat(text(x, 'duration')) / div) * TPQ);
@@ -83,13 +92,15 @@ export function importMusicXml(src: string, want?: string): ImportResult {
         if (e) { const n = (e.a.number || '1').split(/[,\s]+/).map(Number).filter(Boolean); n.forEach((q) => endings.add(q)); if (e.a.type === 'start') open = n; else open = null; }
       }
     }
+    // a loudness belongs to the first note at its place or after it
+    if (owed) { loud.unshift({ tick: 0, dyn: owed }); owed = null; } for (const l of loud) { const n = raw.filter((q) => !q.rest && q.tick >= l.tick - 2).sort((a, b) => a.tick - b.tick)[0]; if (n) n.signs = { ...n.signs, dyn: n.signs?.dyn && 'cr de'.includes(l.dyn) ? n.signs.dyn : l.dyn }; else owed = l.dyn; }
     if (endings.size) fl.ending = [...endings];
     // lay the voice out, with rests in its holes
     let at = 0; const out: any[] = [];
     const push = (n: any, ticks: number, w?: { den: number; dots: number; trip: boolean }) => {
       const want = w ? Math.round(((192 / w.den) * (2 - Math.pow(2, -w.dots)) * (w.trip ? 2 : 3)) / 3) : -1;
       const v = w && w.dots <= 2 && Math.abs(want - ticks) <= 1 ? [{ ticks: want, den: w.den, dots: w.dots, trip: w.trip }] : values(ticks);
-      v.forEach((q: any, i) => out.push({ kind: n.rest ? 'r' : 'n', step: n.step, oct: n.oct, acc: n.acc ?? 0, ticks: q.ticks, den: q.den, dots: q.dots, tie: !n.rest && (!!n.tie || i < v.length - 1), pick: i === 0 ? n.pick || null : null, tup: null, ...(q.trip ? { trip: true } : {}) }));
+      v.forEach((q: any, i) => out.push({ kind: n.rest ? 'r' : 'n', step: n.step, oct: n.oct, acc: n.acc ?? 0, ticks: q.ticks, den: q.den, dots: q.dots, tie: !n.rest && (!!n.tie || i < v.length - 1), pick: i === 0 ? n.pick || null : null, tup: null, ...(q.trip ? { trip: true } : {}), ...(i === 0 ? n.signs : {}) }));
     };
     raw.sort((a, b) => a.tick - b.tick).forEach((n) => {
       if (n.tick > at + 2) push({ rest: true }, n.tick - at);
@@ -100,9 +111,8 @@ export function importMusicXml(src: string, want?: string): ImportResult {
     if (!out.length) push({ rest: true }, Math.round((meter[0] * 4 * TPQ) / meter[1]));
     groupTriplets(out); m.notes = out; m.ticks = out.reduce((s, n) => s + n.ticks, 0); ms.push(m); flow.push(fl);
   });
-  if (octShift) ms.forEach((m) => m.notes.forEach((n) => { if (n.kind === 'n') n.oct! += octShift; }));
+  if (octShift) ms.forEach((m) => m.notes.forEach((n) => { if (n.kind === 'n') { n.oct! += octShift; n.grace?.forEach((g) => { g.oct += octShift; }); } }));
   else if (!transposed && liftIfSounding(ms)) notesOut.push('النغمات مكتوبة على طبقة الصوت، فرُفعت أوكتافًا لتُقرأ كنوطة العود.');
-  if (grace) notesOut.push('أُسقطت ' + grace + ' نغمة زخرفية صغيرة.');
   if (chords) notesOut.push('أُخذت أعلى نغمة من كل تآلف.');
   if (odd) notesOut.push(odd + ' علامة تحويل خارج أرباع الصوت المدعومة قُرّبت.');
   const segs = playOrder(ms, flow), title = text(kid(score, 'work'), 'work-title') || text(score, 'movement-title') || (kids(score, 'credit').map((c) => text(c, 'credit-words')).find(Boolean) ?? '');

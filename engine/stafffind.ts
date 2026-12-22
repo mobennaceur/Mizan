@@ -5,11 +5,23 @@ import type { Staff } from './sheetmap.ts';
 export interface Bent extends Staff { kx: number; kd: number; ky: Float32Array; ks: Float32Array }
 export const topAt = (st: Bent, x: number): [number, number] => { const n = st.ky.length, q = (x - st.kx) / st.kd, i = Math.max(0, Math.min(n - 2, Math.floor(q))), f = q - i, g = Math.max(0, Math.min(1, f)); return n < 2 ? [st.ky[0], st.ks[0]] : [st.ky[i] + (st.ky[i + 1] - st.ky[i]) * f, st.ks[i] + (st.ks[i + 1] - st.ks[i]) * g]; };
 
+/** Ink and paper, for lines that may be thinner than a dot of the picture. The paper is measured in small squares, so that a dense passage does not hide the lines
+    that run through it, and the grain of the picture says how faint a mark may be and still count. */
+export function inkOf(g: Uint8Array | Uint8ClampedArray, w: number, h: number): Uint8Array {
+  const c = Math.max(12, Math.round(w / 48)), nx = Math.ceil(w / c), ny = Math.ceil(h / c), P = new Float32Array(nx * ny), H = new Int32Array(256), b = new Uint8Array(w * h);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { H.fill(0); const x1 = Math.min(w, (i + 1) * c), y1 = Math.min(h, (j + 1) * c); let n = 0; for (let y = j * c; y < y1; y++) for (let x = i * c; x < x1; x++) { H[g[y * w + x]]++; n++; } let k = 255; for (let a = 0.18 * n; k > 0; k--) { a -= H[k]; if (a <= 0) break; } P[j * nx + i] = k; }
+  // a square full of ink has no paper of its own: it takes that of the squares around it
+  const Q = P.slice(); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const L: number[] = []; for (let d = -1; d <= 1; d++) for (let e = -1; e <= 1; e++) if (j + d >= 0 && j + d < ny && i + e >= 0 && i + e < nx) L.push(P[(j + d) * nx + i + e]); L.sort((x, y) => x - y); Q[j * nx + i] = Math.max(P[j * nx + i], L[Math.floor(L.length * 0.6)]); }
+  const at = (x: number, y: number) => { const u = Math.max(0, Math.min(nx - 1.001, (x + 0.5) / c - 0.5)), v = Math.max(0, Math.min(ny - 1.001, (y + 0.5) / c - 0.5)), i = Math.floor(u), j = Math.floor(v), f = u - i, q = v - j, i1 = Math.min(nx - 1, i + 1), j1 = Math.min(ny - 1, j + 1); return (Q[j * nx + i] * (1 - f) + Q[j * nx + i1] * f) * (1 - q) + (Q[j1 * nx + i] * (1 - f) + Q[j1 * nx + i1] * f) * q; };
+  let n = 0, s2 = 0; for (let k = 0, st = Math.max(1, Math.floor((w * h) / 30000)); k < w * h; k += st) { const y = Math.floor(k / w), x = k - y * w; if (!x || x >= w - 1) continue; const p = at(x, y), d = g[k] - p; if (Math.abs(d) < 0.07 * p + 3) { const e = (g[k - 1] + g[k + 1]) / 2 - g[k]; s2 += (e * e) / 1.5; n++; } }
+  const grain = n ? Math.sqrt(s2 / n) : 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const p = at(x, y); b[y * w + x] = g[y * w + x] < p - Math.max(0.085 * p + 2, Math.min(0.17 * p + 4, 4.6 * grain)) ? 1 : 0; }
+  return b;
+}
 /** The usual distances from line to line, most frequent first. Three dark runs in a row at the same distance: writing rarely does that, a staff does it in every column. */
 export function spacings(b: Uint8Array, w: number, h: number): { s: number; t: number }[] {
   const M = Math.ceil(h * 0.07) + 4, H = new Float64Array(M + 2), Th = Array.from({ length: M + 2 }, () => new Float64Array(12)), step = w > 1400 ? 2 : 1;
   for (let x = 0; x < w; x += step) { let y = 0, p1 = 0, t0 = 0; const at: number[] = [], len: number[] = []; while (y < h) { if (!b[y * w + x]) { y++; continue; } const a = y; while (y < h && b[y * w + x]) y++; at.push((a + y) / 2); len.push(y - a); } void p1; void t0;
-    for (let i = 0; i + 2 < at.length; i++) { const p = at[i + 1] - at[i], q = at[i + 2] - at[i + 1]; if (p < 4.5 || p >= M || Math.abs(p - q) > 1 + 0.06 * p || Math.max(len[i], len[i + 1], len[i + 2]) > 0.45 * p) continue; const k = Math.round((p + q) / 2); H[k]++; Th[k][Math.min(11, len[i + 1])]++; } }
+    for (let i = 0; i + 2 < at.length; i++) { const p = at[i + 1] - at[i], q = at[i + 2] - at[i + 1]; if (p < 4.5 || p >= M || Math.abs(p - q) > 1 + 0.06 * p || Math.max(len[i], len[i + 1], len[i + 2]) > 0.45 * p) continue; const k = Math.min(M + 1, Math.round((p + q) / 2)); H[k]++; Th[k][Math.min(11, len[i + 1])]++; } }
   const S = new Float64Array(M + 2); for (let k = 4; k <= M; k++) { const r = Math.max(1, Math.round(k * 0.05)); for (let d = -r; d <= r; d++) if (k + d > 0 && k + d <= M) S[k] += H[k + d] * (1 - Math.abs(d) / (r + 1)); }
   const out: { s: number; t: number; v: number }[] = []; for (let n = 0; n < 4; n++) { let k = 0; for (let i = 4; i <= M; i++) if (S[i] > S[k] && out.every((o) => Math.abs(i / o.s - 1) > 0.14)) k = i; if (!k || S[k] < Math.max(0.04 * (out[0]?.v || 0), (0.15 * w) / step)) break; const r = Math.max(1, Math.round(k * 0.06)); let a = 0, c = 0; const th = new Float64Array(12); for (let d = -r; d <= r; d++) if (H[k + d]) { a += H[k + d] * (k + d); c += H[k + d]; Th[k + d].forEach((v, i) => (th[i] += v)); } out.push({ s: a / c, t: Math.max(1, th.indexOf(Math.max(...th))), v: S[k] }); }
   return out;

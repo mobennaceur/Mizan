@@ -66,11 +66,15 @@ final class Install: XCTestCase {
     rest(4); shot("tuner"); let on = web.webViews.buttons.matching(NSPredicate(format: "label CONTAINS %@", "أوقف")).firstMatch.exists; say(on ? "the tuner listens" : "the tuner: " + web.webViews.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
   }
   /// The entrance: a name, a login and a password, the recovery code, then the first page.
+  /// A part of the page whose name holds these words; names of rows carry their second line too.
+  func with(_ app: XCUIApplication, _ words: String) -> XCUIElement { app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND (elementType == %d OR elementType == %d OR elementType == %d)", words, XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.switch.rawValue, XCUIElement.ElementType.link.rawValue)).firstMatch }
+  func texts(_ app: XCUIApplication) -> String { String(app.webViews.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | ").prefix(700)) }
   func account(_ app: XCUIApplication) {
     let w = app.webViews; for (f, v) in [(w.textFields["اسمك"].firstMatch, "Sami"), (w.textFields["البريد أو اسم مستخدم"].firstMatch, "sami"), (w.secureTextFields["كلمة المرور"].firstMatch, "oud-2026-test")] { guard f.waitForExistence(timeout: 10) else { tree(app, "no-field"); XCTFail("a field of the entrance is missing"); return }; f.tap(); rest(1); app.typeText(v); rest(0.5) }
     if let d = find(app, ["Done", "selected", "checkmark"], 3) { d.tap(); rest(1) }; shot("account"); for _ in 0..<3 where !w.staticTexts["احفظ رمز الاستعادة"].exists { w.buttons["أنشئ الحساب"].firstMatch.tap(); _ = w.staticTexts["احفظ رمز الاستعادة"].waitForExistence(timeout: 25) }
-    guard w.staticTexts["احفظ رمز الاستعادة"].exists else { tree(app, "no-code"); shot("no-code"); XCTFail("no recovery code after the form"); return }; shot("code"); let s = w.switches["حفظته في مكان آمن"].firstMatch; if s.waitForExistence(timeout: 6) { s.tap() } else if let x = find(app, ["حفظته في مكان آمن"], 6) { x.tap() }; rest(1)
-    w.buttons["تابع"].firstMatch.tap(); if w.buttons["ابدأ"].firstMatch.waitForExistence(timeout: 10) { shot("about"); w.buttons["ابدأ"].firstMatch.tap() }; XCTAssertTrue(w.buttons["أضف أول مقطوعة"].firstMatch.waitForExistence(timeout: 20), "the first page does not open after the entrance"); say("an account was made in the installed copy")
+    guard w.staticTexts["احفظ رمز الاستعادة"].exists else { tree(app, "no-code"); shot("no-code"); XCTFail("no recovery code after the form"); return }; shot("code"); let kept = with(app, "حفظته في مكان آمن"); if kept.waitForExistence(timeout: 6) { kept.tap() } else { say("no switch for the code: " + texts(app)) }; rest(1); shot("code-kept")
+    for _ in 0..<3 where !w.buttons["ابدأ"].firstMatch.exists { w.buttons["تابع"].firstMatch.tap(); _ = w.buttons["ابدأ"].firstMatch.waitForExistence(timeout: 6) }; shot("about"); if w.buttons["ابدأ"].firstMatch.exists { w.buttons["ابدأ"].firstMatch.tap() }
+    let first = with(app, "أضف أول مقطوعة").waitForExistence(timeout: 20); shot("after-entrance"); XCTAssertTrue(first, "the first page does not open after the entrance: " + texts(app)); if first { say("an account was made in the installed copy, and the first page is open") }
   }
   func field(_ app: XCUIApplication) -> XCUIElement { app.webViews.textFields["السرعة"].firstMatch }
   func speed(_ app: XCUIApplication) -> String { String(describing: app.webViews.textFields["السرعة"].firstMatch.value ?? "") }

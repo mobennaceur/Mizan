@@ -1,7 +1,7 @@
 /* What can be known about a piece from its score alone: maqam, how hard it is and why, the tempo to begin with, the division of the beat to
    practise with, the grouping of uneven meters, the rhythms that fit, and the bars that will give trouble. Every value is a proposal
    that the player can change; each one is computed from the notes, never guessed by name. */
-import { type Meter, type Piece, TPQ, barTicksOf, noteName, performance, writtenCents } from './score.ts';
+import { type Meter, type Piece, SIGN_AR, TPQ, barTicksOf, noteName, performance, writtenCents } from './score.ts';
 import { detectMaqam, maqamConfidence } from './theory.ts';
 import { infoOfGuess, maqamByName, tonicKey } from './maqam.ts';
 import { type Region, suggest } from './iqa.ts';
@@ -59,4 +59,11 @@ export function look(p: Piece, o: { courses: Course[]; a4?: number; regions?: Re
   const hard = runs.map(([a, b]) => { let m = a; for (let i = a; i <= b; i++) if (tot[i] > tot[m]) m = i; return { from: a, to: b, v: Math.round(100 * Math.min(1, tot[m] * 1.45)), why: say(B[m]) }; }).sort((x, y) => y.v - x.v).slice(0, 6).sort((x, y) => x.from - y.from);
   const why = PART.map((k) => ({ ar: k.ar, v: Math.round(100 * (0.6 * mean(full.map((b) => b[k.k]).sort((a, b) => b - a).slice(0, q)) + 0.4 * mean(full.map((b) => b[k.k])))) })).sort((a, b) => b.v - a.v);
   return { v: LOOK_V, of: o.key, maqam, points, level, why, bpm: p.bpm, rate: Math.round((10 * ns.length) / Math.max(1, (once.totalTicks / TPQ) * (60 / p.bpm))) / 10, peak: Math.round(10 * Math.max(0, ...B.map((b) => b.peak))) / 10, dense: Math.round(10 * (full.map((b) => b.peak).sort((a, b) => a - b)[Math.floor(full.length * 0.8)] || 0)) / 10, meter: p.meter, groups: groupsOf(p), sub, subWhy, rhythms: suggest(p, p.bpm, o.regions || []).slice(0, 4).map((f) => ({ id: f.rhythm.id, ar: f.rhythm.ar, why: f.reasons.slice(0, 2).join('، ') })), hard, bars: p.measures.length, notes: ns.length, secs: Math.round(secs), low: lo ? noteName(lo) : '', high: hi ? noteName(hi) : '', bar: tot.map((v) => Math.round(100 * v)) };
+}
+/** Every sign of the sheet that was read, counted, in words: what the player compares with the original. */
+export function signsIn(p: Piece): string[] {
+  const n = (k: number, one: string, two: string, few: string, many: string) => (k ? [k === 1 ? one : k === 2 ? two : k <= 10 ? k + ' ' + few : k + ' ' + many] : []), all = p.measures.flatMap((m) => m.notes), c = (f: (x: Piece['measures'][0]['notes'][0]) => unknown) => all.filter(f).length, by = (k: 'orn' | 'mark' | 'dyn') => { const M = new Map<string, number>(); all.forEach((x) => { if (x[k]) M.set(x[k]!, (M.get(x[k]!) || 0) + 1); }); return [...M].sort((a, b) => b[1] - a[1]).map(([s, v]) => (v > 1 ? SIGN_AR[s] + ' ×' + v : SIGN_AR[s])); };
+  let said = 0; for (const m of p.measures) { const now = new Map<string, number>(); for (const x of m.notes) { if (x.kind !== 'n') continue; const id = x.step! + x.oct, was = now.get(id) ?? p.key[x.step!] ?? 0; if ((x.acc ?? 0) !== was) said++; now.set(id, x.acc ?? 0); } }
+  const keys = Object.keys(p.key).length, reps = p.measures.filter((m) => m.re).length, tr = new Set(all.filter((x) => x.tup).map((x) => x.tup!.id)).size, words = [...new Set(p.measures.flatMap((m) => m.annot))].filter((a) => /^(\d\.|fine|d\.?\s?[cs]|segno|coda|to coda)/i.test(a));
+  return [...n(keys, 'علامة في الدليل', 'علامتان في الدليل', 'علامات في الدليل', 'علامة في الدليل'), ...n(said, 'علامة تحويل عارضة', 'علامتا تحويل عارضتان', 'علامات تحويل عارضة', 'علامة تحويل عارضة'), ...n(c((x) => x.kind === 'r'), 'سكتة', 'سكتتان', 'سكتات', 'سكتة'), ...n(c((x) => x.tie), 'رباط', 'رباطان', 'أربطة', 'رباطاً'), ...n(c((x) => x.slur === 'a' || x.slur === 'az'), 'قوس', 'قوسان', 'أقواس', 'قوساً'), ...n(tr, 'ثلاثية', 'ثلاثيتان', 'ثلاثيات', 'ثلاثية'), ...n(all.reduce((a, x) => a + (x.grace?.length || 0), 0), 'نغمة زخرفية صغيرة', 'نغمتان زخرفيتان صغيرتان', 'نغمات زخرفية صغيرة', 'نغمة زخرفية صغيرة'), ...by('orn'), ...by('mark'), ...by('dyn'), ...n(c((x) => x.pick), 'اتجاه ريشة', 'اتجاها ريشة', 'اتجاهات ريشة', 'اتجاه ريشة'), ...n(reps, 'إعادة', 'إعادتان', 'إعادات', 'إعادة'), ...words];
 }

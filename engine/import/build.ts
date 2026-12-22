@@ -66,7 +66,7 @@ export function makePiece(o: Partial<Piece> & { measures: Measure[] }): Piece {
 export function liftIfSounding(ms: Measure[]): boolean {
   const o = ms.flatMap((m) => m.notes).filter((n) => n.kind === 'n').map((n) => n.oct! * 7 + 'CDEFGAB'.indexOf(n.step!)).sort((a, b) => a - b);
   if (!o.length || o[o.length >> 1] >= 4 * 7 - 1) return false;
-  ms.forEach((m) => m.notes.forEach((n) => { if (n.kind === 'n') n.oct!++; })); return true;
+  ms.forEach((m) => m.notes.forEach((n) => { if (n.kind === 'n') { n.oct!++; n.grace?.forEach((g) => { g.oct++; }); } })); return true;
 }
 
 /** Playing order from repeats, first and second endings, D.C., D.S., Fine and Coda. Returns null when the plain repeat signs are enough. */

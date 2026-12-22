@@ -3,7 +3,7 @@
    It was trained on sheets engraved for the purpose in ten open music fonts (tools/omr), not on anybody's sheets. Weights: eight bits each, a scale per channel. */
 export const NS = 10, NH = 160, TOP = 6; // dots per space, height in dots, spaces above the highest line
 export const OBJ = ['n', 'r', 'b', 'c', 'k', 'm', 'p', 'w'] as const; export type Obj = (typeof OBJ)[number];
-export const ATT: [string, number][] = [['nd', 6], ['ng', 2], ['nt', 3], ['na', 8], ['np', 3], ['n3', 2], ['ni', 2], ['no', 2], ['rd', 6], ['rt', 2], ['b', 5], ['c', 4], ['k', 4], ['mn', 12], ['md', 3], ['p', 2], ['w', 12]];
+export const ATT: [string, number][] = [['nd', 6], ['ng', 2], ['nt', 3], ['na', 8], ['np', 3], ['n3', 2], ['ni', 2], ['no', 2], ['rd', 6], ['rt', 2], ['b', 5], ['c', 4], ['k', 4], ['mn', 12], ['md', 3], ['p', 2], ['w', 32]];
 interface Layer { k: number; i: number; o: number; dw: boolean; w: Float32Array; b: Float32Array }
 export type Net = Layer[];
 /** The shapes of the layers, in the order of the file: kernel, channels in, channels out. */

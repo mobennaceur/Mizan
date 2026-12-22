@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { zipSync, strToU8 } from 'fflate';
 import { openScore, writeMidi, kindOf } from '../engine/import/index.ts';
-import { TPQ, parse, performance, STEP_SEMI } from '../engine/score.ts';
+import { importAbc } from '../engine/import/abc.ts';
+import { importMusicXml } from '../engine/import/musicxml.ts';
+import { type Piece, TPQ, parse, performance, STEP_SEMI, toText } from '../engine/score.ts';
 
 const DIR = (process.env.MIZAN_REFS || '') + '/', has = existsSync(DIR + 'ref.json'); // a set of public scores with an independent reading, kept outside the project
 /** Notes of the printed score in quarter lengths, ties merged, compared with an independent reader (music21). */
@@ -51,4 +53,11 @@ test('file kinds are told from their first bytes, and unknown files are refused 
   assert.equal(kindOf('a.pdf', '', strToU8('%PDF-1.4')), 'pdf'); assert.equal(kindOf('IMG_1.mov', 'video/quicktime', Uint8Array.from([0, 0, 0, 20, 102, 116, 121, 112, 113, 116, 32, 32])), 'video');
   assert.equal(kindOf('IMG.HEIC', '', Uint8Array.from([0, 0, 0, 24, 102, 116, 121, 112, 104, 101, 105, 99])), 'image'); assert.equal(kindOf('v.m4a', 'audio/x-m4a', Uint8Array.from([0, 0, 0, 24, 102, 116, 121, 112, 77, 52, 65, 32])), 'audio');
   assert.throws(() => openScore(strToU8('hello world'), 'a.txt'), /صيغة غير مدعومة/); assert.throws(() => openScore(strToU8('<score-partwise></score-partwise>'), 'a.xml'));
+});
+test('ornaments, marks, loudness, slurs and small notes of a file are kept, on their notes', () => {
+  const S = (p: Piece) => p.measures.flatMap((m, mi) => m.notes.flatMap((n) => { const o = [n.dyn, n.orn, n.mark, n.slur, n.pick, ...(n.grace || []).map((g) => "'" + g.step + g.oct)].filter(Boolean); return o.length ? [mi + 1 + ' ' + (n.step || 'r') + (n.oct ?? '') + ' ' + o.join(' ')] : []; }));
+  const abc = importAbc('X:1\nT:try\nM:4/4\nL:1/8\nK:Dm\n!p!(DE FG) !trill!A2 .G.F | {de}f2 !fermata!e2 Tu"4"d3 H|]\n').piece; assert.deepEqual(S(abc), ['1 D4 p a', '1 G4 z', '1 A4 tr', '1 G4 st', '1 F4 st', "2 F5 'D5 'E5", '2 E5 fe', '2 D5 tr fe u']);
+  const n = (s: string, x = '', grace = false) => `<note>${grace ? '<grace/>' : ''}<pitch><step>${s}</step><octave>5</octave></pitch>${grace ? '' : '<duration>1</duration>'}<voice>1</voice><type>quarter</type>${x ? '<notations>' + x + '</notations>' : ''}</note>`, dir = (x: string) => `<direction><direction-type>${x}</direction-type></direction>`;
+  const xml = importMusicXml(`<?xml version="1.0"?><score-partwise><part-list><score-part id="P1"><part-name>oud</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>${dir('<dynamics><mf/></dynamics>')}${n('G', '<slur type="start" number="1"/><ornaments><trill-mark/></ornaments>')}${n('A', '', true)}${n('B', '<slur type="stop" number="1"/><articulations><staccato/></articulations>')}${dir('<wedge type="crescendo"/>')}${n('C', '<fermata/>')}${n('D', '<articulations><accent/></articulations>')}${dir('<dynamics><f/></dynamics>')}</measure><measure number="2">${n('E')}</measure></part></score-partwise>`).piece;
+  assert.deepEqual(S(xml), ['1 G5 mf tr a', "1 B5 st z 'A5", '1 C5 cr fe', '1 D5 ac', '2 E5 f']); for (const p of [abc, xml]) assert.deepEqual(S(parse(toText(p)).piece), S(p), 'lost on the way through the text');
 });
