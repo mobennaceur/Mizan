@@ -14,7 +14,7 @@ def node(code, *args): return json.loads(subprocess.check_output(['node', '--inp
 def take(name, text, bpm, mistakes=None, *more):
     f = f'{TMP}/{name}.wav'; t = f'{TMP}/{name}.txt'; open(t, 'w').write(text); return f, json.loads(subprocess.check_output(['node', 'test/e2e/mktake.ts', f, t, str(bpm), json.dumps(mistakes or {}), *more], cwd=ROOT))
 def wav(name, y, sr): f = f'{TMP}/{name}.wav'; o = wave.open(f, 'wb'); o.setnchannels(1); o.setsampwidth(2); o.setframerate(int(sr)); o.writeframes((np.clip(y, -1, 1) * 32767).astype(np.int16).tobytes()); o.close(); return f
-def field(pg, name, v): f = pg.get_by_role('textbox', name=name, exact=True); f.click(); pg.keyboard.type(str(v)); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
+def field(pg, name, v): f = pg.get_by_role('textbox', name=name, exact=True); f.click(); pg.keyboard.type(str(v)); pg.keyboard.press('Enter'); pg.wait_for_timeout(200); assert f.input_value() == str(v), f'{name}: typed {v}, the field took {f.input_value()}'
 def btn(pg, name, exact=False): return pg.get_by_role('button', name=name, exact=exact)
 def near(v, want, tol, what): assert abs(v - want) <= tol, f'{what}: {v} instead of {want}'
 def sheet(ph):

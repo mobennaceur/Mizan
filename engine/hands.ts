@@ -14,14 +14,19 @@ export interface HandsReport {
   strokes: Stroke[]; marked: { n: number; ok: number; bad: number[] }; alt: { n: number; same: number; at: number[] };
   width: number | null; even: number | null; arm: number | null; shifts: { n: number; at: number[] } | null; said: string[]; unsaid: string[]; findings: Finding[];
 }
-/** Instants worth looking at: four around each pluck (enough for direction and width), plus one a second for the posture. */
+/** Instants worth looking at: four around each pluck (enough for direction and width), plus one every `every` seconds for the posture. */
 export const OFFSETS = [-0.1, -0.033, 0.033, 0.1];
-export function instants(notes: { t: number }[], duration: number, maxNotes = 70): { times: number[]; picked: number[] } {
+export function instants(notes: { t: number }[], duration: number, maxNotes = 70, every = 1): { times: number[]; picked: number[] } {
   const usable = notes.map((n, i) => ({ t: n.t, i })).filter((n) => n.t > 0.15 && n.t < duration - 0.15), step = Math.max(1, usable.length / maxNotes), picked: number[] = [], ts: number[] = [];
   // whole runs of notes rather than isolated ones, so that alternation can be judged
   if (step <= 1) usable.forEach((n) => picked.push(n.i)); else { const run = 7, gap = Math.round(run * step); for (let a = 0; a < usable.length; a += gap) for (let k = a; k < Math.min(usable.length, a + run); k++) picked.push(usable[k].i); }
-  picked.forEach((i) => OFFSETS.forEach((o) => ts.push(notes[i].t + o))); for (let t = 0.5; t < duration; t += 1) ts.push(t);
+  picked.forEach((i) => OFFSETS.forEach((o) => ts.push(notes[i].t + o))); for (let t = 0.5; t < duration; t += every) ts.push(t);
   ts.sort((a, b) => a - b); return { times: ts.filter((t, i) => t >= 0 && (!i || t - ts[i - 1] > 0.012)), picked };
+}
+/** The same choice when there is time for `max` pictures only: fewer runs of notes, spread over the whole film. */
+export function fewer(notes: { t: number }[], duration: number, max: number): number[] {
+  const every = Math.max(2, duration / 12); for (let n = 7 * Math.floor((max - duration / every) / OFFSETS.length / 7); n >= 14; n -= 7) { const { times } = instants(notes, duration, n, every); if (times.length <= max) return times; }
+  return [];
 }
 const dist = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const PICK_MIN = 0.55; // hand lengths per second under which a direction is not claimed
