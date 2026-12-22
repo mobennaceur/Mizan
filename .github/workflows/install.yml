@@ -1,0 +1,21 @@
+name: Installation
+# The published page is opened in Safari on a simulated iPhone, put on the Home Screen as the page itself says, and worked from its icon.
+on:
+  workflow_run: { workflows: [Web app], types: [completed], branches: [main] }
+  workflow_dispatch:
+permissions: { contents: read }
+defaults: { run: { shell: bash } }
+concurrency: { group: installation, cancel-in-progress: true }
+jobs:
+  safari:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_[0-9]*.app | grep -vi beta | sort -V | tail -1)" && xcodebuild -version
+      - name: Install from Safari on a simulated iPhone
+        run: test/ios/safari/run.sh build ar
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: installation, path: build/safari }

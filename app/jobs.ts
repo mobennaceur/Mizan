@@ -2,13 +2,15 @@
 import { type Performance, parse, performance as perform, pitchSettings } from '../engine/score.ts';
 import { assess } from '../engine/assess.ts';
 import { mapSheet } from '../engine/sheetmap.ts';
+import { readScore } from '../engine/reader.ts';
+import { type Net, openNet } from '../engine/readnet.ts';
 import { cycleOf, drumHits, startOf } from '../engine/hits.ts';
 import { type Iqa, cycleTicks, patternFromHits, renderRhythm, toQuarterBpm } from '../engine/iqa.ts';
 import { renderNotes } from '../engine/oud.ts';
 import { toWav } from '../engine/metronome.ts';
 import { metroTrack } from './audio/metro.ts';
 import { renderClick } from '../engine/percussion.ts';
-type Say = (label: string, p: number) => void;
+type Say = (label: string, p: number) => void; let net: Net | null = null;
 const tune = (d: any) => { if (d.a4) pitchSettings.a4 = d.a4; if (d.kor) pitchSettings.kor = d.kor; };
 /** Melody, rhythm and click of a piece mixed to one track. */
 export function mixdown(perf: Performance, o: { bpm: number; rhythm?: Iqa | null; kit?: any; fill?: boolean; click?: boolean; oud: number; perc: number; clickVol: number; fs: number }): Float32Array {
@@ -20,6 +22,7 @@ export function mixdown(perf: Performance, o: { bpm: number; rhythm?: Iqa | null
 export const JOBS: Record<string, (d: any, say: Say) => any> = {
   hello: () => 'ok',
   assess: (d, say) => { tune(d); const { piece } = parse(d.text); return assess(d.pcm, d.sr, perform(piece, d.plan), { bpm: d.bpm, meter: piece.meter, click: d.click ?? null, a4: d.a4, onProgress: say }); },
+  read: (d, say) => { net ??= openNet(d.net); return readScore(net, d.pages, { title: d.title, onP: (p) => say('', p) }); },
   sheet: (d) => { tune(d); return mapSheet(d.gray, d.w, d.h, parse(d.text).piece, d.from, d.to); },
   track: (d) => { tune(d); const { piece } = parse(d.text), y = mixdown(perform(piece, d.plan), { ...d, fs: 22050 }); const reps = Math.max(1, Math.min(d.laps || 1, Math.floor((14 * 60 * 22050) / y.length))), z = new Float32Array(y.length * reps); for (let i = 0; i < reps; i++) z.set(y, i * y.length); return toWav(z, 22050); },
   loop: (d) => { const c = (cycleTicks(d.rhythm) / 48) * (60 / toQuarterBpm(d.rhythm, d.bpm)), k = Math.max(4, Math.round(40 / c)), y = renderRhythm(d.rhythm, d.bpm, k, 22050, { kit: d.kit, fill: d.fill, human: true }), n = Math.round(c * k * 22050), one = new Float32Array(n); y.forEach((v: number, i: number) => { one[i % n] += v; }); const r = Math.max(1, Math.round((600 * 22050) / n)), z = new Float32Array(n * r); for (let i = 0; i < r; i++) z.set(one, i * n); return toWav(z, 22050); },

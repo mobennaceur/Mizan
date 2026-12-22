@@ -3,13 +3,13 @@ import { useEffect, useErrorBoundary } from 'preact/hooks';
 import { effect } from '@preact/signals';
 import { boot, failed, ready } from './store.ts';
 import { TABS, go, here, motion, route, startNav } from './nav.ts';
-import { Btn, Empty, Icon, Overlay, cx } from './ui/kit.tsx';
+import { Btn, Empty, Icon, Overlay, cx, toast } from './ui/kit.tsx';
 import { Rosette } from './ui/views.tsx';
 import { probeAi } from './ai/provider.ts';
 import { join } from './data/sync.ts';
 import { probeDrive } from './data/backup.ts';
 import { checkServer } from './data/server.ts';
-import { fillMaps } from './intake.ts';
+import { fillMaps, seeKeys } from './intake.ts';
 import { Home } from './screens/home.tsx';
 import { Tuner } from './screens/tuner.tsx';
 import { Metronome } from './screens/metro.tsx';
@@ -38,7 +38,11 @@ function App() { const r = route.value, key = r.name + '/' + r.id, up = ready.va
 /* inside Claude a new version reloads the page: the open screen is put back */
 const hot = (globalThis as any).claude?.hot; try { hot?.snapshot?.(() => ({ at: here() })); if (hot?.data?.at && !location.hash.startsWith('#/')) history.replaceState(null, '', hot.data.at); } catch { /* not in Claude */ }
 startNav(); const root = document.getElementById('app')!; render(<App />, root);
-boot().then(async () => { await Promise.all([probeAi(), checkServer()]); await probeAi(); probeDrive(); await join(); fillMaps(); }).catch((e) => { console.error(e); if (!ready.value) failed.value = String(e?.message || e).slice(0, 160); });
+boot().then(async () => { await Promise.all([probeAi(), checkServer()]); await probeAi(); probeDrive(); await join(); await fillMaps(); seeKeys(); }).catch((e) => { console.error(e); if (!ready.value) failed.value = String(e?.message || e).slice(0, 160); });
 effect(() => { document.title = 'ميزان'; });
-if ('serviceWorker' in navigator && (document.documentElement.dataset.app === 'pwa')) window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+if ('serviceWorker' in navigator && (document.documentElement.dataset.app === 'pwa')) window.addEventListener('load', () => {
+  // the installed copy opens from the phone itself. When a newer one has been fetched behind it, the player decides when to change over
+  const sw = navigator.serviceWorker; if (sw.controller) sw.addEventListener('controllerchange', () => toast('وصلت نسخة جديدة من ميزان', 15000, { ar: 'افتحها', go: () => location.reload() }));
+  sw.register('sw.js').then((r) => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {});
+});
 (globalThis as any).__mizan = { go, film: async (f: Blob) => new (await import('./vision/frames.ts')).Film(f) }; // the second one for the tests on the iPhone

@@ -12,6 +12,7 @@ import { parse, performance, freqFromCents, pitchSettings } from '../engine/scor
 import { TUNINGS, coursesOf } from '../engine/tuner.ts';
 import { renderNotes } from '../engine/oud.ts';
 import { readWav } from '../engine/metronome.ts';
+import { rekey } from '../engine/reader.ts';
 const REAL = process.env.MIZAN_REAL || ''; // private recordings of a real oud, never part of the project
 const courses = coursesOf(TUNINGS[0]);
 async function score(o: any, seeds = [1, 2], bars = 10) {
@@ -68,6 +69,11 @@ test('findings name the note, the place and a cause; the drill uses the same not
   const low = simulate(pf, { bpm: dm.start, seed: 2, jitter: 0.005 }), step = judge(dm, await assess(low.y, low.fs, pf, { bpm: dm.start, meter: dp.meter }), dm.start); assert.equal(step.pass, false); assert.equal(step.next, dm.start + dm.step);
   const bad = simulate(pf, { bpm: dm.start, seed: 2, jitter: 0.09, click: true }), v = judge(dm, await assess(bad.y, bad.fs, pf, { bpm: dm.start, meter: dp.meter }), dm.start); assert.equal(v.pass, false); assert.ok(v.next <= dm.start);
   assert.equal(parse(excerpt(p, 1, 2)).piece.measures.length, 2);
+});
+test('a half-flat that was read as a flat: the reading is questioned, not the finger', async () => {
+  const t = 'meter: 4/4\nkey: Bb Eb\ntempo: 80\n| D4:4 Eb4:4 F4:4 G4:4 | F4:4 Eb4:4 D4:2 | D4:4 Eb4:4 G4:4 A4:4 | G4:4 F4:4 Eb4:4 F4:4 | A4:4 G4:4 F4:4 Eb4:4 | D4:1 |', p = parse(t).piece, played = performance(parse(t.replaceAll('Eb', 'Ek')).piece), s = simulate(played, { bpm: 80, seed: 4, jitter: 0.008, click: true }), r = await assess(s.y, s.fs, performance(p), { bpm: 80, meter: [4, 4] }), f = findings(r, courses), k = f.find((x) => x.data.key)!;
+  assert.ok(k, f.map((x) => x.title).join(' | ')); assert.match(k.title, /مي بيمول» تُسمع نصف بيمول/); assert.equal(k.sure, 'likely'); assert.equal(drillsFor([k], p, { bpm: 80 }).length, 0);
+  const same = await assess(s.y, s.fs, performance(parse(rekey(t, { E: -1 })).piece), { bpm: 80, meter: [4, 4] }); assert.ok(!findings(same, courses).some((x) => x.kind === 'high' || x.kind === 'low')); assert.ok(same.sum.score > r.sum.score);
 });
 test('places on the neck follow the tuning', () => {
   assert.equal(placeOf(5000, courses)!.open, true); assert.equal(placeOf(5000, courses)!.name, 'ري'); assert.equal(placeOf(5150, courses)!.finger, 'السبابة'); assert.equal(placeOf(5300, courses)!.finger, 'البنصر'); assert.equal(placeOf(5500, courses)!.name, 'صول');

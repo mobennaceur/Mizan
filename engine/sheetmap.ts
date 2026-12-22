@@ -8,23 +8,24 @@ export interface SheetSystem { x0: number; x1: number; top: number; bottom: numb
 export interface SheetMap { w: number; h: number; notes: SheetNote[]; systems: SheetSystem[]; ratio: number; ok: boolean; heads: number; shear: number; bars?: number[][] }
 interface Head { x: number; y: number; sys: number; p: number; open: boolean }
 
-function binarize(g: Uint8Array | Uint8ClampedArray, w: number, h: number): Uint8Array {
+export function binarize(g: Uint8Array | Uint8ClampedArray, w: number, h: number): Uint8Array {
   const I = new Float64Array((w + 1) * (h + 1)), r = Math.max(8, Math.round(w / 45)), b = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) { let s = 0; for (let x = 0; x < w; x++) { s += g[y * w + x]; I[(y + 1) * (w + 1) + x + 1] = I[y * (w + 1) + x + 1] + s; } }
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1), y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1), m = (I[y1 * (w + 1) + x1] - I[y0 * (w + 1) + x1] - I[y1 * (w + 1) + x0] + I[y0 * (w + 1) + x0]) / ((x1 - x0) * (y1 - y0)); b[y * w + x] = g[y * w + x] < m * 0.86 - 4 ? 1 : 0; }
   return b;
 }
 /** Slope of the staff lines, from the sharpest horizontal projection. */
-function findShear(b: Uint8Array, w: number, h: number): number {
+export function findShear(b: Uint8Array, w: number, h: number): number {
   const xs: number[] = [], ys: number[] = []; for (let y = 0; y < h; y++) { let run = 0; for (let x = 0; x <= w; x++) { if (x < w && b[y * w + x]) run++; else { if (run > w * 0.02) for (let q = x - run; q < x; q += 5) { xs.push(q - w / 2); ys.push(y); } run = 0; } } }
   if (xs.length < 50) return 0; let best = 0, bs = -1, s0 = 0; const H = new Float64Array(h * 2 + 2);
   for (let k = -32; k <= 32; k++) { const t = k * 0.002; H.fill(0); for (let i = 0; i < xs.length; i++) H[Math.round((ys[i] + t * xs[i]) * 1) + (h >> 1)]++; let s = 0; for (const v of H) s += v * v; if (k === 0) s0 = s; if (s > bs) { bs = s; best = t; } }
   return bs > s0 * 1.04 ? best : 0;
 }
-function level(b: Uint8Array, w: number, h: number, t: number): Uint8Array { if (!t) return b; const o = new Uint8Array(w * h); for (let x = 0; x < w; x++) { const d = Math.round(t * (x - w / 2)); for (let y = 0; y < h; y++) { const q = y - d; if (q >= 0 && q < h) o[y * w + x] = b[q * w + x]; } } return o; }
+export function level(b: Uint8Array, w: number, h: number, t: number): Uint8Array { if (!t) return b; const o = new Uint8Array(w * h); for (let x = 0; x < w; x++) { const d = Math.round(t * (x - w / 2)); for (let y = 0; y < h; y++) { const q = y - d; if (q >= 0 && q < h) o[y * w + x] = b[q * w + x]; } } return o; }
 
-interface Staff { ys: number[]; x0: number; x1: number; s: number; t: number }
-function staves(b: Uint8Array, w: number, h: number): Staff[] {
+export interface Staff { ys: number[]; x0: number; x1: number; s: number; t: number }
+/** `not` leaves out what looks like a staff but is not one, such as five of the six lines of a tablature. */
+export function staves(b: Uint8Array, w: number, h: number, not: (s: Staff) => boolean = () => false): Staff[] {
   const P = new Float64Array(h), L = new Int32Array(h).fill(w), R = new Int32Array(h), minRun = Math.max(24, Math.round(w * 0.025));
   for (let y = 0; y < h; y++) { let run = 0, gap = 0; for (let x = 0; x <= w; x++) { const on = x < w && b[y * w + x]; if (on) { run += 1 + gap; gap = 0; } else if (run && gap < 2 && x < w) gap++; else { if (run >= minRun) { P[y] += run; if (x - gap - run < L[y]) L[y] = x - gap - run; if (x - gap > R[y]) R[y] = x - gap; } run = 0; gap = 0; } } }
   const top = Math.max(...P); if (top < w * 0.2) return []; const lines: { y: number; t: number; p: number; l: number; r: number }[] = [];
@@ -35,11 +36,11 @@ function staves(b: Uint8Array, w: number, h: number): Staff[] {
     let found: Staff | null = null; const near = (y: number) => { let v = 0; for (let q = Math.max(0, Math.round(y) - 2); q <= Math.min(h - 1, Math.round(y) + 2); q++) v = Math.max(v, P[q]); return v; };
     for (let j = i + 1; j < Math.min(lines.length, i + 4) && !found; j++) { // the first gap sets the spacing, the others must repeat it; one line may be hidden
       const s = lines[j].y - lines[i].y; if (s < 4 || s > h * 0.05) continue; const ys: number[] = [lines[i].y, lines[j].y], got = [lines[i], lines[j]]; let miss = -1;
-      for (let k = 2; k < 5; k++) { const g = (ys[k - 1] - ys[0]) / (k - 1), e = ys[k - 1] + g, q = lines.find((l) => l.y > ys[k - 1] + 0.5 * g && Math.abs(l.y - e) <= Math.max(1.7, s * 0.17)); if (q) { ys.push(q.y); got.push(q); } else if (miss < 0) { miss = k; ys.push(e); } else { miss = 9; break; } }
+      for (let k = 2; k < 5; k++) { const g = (ys[k - 1] - ys[0]) / (k - 1), e = ys[k - 1] + g, q = lines.find((l) => l.y > ys[k - 1] + 0.5 * g && Math.abs(l.y - e) <= Math.max(1.7, s * 0.09)); if (q) { ys.push(q.y); got.push(q); } else if (miss < 0) { miss = k; ys.push(e); } else { miss = 9; break; } }
       if (miss === 9) continue; const sp = (ys[4] - ys[0]) / 4; if (miss === 4 && near(ys[0] - sp) > near(ys[4]) * 1.1) { ys.pop(); ys.unshift(ys[0] - sp); }
       const ls = got.map((q) => q.l).sort((a, c) => a - c), rs = got.map((q) => q.r).sort((a, c) => a - c), m = got.length >> 1; if (rs[m] - ls[m] > w * 0.15) found = { ys, x0: ls[m], x1: rs[m], s: sp, t: Math.max(1, Math.round(got.reduce((a, q) => a + q.t, 0) / got.length)) };
     }
-    if (found) { out.push(found); const lim = found.ys[4] + found.s * 0.5; while (i < lines.length && lines[i].y <= lim) i++; } else i++;
+    if (found) { if (!not(found)) out.push(found); const lim = found.ys[4] + found.s * 0.5; while (i < lines.length && lines[i].y <= lim) i++; } else i++;
   }
   if (out.length > 1) { const m = out.map((q) => q.s).sort((a, c) => a - c)[out.length >> 1]; return out.filter((q) => Math.abs(q.s / m - 1) < 0.25); }
   return out;

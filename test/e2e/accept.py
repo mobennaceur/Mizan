@@ -2,7 +2,7 @@
    npm run build && python3 test/e2e/accept.py [names]      needs: Python, playwright with Chromium, numpy, Pillow, opencv, ffmpeg
    The sheet, the melody and the takes are made for the tests. Claude is replaced by a stand-in: these tests show that the app asks,
    sends and uses answers correctly, not how good Claude's answers are."""
-import os, subprocess, sys, time, traceback, wave, socket, atexit
+import os, shutil, subprocess, sys, time, traceback, wave, socket, atexit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import films
 from kit import *
@@ -19,9 +19,9 @@ def field(pg, name, v): f = pg.get_by_role('textbox', name=name, exact=True); f.
 def btn(pg, name, exact=False): return pg.get_by_role('button', name=name, exact=exact)
 def near(v, want, tol, what): assert abs(v - want) <= tol, f'{what}: {v} instead of {want}'
 def sheet(ph):
-    """Adds the photographed sheet through the app, as a person would."""
-    pg = ph.pg; ph.go('pieces'); pg.evaluate('t=>{window.__answer=t}', TXT); (btn(pg, 'أضف أول مقطوعة') if btn(pg, 'أضف أول مقطوعة').count() else btn(pg, 'أضف مقطوعة')).first.click(); pg.locator('.sheet input[type=file]').first.set_input_files(FX + 'walk.png')
-    pg.wait_for_function("()=>!document.querySelector('.pbar')&&document.querySelector('.row .rowb b')", timeout=60000); pg.wait_for_timeout(300)
+    """Adds the photographed sheet through the app, as a person would, and names the piece."""
+    pg = ph.pg; ph.go('pieces'); (btn(pg, 'أضف أول مقطوعة') if btn(pg, 'أضف أول مقطوعة').count() else btn(pg, 'أضف مقطوعة')).first.click(); pg.locator('.sheet input[type=file]').first.set_input_files(FX + 'walk.png')
+    pg.wait_for_function("()=>!document.querySelector('.pbar')&&document.querySelector('.row .rowb b')", timeout=60000); pg.wait_for_timeout(300); btn(pg, 'خيارات walk').click(); btn(pg, 'غيّر الاسم').click(); pg.get_by_role('textbox', name='اسم المقطوعة').fill('مشية بياتي'); btn(pg, 'احفظ الاسم').click(); pg.wait_for_timeout(300)
 def grade(ph, f):
     pg = ph.pg; ph.go('studio'); pg.locator('input[type=file]').first.set_input_files(f); pg.wait_for_timeout(300); btn(pg, 'حلّل عزفي').click(); pg.wait_for_function("()=>location.hash.startsWith('#/take/')||document.querySelector('.note.bad')", timeout=180000); pg.wait_for_timeout(700)
     assert '#/take/' in pg.evaluate('()=>location.hash'), pg.locator('.note.bad').first.inner_text(); return pg.evaluate("()=>location.hash.split('/').pop()"), int(pg.locator('.score0 svg').first.get_attribute('aria-label').split()[-1])
@@ -64,11 +64,25 @@ def rhythms():
         bpm = pg.evaluate("()=>document.querySelector('.bpm').textContent"); pg.locator('.go').click(); pg.wait_for_timeout(150); pg.evaluate('()=>window.__listen()'); pg.wait_for_timeout(9000); y, sr, *_ = heard(pg); pg.locator('.go').click(); assert abs(y).max() > 0.2, rid + ' is silent'
         r = node("import {readFileSync} from 'node:fs'; import {readWav} from './engine/metronome.ts'; import {drumHits} from './engine/hits.ts'; import * as Q from './engine/iqa.ts'; const [id,bpm,f]=process.argv.slice(1),r=Q.rhythmById(id),cyc=Q.cycleTicks(r)/48*60/Q.toQuarterBpm(r,+bpm),w=readWav(new Uint8Array(readFileSync(f))),h=drumHits(w.y,w.fs),spt=cyc/Q.cycleTicks(r),S=[...r.base].map((c,i)=>[c,Q.slotTick(r,i)*spt]).filter(x=>x[0]!=='.'&&x[0]!=='S'),end=w.y.length/w.fs-0.3;let best=[0,1];for(let a=0;a<cyc;a+=0.004){let n=0,k=0;for(let c=-1;c*cyc<end;c++)for(const [x,t] of S){const at=a+c*cyc+t;if(at<0.1||at>end)continue;n++;if(h.some(q=>Math.abs(q.t-at)<0.035&&q.low===(x==='D')))k++}if(n&&k/n>best[0]/best[1])best=[k,n]}console.log(JSON.stringify({ar:r.ar,ok:best[0],of:best[1]}))", rid, bpm, wav('rhy', y[int(sr * 0.3):], sr)); assert r['ok'] >= 0.9 * r['of'], r; out.append(f"{r['ar']} {r['ok']} من {r['of']}")
     assert not ph.errs, ph.errs; ph.end(); return 'كل أسماء القائمة موجودة، والنقرات المكتوبة سُمعت في وقتها، دُمّاً أو تكّاً كما كُتبت: ' + '، '.join(out)
+def photo():
+    'صورة النوتة تُقرأ على الهاتف وحده، ثم يُقيَّم العزف عليها، بلا Claude ولا إنترنت'
+    BAY = open(FX + 'bayati.txt', encoding='utf-8').read(); same = lambda a, b: node("import {parse,performance as P} from './engine/score.ts'; const e=(t)=>P(parse(t).piece).events.filter((e)=>e.mi!==2).map((e)=>[e.tick,e.dur,e.cents].join(':')).join(' '),[a,b]=process.argv.slice(1).map(e);console.log(JSON.stringify([a===b,a,b]))", a, b)
+    ph = Phone(claude=False); pg = ph.pg; asked = []; pg.on('request', lambda r: asked.append(r.url)); ph.go('home'); pg.evaluate('()=>navigator.serviceWorker.ready.then(()=>1)'); pg.wait_for_timeout(1500); ph.c.set_offline(True); pg.reload(); pg.wait_for_selector('.screen'); ph.go('studio'); t0 = time.time(); pick = pg.locator('input[type=file][accept*=pdf]').first; assert pick.is_enabled(), 'the picture button is off'; pick.set_input_files(FX + 'bayati.png'); btn(pg, 'اختر فيديو أو تسجيلاً').wait_for(timeout=60000); sec = time.time() - t0
+    P = stored(pg, 'pieces')[0]; r = same(P['text'], BAY); assert r[0], 'read otherwise: ' + P['text'] # all bars but the third, which holds a triplet: those are not read yet
+    marks = sum(n['sure'] for m in P['map'] for n in m['map']['notes']); assert marks >= 36, f'{marks} notes marked'
+    f, _ = take('bay', P['text'], 80, {'wrong': {'9': 2}, 'miss': [20]}, 'click'); tid, score = grade(ph, f); T = stored(pg, 'analyses')[0]; K = [x['kind'] for x in T['fd']]; assert 'wrong' in K and 'miss' in K and not any(x.get('data', {}).get('key') for x in T['fd']), K; assert pg.locator('.pic ellipse').count() >= 36, 'no marks on the sheet'
+    # an older reading that took the half-flat for a flat: the app looks at the picture once more and says so
+    pg.evaluate("t=>new Promise(r=>{const q=indexedDB.open('mizan-archive');q.onsuccess=()=>{const s=q.result.transaction('pieces','readwrite').objectStore('pieces'),g=s.getAll();g.onsuccess=()=>{const p=g.result[0];delete p.keySeen;p.text=t;s.put(p).onsuccess=()=>r()}}})", BAY.replace('Ek', 'Eb')); pg.reload(); pg.wait_for_selector('.screen'); ph.go('read/' + P['id']); fix = btn(pg, 'صحّحها'); fix.wait_for(timeout=40000); assert 'مي' in pg.locator('.note.warn').first.inner_text(); fix.click(); pg.wait_for_timeout(500); r = same(stored(pg, 'pieces')[0]['text'], BAY); assert r[0], 'the correction did not reach every note'
+    # a picture with no staff in it
+    Image.new('L', (700, 900), 235).save(TMP + '/wall.png'); ph.go('pieces'); pg.locator('.head .tap').first.click(); pg.wait_for_timeout(250); pg.locator('.sheet input[type=file]').first.set_input_files(TMP + '/wall.png'); pg.wait_for_function("()=>/لم أجد مدرجاً/.test(document.querySelector('.screen').innerText)", timeout=30000); assert len(stored(pg, 'pieces')) == 1
+    out = [u for u in asked if not u.startswith((ph.url, 'blob:', 'data:'))]; assert not out, out; assert not ph.errs, ph.errs; ph.end(); return f'كل المازورات إلا الثلاثية في {sec:.0f} ث، وعلامة نصف البيمول في الدليل، والتقييم {score} يسمّي الخطأين المزروعين. القراءة القديمة الخاطئة تُصحَّح بلمسة، ولم يخرج أي طلب من الهاتف'
 def files():
     'التطبيق يستطيع قراءة ملفات الموسيقى المدعومة'
     ph = Phone(); pg = ph.pg; out = []
-    pg.goto(ph.url); pg.wait_for_selector('.screen'); pg.evaluate("()=>{window.__answer='Here is a description: | A nice sheet | in G major | with E and D notes |'}"); ph.go('pieces'); btn(pg, 'أضف أول مقطوعة').click(); pg.locator('.sheet input[type=file]').first.set_input_files(FX + 'walk.png'); btn(pg, 'أعد القراءة').wait_for(timeout=30000); assert not stored(pg, 'pieces'), 'an unusable answer was kept as a piece'
-    pg.evaluate('t=>{window.__answer=t}', TXT); btn(pg, 'أعد القراءة').click(); pg.wait_for_function("()=>!document.querySelector('.pbar')&&/مازورة/.test(document.querySelector('.row .sub')?.innerText||'')", timeout=60000); found = sum(n['sure'] for m in stored(pg, 'pieces')[0]['map'] for n in m['map']['notes']); assert found == len(HEADS), f'{found} heads of {len(HEADS)}'; out.append(f'صورة: {found} نوتة في موضعها')
+    sheet(ph); P = stored(pg, 'pieces')[0]; found = sum(n['sure'] for m in P['map'] for n in m['map']['notes']); assert found == len(HEADS), f'{found} heads of {len(HEADS)}'; assert not pg.evaluate('()=>window.__log.asks.length'), 'the picture was sent although the phone had read it'; out.append(f'صورة: {found} نوتة في موضعها')
+    # asked for, Claude reads the picture too. An answer that is not notation leaves the piece as it was
+    def ask(a): pg.evaluate('t=>{window.__answer=t}', a); ph.go('read/' + P['id']); btn(pg, 'خيارات', True).click(); btn(pg, 'اقرأها بـ Claude').click(); pg.wait_for_function("n=>window.__log.asks.length>n", arg=pg.evaluate('()=>window.__log.asks.length')); pg.wait_for_timeout(2500); return stored(pg, 'pieces')[0]['text']
+    before = P['text']; assert ask('Here is a description: | A nice sheet | in G major | with E and D notes |') == before, 'an unusable answer replaced the piece'; assert ask(TXT.replace('D4:2 r:2', 'D4:1')) != before and pg.evaluate("()=>window.__log.asks.at(-1).images") == 1, 'the answer of Claude was not used'
     for f, slot in [('walk.pdf', 0), ('walk.musicxml', 2), ('walk.mxl', 2), ('walk.mid', 2), ('../../fixtures/walk.abc', 2)]:
         n = len(stored(pg, 'pieces')); ph.go('pieces'); pg.locator('.head .tap').first.click(); pg.wait_for_timeout(250); pg.locator('.sheet input[type=file]').nth(slot).set_input_files(FX + f)
         for _ in range(80):
@@ -147,6 +161,10 @@ def server():
 def install():
     'يمكن تثبيت التطبيق وتشغيله'
     ph = Phone(); pg = ph.pg; ph.go('home'); m = pg.evaluate("async()=>{const u=document.querySelector('link[rel=manifest]').href,m=await (await fetch(u)).json(),ok=[];for(const i of m.icons)ok.push((await fetch(new URL(i.src,u))).ok);const a=document.querySelector('link[rel=apple-touch-icon]');return {m,ok,apple:!!a&&(await fetch(a.href)).ok,sw:!!(await navigator.serviceWorker.ready).active}}"); assert m['m']['display'] == 'standalone' and m['m']['dir'] == 'rtl' and all(m['ok']) and m['apple'] and m['sw'], m; pg.wait_for_timeout(1500); ph.c.set_offline(True); pg.reload(); pg.wait_for_selector('.screen', timeout=10000); ph.go('metro'); pg.locator('.go').click(); pg.wait_for_timeout(700); assert pg.locator('.go').get_attribute('aria-label') == 'إيقاف'; ph.end()
+    # a newer version is fetched behind the open one, and opens when the player says so
+    d = TMP + '/site'; shutil.copytree(os.path.join(ROOT, 'dist/pwa'), d); p = port(); start('node', 'tools/serve.mjs', d, str(p)); time.sleep(1); ph = Phone(claude=False, url=f'http://127.0.0.1:{p}/'); pg = ph.pg; ph.go('home'); pg.evaluate('()=>navigator.serviceWorker.ready.then(()=>1)'); pg.wait_for_timeout(1200); pg.reload(); pg.wait_for_selector('.screen'); pg.wait_for_timeout(600); assert not pg.locator('text=وصلت نسخة جديدة').count()
+    t = open(d + '/sw.js', encoding='utf-8').read(); assert "KEY = 'mizan-" in t; open(d + '/sw.js', 'w', encoding='utf-8').write(t.replace("KEY = 'mizan-", "KEY = 'mizan-next-", 1)); t = open(d + '/app.css', encoding='utf-8').read(); open(d + '/app.css', 'w', encoding='utf-8').write(':root{--next:1}' + t)
+    pg.evaluate('()=>navigator.serviceWorker.getRegistration().then((r)=>r.update())'); btn(pg, 'افتحها').wait_for(timeout=20000); assert pg.evaluate("()=>getComputedStyle(document.documentElement).getPropertyValue('--next')") == ''; btn(pg, 'افتحها').click(); pg.wait_for_function("()=>getComputedStyle(document.documentElement).getPropertyValue('--next').trim()==='1'", timeout=15000); ph.end()
     # in Safari the first page says how to install; the installed copy does not
     ua = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1'; ph = Phone(user_agent=ua); pg = ph.pg; ph.go('home'); assert pg.locator('.howto li').count() == 3 and 'النقاط الثلاث' in pg.locator('.howto').inner_text(); btn(pg, 'أكمل داخل المتصفح').click(); assert btn(pg, 'أضف مقطوعة').count(); pg.reload(); pg.wait_for_selector('.screen'); assert not pg.locator('.howto').count(); ph.end()
     ph = Phone(user_agent=ua); pg = ph.pg; pg.add_init_script("Object.defineProperty(navigator,'standalone',{value:true})"); ph.go('home'); assert btn(pg, 'أضف مقطوعة').count() and not pg.locator('.howto').count(); assert not ph.errs, ph.errs; ph.end(); return 'خطوات التثبيت تظهر في Safari وحده، وبطاقة التثبيت والأيقونات سليمة، ويفتح ويعمل بلا اتصال. التشغيل على آيفون حقيقي لا يُختبر هنا'
@@ -159,7 +177,7 @@ def screens():
             ph.go(r); o = pg.evaluate("()=>{const w=innerWidth,out=[...document.querySelectorAll('button,input,select,textarea,h1,h2,p')].filter(e=>{const r=e.getBoundingClientRect();if(!r.width||getComputedStyle(e).visibility==='hidden')return false;for(let p=e.parentElement;p;p=p.parentElement){const s=getComputedStyle(p);if(/auto|scroll|hidden/.test(s.overflowX))return false}return r.left<-1||r.right>w+1}).map(e=>e.innerText||e.getAttribute('aria-label')||e.tagName);const un=[...document.querySelectorAll('button')].filter(b=>!(b.innerText.trim()||b.getAttribute('aria-label')));return {wide:document.documentElement.scrollWidth-w,out,un:un.length}}"); assert o['wide'] <= 0 and not o['out'] and not o['un'], (w, r, o); n += 1
         assert not ph.errs, ph.errs; ph.end()
     return f'{n} شاشة بأربعة مقاسات: لا شيء خارج الحافة، ولكل زر اسم يقرؤه VoiceOver'
-ALL = [install, screens, tuner, metronome, rhythms, files, player, film, places, exercises, saved, comparing, progress, claude, server]
+ALL = [photo, install, screens, tuner, metronome, rhythms, files, player, film, places, exercises, saved, comparing, progress, claude, server]
 if __name__ == '__main__':
     import kit
     if 'MIZAN_URL' not in os.environ: p = port(); start('node', 'tools/serve.mjs', 'dist/pwa', str(p)); time.sleep(1); kit.URL = f'http://127.0.0.1:{p}/'

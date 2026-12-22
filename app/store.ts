@@ -11,7 +11,7 @@ import type { Drill } from '../engine/drills.ts';
 import type { DayPlan } from '../engine/plan.ts';
 import { typed } from './media.ts';
 
-export interface PieceRec { id: string; title: string; text: string; src?: string | null; ts: number; upd?: number; rhythm?: string; bpm?: number; map?: any; zones?: { from: number; to: number; f: number }[]; kind?: string }
+export interface PieceRec { id: string; title: string; text: string; src?: string | null; ts: number; upd?: number; rhythm?: string; bpm?: number; map?: any; zones?: { from: number; to: number; f: number }[]; kind?: string; /** bars the reading of the picture was not sure of */ doubts?: { bar: number; why: string }[]; /** signs of the key that the picture shows and the text does not */ keyHint?: Record<string, any> | null; keySeen?: number }
 export interface SourceRec { id: string; sig: string; name: string; size: number; type: string; kind: string; pages: Blob[]; thumb: string; w: number; h: number; pid: string | null; status: string; err: string; ts: number; upd?: number; cloud?: { pages: string[] } }
 export interface VideoRec { id: string; sig: string; name: string; size: number; type: string; duration: number; poster: string; ts: number; upd?: number; cloud?: { asset?: string; poster?: string } }
 export interface ChatMsg { role: 'user' | 'assistant'; text: string; ts: number; acts?: any[] }
@@ -75,6 +75,8 @@ export async function boot() {
 
 /* ---------- changes ---------- */
 const swap = <T extends { id: string }>(a: T[], r: T): T[] => (a.some((x) => x.id === r.id) ? a.map((x) => (x.id === r.id ? r : x)) : [r, ...a]);
+/** The name of the piece also stands in its text. */
+export const named = (text: string, title: string) => (/^title:/im.test(text) ? text.replace(/^title:.*$/im, () => 'title: ' + title) : 'title: ' + title + '\n' + text);
 export async function savePiece(p: PieceRec) { await db.put('pieces', p); pieces.value = swap(pieces.value, { ...p }); }
 export async function addPiece(title: string, text: string, o: Partial<PieceRec> = {}): Promise<PieceRec> { const p: PieceRec = { id: newId('p'), title, text, ts: Date.now(), ...o }; await savePiece(p); setCur(p.id); if (p.src) await patchSource(p.src, { pid: p.id, status: 'read', err: '' }); return p; }
 export async function removePiece(id: string) { const p = pieceById(id); await db.del('pieces', id); pieces.value = pieces.value.filter((x) => x.id !== id); if (p?.src) await removeSource(p.src); if (curPiece.value === id) setCur(pieces.value[0]?.id || null); }

@@ -29,6 +29,7 @@ const barsAr = (a: number, b: number) => (a === b ? 'المازورة ' + (a + 1
 
 /** The drill that treats one finding, written with the notes of the piece. Tuning faults of open strings have none: the tuner treats them. */
 export function drillFor(f: Finding, p: Piece, o: { pid?: string | null; aid?: string | null; bpm: number; now?: number }): Drill | null {
+  if (f.data.key) return null; // a sign to be checked on the sheet, not a fault to be practised
   const now = o.now ?? Date.now(), base = o.bpm, F: Meter = [4, 4], clamp = (m: number) => Math.max(0, Math.min(p.measures.length - 1, m));
   const mk = (kind: DrillKind, title: string, how: string[], text: string, rest: Partial<Drill> & Pick<Drill, 'goal'>): Drill => ({ id: 'd' + now.toString(36) + f.id + Math.abs([...(title + f.kind)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)).toString(36).slice(0, 4), ts: now, kind, from: f.kind, title, why: f.title + '. ' + f.detail, how, text, pid: o.pid ?? null, aid: o.aid ?? null, bars: f.bars, start: r5(base * 0.6), target: r5(base), step: 5, bpm: r5(base * 0.6), reps: 5, status: 'new', tries: [], ...rest });
   const T = { metric: 'timing' as const, min: 90, ar: 'توقيت 90 من 100' };
