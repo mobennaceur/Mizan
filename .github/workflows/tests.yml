@@ -1,0 +1,32 @@
+name: Acceptance tests
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  acceptance:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, browser: chromium, tests: '' }
+          # the engine of Safari. The microphone and two phones at once are tested in Chromium only
+          - { os: macos-latest, browser: webkit, tests: install screens files player film places exercises saved comparing progress claude }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env: { MIZAN_BROWSER: "${{ matrix.browser }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.13' }
+      - run: npm ci && npm run build
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - if: runner.os == 'macOS'
+        run: brew install ffmpeg
+      - run: pip install playwright numpy pillow && playwright install --with-deps ${{ matrix.browser }}
+      - run: python test/e2e/accept.py ${{ matrix.tests }}
