@@ -77,9 +77,10 @@ final class Install: XCTestCase {
     let first = with(app, "أضف أول مقطوعة").waitForExistence(timeout: 20); shot("after-entrance"); XCTAssertTrue(first, "the first page does not open after the entrance: " + texts(app)); if first { say("an account was made in the installed copy, and the first page is open") }
   }
   func field(_ app: XCUIApplication) -> XCUIElement { app.webViews.textFields["السرعة"].firstMatch }
-  func speed(_ app: XCUIApplication) -> String { String(describing: app.webViews.textFields["السرعة"].firstMatch.value ?? "") }
+  /// The page is drawn anew when it opens; its field is asked for its value only once it stands there.
+  func speed(_ app: XCUIApplication) -> String { let f = field(app); for _ in 0..<4 { if f.waitForExistence(timeout: 6) { rest(0.6); if f.exists { return String(describing: f.value ?? "") } } }; tree(app, "no-speed"); shot("no-speed"); XCTFail("the field with the speed is gone: " + texts(app)); return "" }
   func type(_ app: XCUIApplication, _ s: String) {
-    app.webViews.textFields["السرعة"].firstMatch.tap(); rest(1.5); if s == "100" { shot("keypad") }
+    guard field(app).waitForExistence(timeout: 10) else { return }; field(app).tap(); rest(1.5); if s == "100" { shot("keypad") }
     for c in s { let k = app.keys[String(c)]; if k.waitForExistence(timeout: 3) { k.tap() } else { app.typeText(String(c)) } }
     if let d = find(app, ["Done", "selected", "checkmark"], 4) { d.tap() } else { tree(app, "keyboard"); app.webViews.staticTexts["المترونوم"].firstMatch.tap() }; rest(1)
   }
