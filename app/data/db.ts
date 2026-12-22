@@ -6,6 +6,13 @@ export const STORES: Store[] = ['pieces', 'psrc', 'vmeta', 'vblob', 'analyses', 
 export const SYNCED: Store[] = ['pieces', 'psrc', 'vmeta', 'analyses', 'sessions', 'drills', 'rhythms', 'kv'];
 const NAME = 'mizan-archive', VERSION = 3;
 type Rec = { id: string; upd?: number; [k: string]: any };
+/* Some WebKit sessions keep records but refuse files inside them. There a file is kept as its bytes, and given back as a file. */
+type Bytes = { __b: ArrayBuffer; t: string; n?: string };
+const isFile = (v: any): v is Blob => typeof Blob !== 'undefined' && v instanceof Blob, holds = (v: any): boolean => isFile(v) || (Array.isArray(v) && v.some(isFile));
+const flat = async (v: any): Promise<any> => (isFile(v) ? ({ __b: await v.arrayBuffer(), t: v.type, n: (v as File).name } as Bytes) : Array.isArray(v) && v.some(isFile) ? Promise.all(v.map(flat)) : v);
+const full = (v: any): any => (v && v.__b instanceof ArrayBuffer ? (v.n ? new File([v.__b], v.n, { type: v.t }) : new Blob([v.__b], { type: v.t })) : Array.isArray(v) && v.some((x) => x?.__b instanceof ArrayBuffer) ? v.map(full) : v);
+const revive = (r: any): any => { if (r && typeof r === 'object') for (const k of Object.keys(r)) { const v = full(r[k]); if (v !== r[k]) r[k] = v; } return r; };
+let bytesOnly = false;
 const mem = new Map<Store, Map<string, Rec>>(STORES.map((s) => [s, new Map()]));
 let idb: IDBDatabase | null = null, opening: Promise<'idb' | 'memory'> | null = null;
 
@@ -30,11 +37,15 @@ export const db = {
   },
   async put(s: Store, r: any, quiet = false): Promise<void> {
     await db.init(); if (!quiet && SYNCED.includes(s)) r.upd = Date.now();
-    if (!idb) mem.get(s)!.set(r.id, r); else await db.tx(s, 'readwrite', (o) => { o.put(r); }); if (!quiet) db.onPut?.(s, r);
+    if (!idb) mem.get(s)!.set(r.id, r); else {
+      const F = Object.keys(r).filter((k) => holds(r[k])), write = (x: any) => db.tx(s, 'readwrite', (o) => { o.put(x); }), asBytes = async () => { const x = { ...r }; for (const k of F) x[k] = await flat(r[k]); await write(x); };
+      if (!F.length) await write(r); else if (bytesOnly) await asBytes(); else try { await write(r); } catch (e: any) { if (/quota/i.test(e?.name || '')) throw e; await asBytes(); bytesOnly = true; }
+    }
+    if (!quiet) db.onPut?.(s, r);
   },
   async patch(s: Store, id: string, p: any, quiet = false): Promise<any | null> { const r = await db.get(s, id); if (!r) return null; const q = { ...r, ...p }; await db.put(s, q, quiet); return q; },
-  async get(s: Store, id: string): Promise<any | null> { await db.init(); if (!idb) return mem.get(s)!.get(id) || null; return (await db.tx<any>(s, 'readonly', (o) => o.get(id))) ?? null; },
-  async all(s: Store): Promise<any[]> { await db.init(); if (!idb) return [...mem.get(s)!.values()]; return (await db.tx<any[]>(s, 'readonly', (o) => o.getAll())) || []; },
+  async get(s: Store, id: string): Promise<any | null> { await db.init(); if (!idb) return mem.get(s)!.get(id) || null; return revive(await db.tx<any>(s, 'readonly', (o) => o.get(id))) ?? null; },
+  async all(s: Store): Promise<any[]> { await db.init(); if (!idb) return [...mem.get(s)!.values()]; return ((await db.tx<any[]>(s, 'readonly', (o) => o.getAll())) || []).map(revive); },
   async ids(s: Store): Promise<string[]> { await db.init(); if (!idb) return [...mem.get(s)!.keys()]; return ((await db.tx<any[]>(s, 'readonly', (o) => o.getAllKeys())) || []) as string[]; },
   async del(s: Store, id: string, quiet = false): Promise<void> { await db.init(); const old = !quiet && db.onDel ? await db.get(s, id) : null; if (!idb) mem.get(s)!.delete(id); else await db.tx(s, 'readwrite', (o) => { o.delete(id); }); if (old) db.onDel?.(s, id, old); },
   async wipe(): Promise<void> { await db.init(); for (const s of STORES) { if (!idb) mem.get(s)!.clear(); else await db.tx(s, 'readwrite', (o) => { o.clear(); }); } },

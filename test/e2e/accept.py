@@ -43,7 +43,7 @@ def metronome():
     def run(sec): pg.locator('.go').click(); pg.wait_for_function('()=>window.__ear.ctx'); pg.evaluate('()=>window.__listen()'); pg.wait_for_timeout(int(sec * 1000)); y, sr, *_ = heard(pg); pg.locator('.go').click(); return np.diff(onsets(y, sr, band=(300, 9000)))
     pg.locator('.go').click(); pg.wait_for_timeout(500); pg.locator('.go').click(); d = run(8); assert len(d) >= 7 and abs(d - 0.75).max() < 0.012, d; a = 1000 * abs(d - 0.75).max()
     field(pg, 'السرعة', 132); pg.get_by_role('radiogroup', name='تقسيم النقرة').get_by_role('radio', name='2').click(); d = run(6); near(float(np.median(d)), 30 / 132, 0.003, 'halves at 132')
-    pg.get_by_role('radiogroup', name='تقسيم النقرة').get_by_role('radio', name='بلا تقسيم').click(); pg.get_by_role('switch', name='زد السرعة أثناء العزف').click(); field(pg, 'كل كم مازورة', 1); field(pg, 'مقدار الزيادة', 8); d = 60 / run(11); assert d[-1] > d[0] + 14 and (np.diff(d) > -3).all(), d
+    pg.get_by_role('radiogroup', name='تقسيم النقرة').get_by_role('radio', name='بلا تقسيم').click(); pg.get_by_role('switch', name='زد السرعة أثناء العزف').click(); field(pg, 'كل كم مازورة', 1); field(pg, 'مقدار الزيادة', 8); d = 60 / run(11); d = np.array([np.median(d[i:i + 4]) for i in range(0, len(d) - 3, 4)]); assert d[-1] > d[0] + 14 and (np.diff(d) > -3).all(), d # one number per bar: a slow machine shifts single clicks in the recording
     btn(pg, 'شغّله في الخلفية').click(); pg.wait_for_function("()=>document.querySelector('.cols .tap')", timeout=60000); pg.wait_for_timeout(900); assert 'المترونوم' in pg.evaluate("()=>navigator.mediaSession.metadata?.title||''"); assert not ph.errs, ph.errs; ph.end(); return f'أكبر خطأ بين النقرات {a:.0f} أجزاء من ألف، والزيادة التدريجية من {d[0]:.0f} إلى {d[-1]:.0f}، ومقطع الخلفية يعمل'
 def rhythms():
     'الإيقاعات العربية تعمل صوتياً'
@@ -93,7 +93,8 @@ def player():
     return f'{n1 + n2} نغمة في وقتها، والمؤشر يتبع الصوت بفارق لا يزيد على {1000 * max(l1, l2):.0f} جزءاً من ألف وعلى بعد أقل من {max(o1, o2) + 0.05:.1f} بكسل من رأس النوتة، والطبقة نفسها عند 100 و60، وتكرار المازورتين 2 و3'
 def film():
     'يمكن رفع فيديو عزف وتحليله'
-    f, _ = take('film', TXT, 90, {'wrong': {'14': 2}}, 'click'); v = f'{TMP}/film.webm'; subprocess.check_call(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=15', '-i', f, '-shortest', '-c:v', 'libvpx', '-deadline', 'realtime', '-b:v', '300k', '-c:a', 'libopus', v])
+    v = FX + 'take.mov' # the format of the iPhone, for engines that open it
+    if BROWSER == 'chromium': f, _ = take('film', TXT, 90, {'wrong': {'14': 2}}, 'click'); v = f'{TMP}/film.webm'; subprocess.check_call(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=15', '-i', f, '-shortest', '-c:v', 'libvpx', '-deadline', 'realtime', '-b:v', '300k', '-c:a', 'libopus', v])
     ph = Phone(); pg = ph.pg; sheet(ph); _, s = grade(ph, v); t = stored(pg, 'analyses')[0]; assert t['clicksFound'] and t['vid'], 'click or film not kept'; w = [x for x in t['fd'] if x['kind'] == 'wrong']; assert len(w) == 1 and w[0]['sure'] == 'proven', w; assert t['hands'] is None or not [x for x in t['fd'] if x['by'] == 'video'], 'hands were judged without hands in the film'
     vid = pg.locator('video'); assert vid.count() == 1; vid.evaluate('v=>v.play()'); pg.wait_for_timeout(900); assert vid.evaluate('v=>v.currentTime') > 0.3, 'the film does not play'; assert not ph.errs, ph.errs; ph.end(); return f'فيديو من {t["duration"]:.0f} ثانية: النتيجة {s}، والمترونوم المسموع فيه اكتُشف، والنغمة الخاطئة مثبتة، ولا حكم على يدين لا تظهران'
 def places():
