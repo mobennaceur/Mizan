@@ -1,10 +1,11 @@
 /* Single pictures out of a film, for the still in the lists and for the hands.
    What an iPhone needs, found by trying (test/ios/selfcheck.js keeps checking it): the file must say what it is; the film must be in the page, loaded and run for an instant
    before the first jump; a film that once fails to jump never recovers and is opened anew; and the picture can arrive a little after the phone reports the jump. */
+import { typed } from '../media.ts';
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export class Film {
   v!: HTMLVideoElement; private f: Blob; private u = ''; private tiny = document.createElement('canvas'); private seen = ''; private seenAt = -9;
-  constructor(f: Blob & { name?: string }) { const t = f.type || ''; this.f = /^video\//.test(t) ? f : f.slice(0, f.size, /\.webm$/i.test(f.name || '') ? 'video/webm' : /\.(mp4|m4v)$/i.test(f.name || '') ? 'video/mp4' : 'video/quicktime'); this.tiny.width = 32; this.tiny.height = 18; }
+  constructor(f: Blob & { name?: string }) { this.f = typed(f); this.tiny.width = 32; this.tiny.height = 18; }
   private ev(n: string, ms: number) { const v = this.v; return new Promise<boolean>((r) => { const t = setTimeout(() => r(false), ms), end = (ok: boolean) => () => { clearTimeout(t); r(ok); }; v.addEventListener(n, end(true), { once: true }); v.addEventListener('error', end(false), { once: true }); }); }
   private drop() { const v = this.v; if (!v) return; v.pause(); v.removeAttribute('src'); v.load(); v.remove(); URL.revokeObjectURL(this.u); }
   /** Opens the film, or opens it anew. False when this phone cannot show it. */

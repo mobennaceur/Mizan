@@ -9,6 +9,7 @@ import { TUNINGS, coursesOf } from '../engine/tuner.ts';
 import type { TakeRec, Session, SessionKind } from '../engine/progress.ts';
 import type { Drill } from '../engine/drills.ts';
 import type { DayPlan } from '../engine/plan.ts';
+import { typed } from './media.ts';
 
 export interface PieceRec { id: string; title: string; text: string; src?: string | null; ts: number; upd?: number; rhythm?: string; bpm?: number; map?: any; zones?: { from: number; to: number; f: number }[]; kind?: string }
 export interface SourceRec { id: string; sig: string; name: string; size: number; type: string; kind: string; pages: Blob[]; thumb: string; w: number; h: number; pid: string | null; status: string; err: string; ts: number; upd?: number; cloud?: { pages: string[] } }
@@ -85,7 +86,7 @@ export async function saveTake(t: TakeRec) { await db.put('analyses', t); takes.
 export async function removeTake(id: string) { const t = takes.value.find((x) => x.id === id); await db.del('analyses', id); takes.value = takes.value.filter((x) => x.id !== id); if (t?.vid && !takes.value.some((x) => x.vid === t.vid)) await removeVideo(t.vid); }
 export async function saveVideo(file: Blob & { name?: string; lastModified?: number }, info: { duration: number; poster: string; name?: string }): Promise<string> {
   const sig = [file.name || info.name || 'rec', file.size, file.lastModified || 0].join('|'), known = videos.value.find((v) => v.sig === sig); if (known) return known.id; const id = newId('v');
-  await db.put('vblob', { id, blob: file }, true); const m: VideoRec = { id, sig, name: file.name || info.name || 'تسجيل', size: file.size, type: file.type || '', duration: info.duration, poster: info.poster, ts: Date.now() }; try { await db.put('vmeta', m); } catch (e) { await db.del('vblob', id, true).catch(() => {}); throw e; } videos.value = [m, ...videos.value]; return id;
+  const blob = typed(file); await db.put('vblob', { id, blob }, true); const m: VideoRec = { id, sig, name: file.name || info.name || 'تسجيل', size: file.size, type: blob.type, duration: info.duration, poster: info.poster, ts: Date.now() }; try { await db.put('vmeta', m); } catch (e) { await db.del('vblob', id, true).catch(() => {}); throw e; } videos.value = [m, ...videos.value]; return id;
 }
 export async function removeVideo(id: string) { await db.del('vblob', id, true); await db.del('vmeta', id); videos.value = videos.value.filter((v) => v.id !== id); }
 export const remote = { fetchFile: null as null | ((id: string) => Promise<Blob>) };

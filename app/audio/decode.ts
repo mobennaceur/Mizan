@@ -2,6 +2,7 @@
 import { pcmToMono, soundTrack } from '../../engine/import/mp4audio.ts';
 import { ac, unlock } from './core.ts';
 import { Film } from '../vision/frames.ts';
+import { typed } from '../media.ts';
 export interface Sound { pcm: Float32Array; sr: number; seconds: number; how: 'track' | 'file' | 'live'; offset: number }
 const mono = (b: AudioBuffer): Float32Array => { const n = b.length, c = b.numberOfChannels, y = new Float32Array(n); for (let k = 0; k < c; k++) { const d = b.getChannelData(k); for (let i = 0; i < n; i++) y[i] += d[i] / c; } return y; };
 async function dec(ab: ArrayBuffer, rate: number): Promise<AudioBuffer> { const O = (globalThis as any).OfflineAudioContext || (globalThis as any).webkitOfflineAudioContext, c = new O(1, 1, rate); return new Promise((res, rej) => { try { const p = c.decodeAudioData(ab, res, (e: any) => rej(e || new Error('decode'))); p?.then?.(res, rej); } catch (e) { rej(e); } }); }
@@ -13,7 +14,7 @@ export async function decodeFile(f: Blob & { name?: string }, stage: (t: string,
 }
 /** Last resort when the browser cannot open the sound directly: play the file silently and collect it. */
 async function live(f: Blob, onP: (p: number) => void): Promise<Sound> {
-  const c = await unlock(), v = document.createElement('video'), u = URL.createObjectURL(f); v.playsInline = true; v.src = u; const chunks: Float32Array[] = [];
+  const c = await unlock(), v = document.createElement('video'), u = URL.createObjectURL(typed(f)); v.playsInline = true; v.src = u; const chunks: Float32Array[] = [];
   try { await new Promise<void>((res, rej) => { const bad = () => rej(new Error('تعذّر فتح هذا الملف. جرّب فيديو من ألبوم الآيفون أو ملف صوت بصيغة m4a أو mp3 أو wav.')); v.onerror = bad; const src = c.createMediaElementSource(v), sp = c.createScriptProcessor(4096, 1, 1), z = c.createGain(); z.gain.value = 0; src.connect(sp); sp.connect(z); z.connect(c.destination); sp.onaudioprocess = (e) => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); v.ontimeupdate = () => onP(v.currentTime / (v.duration || 1)); v.onended = () => { sp.disconnect(); src.disconnect(); res(); }; v.play().catch(bad); }); } finally { URL.revokeObjectURL(u); }
   const n = chunks.reduce((a, x) => a + x.length, 0), pcm = new Float32Array(n); let o = 0; chunks.forEach((x) => { pcm.set(x, o); o += x.length; }); if (!n) throw new Error('لا يوجد صوت في هذا الملف.'); return { pcm, sr: ac().sampleRate, seconds: n / ac().sampleRate, how: 'live', offset: 0 };
 }

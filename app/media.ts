@@ -1,0 +1,3 @@
+/* Safari opens a film or a sound only when the file says what it is. Files from some apps come without that, so it is read from the name. */
+const KIND: Record<string, string> = { mov: 'video/quicktime', qt: 'video/quicktime', mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', '3gp': 'video/3gpp', m4a: 'audio/mp4', aac: 'audio/aac', mp3: 'audio/mpeg', wav: 'audio/wav', caf: 'audio/x-caf', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac', aif: 'audio/aiff', aiff: 'audio/aiff' };
+export function typed(f: Blob & { name?: string }, or = 'video/quicktime'): Blob { return f.type && f.type !== 'application/octet-stream' ? f : f.slice(0, f.size, KIND[(f.name || '').split('.').pop()!.toLowerCase()] || or); }
