@@ -3,7 +3,7 @@
    Middle Eastern Rhythm List, Play Darbuka library), 'meter' = the meter is documented and the strokes are a plain teaching form on it,
    'draft' = a first form still to be corrected by ear. Nothing is presented as documented when it is not. */
 import { TPQ, type Meter, type Piece, performance, barTicksOf } from './score.ts';
-import { INSTRUMENTS, instById, type InstId, rng, renderStroke } from './percussion.ts';
+import { INSTRUMENTS, instById, type InstId, rng, renderStroke, soft } from './percussion.ts';
 
 export type Region = 'mashriq' | 'muwashshah' | 'tunisia' | 'algeria' | 'morocco' | 'mine';
 export type Source = 'doc' | 'meter' | 'draft' | 'user';
@@ -225,7 +225,7 @@ export function humanize(cycle: number, k: number): { dv: number; dt: number } {
 }
 
 /** Renders whole cycles to one mono buffer. Used by the background loop and by the tests. */
-export function renderRhythm(r: Iqa, bpm: number, cycles: number, fs: number, opt: RenderOpt & { human?: boolean; tail?: boolean } = {}): Float32Array {
+export function renderRhythm(r: Iqa, bpm: number, cycles: number, fs: number, opt: RenderOpt & { human?: boolean; tail?: boolean; vol?: number } = {}): Float32Array {
   const spt = 60 / toQuarterBpm(r, bpm) / TPQ, C = cycleTicks(r), hits = hitsOf(r, opt);
   const total = Math.round(C * cycles * spt * fs), y = new Float32Array(total + (opt.tail ? fs : 0));
   const cache = new Map<string, Float32Array | null>();
@@ -233,11 +233,10 @@ export function renderRhythm(r: Iqa, bpm: number, cycles: number, fs: number, op
     const key = h.inst + h.s; if (!cache.has(key)) cache.set(key, renderStroke(h.inst, h.s, fs));
     const s = cache.get(key); if (!s) return;
     const hu = opt.human === false ? { dv: 1, dt: 0 } : humanize(c, k);
-    const at = Math.round((c * C + h.o) * spt * fs + (c + k === 0 ? 0 : hu.dt * fs)), g = h.v * hu.dv * instById(h.inst).gain * 0.6;
+    const at = Math.round((c * C + h.o) * spt * fs + (c + k === 0 ? 0 : hu.dt * fs)), g = h.v * hu.dv * instById(h.inst).gain;
     for (let i = 0; i < s.length; i++) { let q = at + i; if (q < 0) continue; if (q >= y.length) { if (opt.tail) break; q %= y.length; } y[q] += s[i] * g; }
   });
-  let pk = 0; for (let i = 0; i < y.length; i++) pk = Math.max(pk, Math.abs(y[i]));
-  if (pk > 0.97) for (let i = 0; i < y.length; i++) y[i] *= 0.97 / pk;
+  const vol = opt.vol ?? 0.6; for (let i = 0; i < y.length; i++) y[i] = soft(y[i]) * vol;
   return y;
 }
 

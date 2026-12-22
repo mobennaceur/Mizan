@@ -3,7 +3,7 @@ import { type ComponentChildren, type JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { Icon } from './icons.tsx';
-import { back, onBack } from '../nav.ts';
+import { back, onBack, route } from '../nav.ts';
 import { type Page, blobOf } from '../data/vault.ts';
 export { Icon };
 type Kids = { children?: ComponentChildren };
@@ -74,7 +74,9 @@ export const closeSheet = () => { const s = sheet.value; sheet.value = null; s?.
 export function toast(t: string, ms = 3400, act?: { ar: string; go: () => void }) { toastMsg.value = { t, k: Date.now(), act }; clearTimeout(tt); tt = setTimeout(() => { toastMsg.value = null; }, ms); }
 export const ask = (title: string, text: string, yes: string, danger = false) => new Promise<boolean>((res) => { let done = false; const end = (v: boolean) => { if (done) return; done = true; sheet.value = null; res(v); }; openSheet(title, () => <div class="stack"><p class="lead">{text}</p><div class="btns"><Btn kind={danger ? 'bad' : 'main'} onClick={() => end(true)}>{yes}</Btn><Btn kind="quiet" onClick={() => end(false)}>إلغاء</Btn></div></div>, { onClose: () => end(false) }); });
 export function Overlay() {
-  const s = sheet.value, t = toastMsg.value, ref = useRef<HTMLDivElement>(null), y0 = useRef<number | null>(null), [dy, setDy] = useState(0);
+  const s = sheet.value, t = toastMsg.value, at = route.value.key, ref = useRef<HTMLDivElement>(null), y0 = useRef<number | null>(null), [dy, setDy] = useState(0);
+  // what was said about one page leaves with it; what is said while the page changes, and what still has a button, stays
+  useEffect(() => { const m = toastMsg.value; if (m && !m.act && Date.now() - m.k > 700) toastMsg.value = null; }, [at]);
   useEffect(() => { if (!s) return; const last = document.activeElement as HTMLElement | null; ref.current?.focus(); setDy(0); const off = onBack(() => { closeSheet(); return true; }), key = (e: KeyboardEvent) => { if (e.key === 'Escape') closeSheet(); if (e.key !== 'Tab' || !ref.current) return; const L = [...ref.current.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex="0"]')].filter((x) => !(x as any).disabled && x.tabIndex >= 0 && x.getClientRects().length), a = document.activeElement; if (!L.length) return; if (e.shiftKey ? a === L[0] || a === ref.current : a === L[L.length - 1]) { e.preventDefault(); L[e.shiftKey ? L.length - 1 : 0].focus(); } }; document.addEventListener('keydown', key); document.body.classList.add('held'); return () => { off(); document.removeEventListener('keydown', key); document.body.classList.remove('held'); try { last?.focus?.({ preventScroll: true }); } catch { /* gone */ } }; }, [s]);
   return <>{s && <div class="veil" onClick={(e) => e.target === e.currentTarget && closeSheet()}><div class={cx('sheet', s.full && 'full')} role="dialog" aria-modal="true" aria-label={s.title} tabIndex={-1} ref={ref} style={dy ? { transform: `translateY(${dy}px)`, transition: 'none' } : undefined}>
     <div class="grab" onPointerDown={(e) => { y0.current = e.clientY; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }} onPointerMove={(e) => { if (y0.current != null) setDy(Math.max(0, e.clientY - y0.current)); }} onPointerUp={() => { if (dy > 90) closeSheet(); y0.current = null; setDy(0); }}><i /></div>

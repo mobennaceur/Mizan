@@ -148,6 +148,10 @@ export function renderStroke(inst: string, stroke: string, fs: number, variant =
   return y;
 }
 
+/** Several drums struck together peak far higher than they sound. This curve rounds those peaks, so the drums stay as loud to the ear
+    and never push the oud down in the common limiter. The live sound and the rendered tracks go through the same curve. */
+export const soft = (x: number): number => 0.9 * Math.tanh(x / 0.8);
+
 /* ---------- metronome voices ---------- */
 export type ClickVoice = 'wood' | 'click' | 'bell' | 'riqq' | 'darbuka';
 export const CLICK_VOICES: { id: ClickVoice; ar: string }[] = [

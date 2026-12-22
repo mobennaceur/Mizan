@@ -171,6 +171,7 @@ def practice():
     assert tone['عود تركي'] > tone['عود شرقي'] + 2, tone; say.append('ثلاثة أعواد يُسمع اختلافها')
     # 8. the choices are still there the next time
     ph.go('train/' + pid); field(pg, 'السرعة', 96); pg.get_by_role('radio', name='المترونوم والإيقاع معاً').click(); pg.wait_for_timeout(700); pg.reload(); pg.wait_for_selector('.mode', timeout=60000); pg.wait_for_timeout(300); assert pg.get_by_role('radio', name='المترونوم والإيقاع معاً').get_attribute('aria-checked') == 'true' and 'سماعي ثقيل مع المترونوم' in pg.locator('.where').inner_text() and 'سرعة 96' in pg.locator('.where').inner_text(), pg.locator('.where').inner_text()
+    btn(pg, 'درّبني على المازورات 2 إلى 3').click(); pg.wait_for_timeout(500); assert '#/trainer/' in pg.url and pg.get_by_role('radio', name='الاثنان معاً', exact=True).get_attribute('aria-checked') == 'true' and pg.locator('h1').inner_text() == 'المازورات 2 إلى 3', (pg.url, pg.locator('h1').inner_text())
     # 9. the same for files of notes
     pg.evaluate(TAP)
     for f in ('walk.musicxml', 'walk.mid'):

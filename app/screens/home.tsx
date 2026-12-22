@@ -8,6 +8,8 @@ import { InstallCard, inBrowser } from '../ui/install.tsx';
 import { curPiece, goals, pieceById, pieces, scoreOf, sessions, settings, sources, takes, plan } from '../store.ts';
 import { me } from '../data/accounts.ts';
 import { factsOf } from '../look.ts';
+import { unlock } from '../audio/core.ts';
+import { Trio, planAr } from './practice.tsx';
 import { again, archive, checkGoals, follow, freshPlan, levels, makePlan, proofs, shareOf } from '../plans.ts';
 import { AIM_AR, type DayPlan } from '../../engine/plan.ts';
 import { GOAL_AR, ratio, reached } from '../../engine/goals.ts';
@@ -34,7 +36,7 @@ function Today({ p }: { p: DayPlan | null }) {
 }
 function Now({ id }: { id: string }) {
   const p = pieceById(id)!, f = factsOf(p), src = sources.value.find((s) => s.id === p.src), T = takes.value.filter((t) => t.pid === id && !t.drill), best = T.length ? Math.max(...T.map((t) => t.sm.score)) : null, score = scoreOf(p);
-  return <Card title="مقطوعتك الحالية" cls="w2" side={pieces.value.length > 1 ? <Btn small kind="quiet" onClick={() => go('pieces')}>غيّرها</Btn> : undefined}><button type="button" class="rowb" onClick={() => go('card/' + id)}><Cover src={src} piece={score} /><span class="mid"><b>{p.title}</b><span class="sub">{[f.maqam?.ar, best != null ? 'أفضل نتيجة ' + best : 'لم تُقيَّم بعد'].filter(Boolean).join('، ')}</span></span></button>{score && score.measures.length > 0 && <Peek piece={score} />}<div class="btns" style={{ marginTop: 'auto' }}><Btn icon="play" onClick={() => go('piece/' + id)}>اعزف معها</Btn><Btn icon="video" onClick={() => go('studio?pid=' + id)}>قيّم عزفي</Btn></div></Card>;
+  return <Card title="مقطوعتك الحالية" cls="w2" side={pieces.value.length > 1 ? <Btn small kind="quiet" onClick={() => go('pieces')}>غيّرها</Btn> : undefined}><button type="button" class="rowb" onClick={() => go('card/' + id)}><Cover src={src} piece={score} /><span class="mid"><b>{p.title}</b><span class="sub">{[f.maqam?.ar, best != null ? 'أفضل نتيجة ' + best : 'لم تُقيَّم بعد'].filter(Boolean).join('، ')}</span></span></button>{score && score.measures.length > 0 && <><Peek piece={score} /><Trio id={id} /><p class="small dimt">{planAr(p)}</p></>}<div class="btns" style={{ marginTop: 'auto' }}>{score && score.measures.length > 0 && <Btn icon="play" onClick={() => { unlock(); go('piece/' + id + '?go=1'); }}>ابدأ التدريب</Btn>}<Btn icon="video" onClick={() => go('studio?pid=' + id)}>قيّم عزفي</Btn></div></Card>;
 }
 /** The first page of the sheet, small; a drawn sheet when the piece came from a file. */
 export const Cover = ({ src, piece, w = 48, h = 60 }: { src?: { thumb: string } | null; piece?: Piece | null; w?: number; h?: number }) => (src?.thumb ? <img src={src.thumb} alt="" width={w} height={h} style={{ objectFit: 'cover', objectPosition: 'top', background: 'var(--page)', borderRadius: '6px', flex: 'none' }} /> : piece?.measures.length ? <Mini piece={piece} w={w} h={h} /> : <span style={{ width: w + 'px', height: h + 'px', flex: 'none', display: 'grid', placeItems: 'center', background: 'var(--well)', color: 'var(--gold)', borderRadius: '6px' }}><Icon n="note" s={Math.min(30, w * 0.52)} /></span>);

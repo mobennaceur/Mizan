@@ -30,9 +30,9 @@ for (const [name, o] of [['with a metronome', { click: true }], ['without any re
   assert.ok(s.t95 < (o.drum ? 18 : 14), 'onset p95 ' + s.t95); // a drum struck a few thousandths before the note hides part of its attack
   assert.ok(s.c90 < 4, 'cents p90 ' + s.c90);
 });
-test('over a rhythm louder than the oud: strokes under a dum are still heard, and no drum is taken for a mistake', async () => {
+test('over a rhythm as loud as the oud: strokes under a dum are still heard, and no drum is taken for a mistake', async () => {
   let notes = 0, missT = 0, missOk = 0, wrT = 0, wrOk = 0; for (const [k, id] of ['baladi', 'saidi', 'tn_fazzani', 'samai_thaqil'].entries()) {
-    const q = rhythmById(id)!, p = randomPiece(41 + k, 10), perf = performance(p), s = simulate(perf, { bpm: 90, seed: 71 + k, missP: 0.05, wrongP: 0.05, extraP: 0.06, jitter: 0.01 }), y = Float32Array.from(s.y), r = renderRhythm(q, fromQuarterBpm(q, 90), 40, s.fs, { human: true }), top = (a: Float32Array) => a.reduce((m, v) => Math.max(m, Math.abs(v)), 0), g = (1.5 * top(y)) / top(r);
+    const q = rhythmById(id)!, p = randomPiece(41 + k, 10), perf = performance(p), s = simulate(perf, { bpm: 90, seed: 71 + k, missP: 0.05, wrongP: 0.05, extraP: 0.06, jitter: 0.01 }), y = Float32Array.from(s.y), r = renderRhythm(q, fromQuarterBpm(q, 90), 40, s.fs, { human: true }), loud = (a: Float32Array) => Math.sqrt(a.reduce((m, v) => m + v * v, 0) / a.length), g = loud(y) / loud(r);
     for (let i = 0; i < r.length && s.fs + i < y.length; i++) y[s.fs + i] += r[i] * g; const a = await assess(y, s.fs, perf, { bpm: 90, meter: p.meter });
     s.truth.forEach((t) => { const n = a.notes[t.i]; notes++; if (t.miss) { missT++; if (n.miss) missOk++; } else assert.ok(!n.miss, id + ': note ' + t.i + ' was played but not heard'); if (t.wrong) { wrT++; if (n.wrong) wrOk++; } else if (!t.miss) assert.ok(!n.wrong, id + ': note ' + t.i + ' was right'); });
     a.extras.forEach((x) => assert.ok(s.extras.some((e) => Math.abs(x.t - e.t) < 0.06), id + ': a drum taken for a stroke at ' + x.t));

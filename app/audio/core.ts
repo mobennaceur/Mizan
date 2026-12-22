@@ -1,5 +1,5 @@
 /* One audio output for the whole app: the context, the instruments' samples (rendered once), and a little room. */
-import { type ClickVoice, type InstId, instById, renderClick } from '../../engine/percussion.ts';
+import { type ClickVoice, type InstId, instById, renderClick, soft } from '../../engine/percussion.ts';
 import { type Need, sound } from '../jobs.ts';
 import { work } from '../work.ts';
 import { toWav } from '../../engine/metronome.ts';
@@ -9,15 +9,17 @@ import { type Stroke, bendAt, courseOf, keyOf as nameOf, soundOf } from '../../e
 import { roomOf } from '../../engine/room.ts';
 
 export const native = (): any => { const c = (globalThis as any).Capacitor; return c?.isNativePlatform?.() ? c.Plugins : null; };
-let ctx: AudioContext | null = null, out: GainNode, dry: GainNode, wet: GainNode, conv: ConvolverNode, keep: HTMLAudioElement | null = null; const bufs = new Map<string, AudioBuffer>();
+let ctx: AudioContext | null = null, out: GainNode, dry: GainNode, wet: GainNode, conv: ConvolverNode, drums: GainNode, keep: HTMLAudioElement | null = null; const bufs = new Map<string, AudioBuffer>();
 export const bus: { oud: GainNode; perc: GainNode; click: GainNode } = {} as any;
 export function ac(): AudioContext {
   if (ctx) return ctx; const C = (globalThis as any).AudioContext || (globalThis as any).webkitAudioContext; ctx = new C({ latencyHint: 'interactive' }) as AudioContext; const c = ctx;
-  out = c.createGain(); const lim = c.createDynamicsCompressor(); lim.threshold.value = -5; lim.knee.value = 4; lim.ratio.value = 12; lim.attack.value = 0.002; lim.release.value = 0.12; out.connect(lim); lim.connect(c.destination);
+  out = c.createGain(); const lim = c.createDynamicsCompressor(); lim.threshold.value = -3; lim.knee.value = 3; lim.ratio.value = 16; lim.attack.value = 0.002; lim.release.value = 0.12; const post = c.createGain(); post.gain.value = 0.94; out.connect(lim); lim.connect(post); post.connect(c.destination);
   dry = c.createGain(); dry.connect(out); wet = c.createGain(); conv = c.createConvolver(); const [l, r] = roomOf(c.sampleRate), ir = c.createBuffer(2, l.length, c.sampleRate); ir.getChannelData(0).set(l); ir.getChannelData(1).set(r); conv.buffer = ir; wet.connect(conv); conv.connect(out);
-  for (const k of ['oud', 'perc', 'click'] as const) { const g = c.createGain(); bus[k] = g; g.connect(dry); if (k !== 'click') g.connect(wet); } levels(); return c;
+  for (const k of ['oud', 'perc', 'click'] as const) { const g = c.createGain(); bus[k] = g; if (k !== 'perc') g.connect(dry); if (k === 'oud') g.connect(wet); }
+  // the drums meet in one soft curve before their volume: loud attacks are rounded there and do not push the oud down in the limiter
+  const ws = c.createWaveShaper(), cv = new Float32Array(2049); for (let i = 0; i < 2049; i++) cv[i] = soft((i / 1024 - 1) * 4); ws.curve = cv; bus.perc.gain.value = 1 / 4; drums = c.createGain(); bus.perc.connect(ws); ws.connect(drums); drums.connect(dry); drums.connect(wet); levels(); return c;
 }
-export function levels() { if (!ctx) return; const s = settings.value, t = ctx.currentTime; out.gain.setTargetAtTime(s.volume, t, 0.03); wet.gain.setTargetAtTime(s.room * 1.5, t, 0.05); bus.perc.gain.setTargetAtTime(s.rhythmVol, t, 0.03); bus.click.gain.setTargetAtTime(s.clickVol, t, 0.03); bus.oud.gain.setTargetAtTime(1.45, t, 0.03); }
+export function levels() { if (!ctx) return; const s = settings.value, t = ctx.currentTime; out.gain.setTargetAtTime(s.volume, t, 0.03); wet.gain.setTargetAtTime(s.room * 1.5, t, 0.05); drums.gain.setTargetAtTime(s.rhythmVol, t, 0.03); bus.click.gain.setTargetAtTime(s.clickVol, t, 0.03); bus.oud.gain.setTargetAtTime(1.45, t, 0.03); }
 settings.subscribe(() => levels());
 /** Must run inside a tap. On iPhone it also lets sound through when the silent switch is on. */
 export async function unlock(): Promise<AudioContext> {
