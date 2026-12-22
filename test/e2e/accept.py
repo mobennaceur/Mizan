@@ -1,9 +1,10 @@
 """Acceptance tests on the built app, one per condition of the brief. Every number printed is measured in the running page.
-   npm run build && python3 test/e2e/accept.py [names]      needs: Python, playwright with Chromium, numpy, Pillow, ffmpeg
+   npm run build && python3 test/e2e/accept.py [names]      needs: Python, playwright with Chromium, numpy, Pillow, opencv, ffmpeg
    The sheet, the melody and the takes are made for the tests. Claude is replaced by a stand-in: these tests show that the app asks,
    sends and uses answers correctly, not how good Claude's answers are."""
 import os, subprocess, sys, time, traceback, wave, socket, atexit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import films
 from kit import *
 FX = os.path.join(ROOT, 'test/e2e/fixtures/'); TMP = tempfile.mkdtemp(prefix='mizan-'); TXT = open(FX + 'walk.txt', encoding='utf-8').read(); HEADS = json.load(open(os.path.join(ROOT, 'test/fixtures/walk.json')))['heads']
 PROCS = []; atexit.register(lambda: [p.terminate() for p in PROCS])
@@ -96,10 +97,15 @@ def player():
     return f'{n1 + n2} نغمة في وقتها، والمؤشر يتبع الصوت بفارق لا يزيد على {1000 * max(l1, l2):.0f} جزءاً من ألف وعلى بعد أقل من {max(o1, o2) + 0.05:.1f} بكسل من رأس النوتة، والطبقة نفسها عند 100 و60، وتكرار المازورتين 2 و3'
 def film():
     'يمكن رفع فيديو عزف وتحليله'
-    v = FX + 'take.mov' # the format of the iPhone, for engines that open it
-    if BROWSER == 'chromium': f, _ = take('film', TXT, 90, {'wrong': {'14': 2}}, 'click'); v = f'{TMP}/film.webm'; subprocess.check_call(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=15', '-i', f, '-shortest', '-c:v', 'libvpx', '-deadline', 'realtime', '-b:v', '300k', '-c:a', 'libopus', v])
-    ph = Phone(); pg = ph.pg; sheet(ph); _, s = grade(ph, v); t = stored(pg, 'analyses')[0]; assert t['clicksFound'] and t['vid'], 'click or film not kept'; w = [x for x in t['fd'] if x['kind'] == 'wrong']; assert len(w) == 1 and w[0]['sure'] == 'proven', w; assert t['hands'] is None or not [x for x in t['fd'] if x['by'] == 'video'], 'hands were judged without hands in the film'
-    vid = pg.locator('video'); assert vid.count() == 1; vid.evaluate('v=>v.play()'); pg.wait_for_timeout(900); assert vid.evaluate('v=>v.currentTime') > 0.3, 'the film does not play'; assert not ph.errs, ph.errs; ph.end(); return f'فيديو من {t["duration"]:.0f} ثانية: النتيجة {s}، والمترونوم المسموع فيه اكتُشف، والنغمة الخاطئة مثبتة، ولا حكم على يدين لا تظهران'
+    # a drawn player with two hands plays the take: the direction of every stroke is known
+    v = FX + 'take.mov'; T = json.load(open(FX + 'take.json')); n = FX + 'numbers.mov'
+    if BROWSER == 'chromium': v = f'{TMP}/film.webm'; n = f'{TMP}/numbers.webm'; w = ('-c:v', 'libvpx', '-deadline', 'realtime', '-b:v', '400k'); films.player(v, [(t, d) for t, d in zip(T['at'], T['dirs']) if t is not None], 45.6, take('film', TXT, 90, {'wrong': {'14': 2}, 'miss': [27], 'late': {'40': 0.16}, 'extra': [8], 'flat': {'33': -38}}, 'click')[0], codec=(*w, '-c:a', 'libopus')); films.numbered(n, codec=(*w, '-g', '30'))
+    ph = Phone(); pg = ph.pg; ph.go('home')
+    # the picture that comes out of a film is the one that was asked for
+    pics = pg.evaluate("""async ({b64, turned}) => { const f = new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))]), v = await window.__mizan.film(f), c = document.createElement('canvas'), out = []; await v.open(); c.width = v.w; c.height = v.h; const g = c.getContext('2d'); for (const t of [0.4, 3.21, 1.05, 7.7, 5.5, 5.533, 2.02, 6.6, 0.1]) { if (!(await v.at(t))) { out.push([t, -1]); continue; } await v.draw(g, c.width, c.height); let n = 0; for (let b = 0; b < 10; b++) { const x = 35 + (b % 5) * 60, y = 70 + (b > 4 ? 90 : 0), [X, Y] = turned ? [y, 320 - x] : [x, y]; if (g.getImageData(X, Y, 1, 1).data[0] > 128) n |= 1 << b; } out.push([t, n]); } v.close(); return out; }""", {'b64': base64.b64encode(open(n, 'rb').read()).decode(), 'turned': n.endswith('.mov')}); assert all(abs(k - t * 30) <= 1.01 for t, k in pics), f'pictures asked and given: {[(t, round(t * 30, 1), k) for t, k in pics]}'
+    sheet(ph); _, s = grade(ph, v); t = stored(pg, 'analyses')[0]; assert t['clicksFound'] and t['vid'], 'click or film not kept'; K = [x['kind'] for x in t['fd'] if x['by'] == 'audio']; assert {'wrong', 'miss', 'extra'} <= set(K), K
+    h = t['hands']; got = {int(i): d for i, d in h['strokes']}; ok = sum(T['dirs'][i] == d for i, d in got.items()); assert h['frames'] > 40 and len(got) >= 12 and ok >= 0.95 * len(got), f'hands: {h["frames"]} pictures, {len(got)} strokes, {ok} right, {h["unsaid"]}'; assert not [x for x in t['fd'] if x['by'] == 'video' and x['kind'] != 'repeat'], [x['title'] for x in t['fd'] if x['by'] == 'video']
+    vid = pg.locator('video'); assert vid.count() == 1; vid.evaluate('v=>v.play()'); pg.wait_for_timeout(900); assert vid.evaluate('v=>v.currentTime') > 0.3, 'the film does not play'; assert not ph.errs, ph.errs; ph.end(); return f'فيديو من {t["duration"]:.0f} ثانية: النتيجة {s}، والمترونوم المسموع فيه اكتُشف، والأخطاء المزروعة وُجدت، واتجاه الريشة صحيح في {ok} ضربة من {len(got)}'
 def places():
     'تظهر الأخطاء في مواضعها على النوطة'
     f, I = take('bad', TXT, 90, {'wrong': {'14': 2}, 'miss': [27], 'late': {'40': 0.16}, 'extra': [8], 'flat': {'33': -38}}); ph = Phone(); pg = ph.pg; sheet(ph); a, s = grade(ph, f); SHARED.update(ph=ph, a=a, sa=s)

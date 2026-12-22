@@ -41,4 +41,4 @@ startNav(); const root = document.getElementById('app')!; render(<App />, root);
 boot().then(async () => { await Promise.all([probeAi(), checkServer()]); await probeAi(); probeDrive(); await join(); fillMaps(); }).catch((e) => { console.error(e); if (!ready.value) failed.value = String(e?.message || e).slice(0, 160); });
 effect(() => { document.title = 'ميزان'; });
 if ('serviceWorker' in navigator && (document.documentElement.dataset.app === 'pwa')) window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
-(globalThis as any).__mizan = { go };
+(globalThis as any).__mizan = { go, film: async (f: Blob) => new (await import('./vision/frames.ts')).Film(f) }; // the second one for the tests on the iPhone

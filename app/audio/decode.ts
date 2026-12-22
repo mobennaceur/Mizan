@@ -1,6 +1,7 @@
 /* From a film or a sound file to samples. A film of the iPhone is large, so only its sound track is read. */
 import { pcmToMono, soundTrack } from '../../engine/import/mp4audio.ts';
 import { ac, unlock } from './core.ts';
+import { Film } from '../vision/frames.ts';
 export interface Sound { pcm: Float32Array; sr: number; seconds: number; how: 'track' | 'file' | 'live'; offset: number }
 const mono = (b: AudioBuffer): Float32Array => { const n = b.length, c = b.numberOfChannels, y = new Float32Array(n); for (let k = 0; k < c; k++) { const d = b.getChannelData(k); for (let i = 0; i < n; i++) y[i] += d[i] / c; } return y; };
 async function dec(ab: ArrayBuffer, rate: number): Promise<AudioBuffer> { const O = (globalThis as any).OfflineAudioContext || (globalThis as any).webkitOfflineAudioContext, c = new O(1, 1, rate); return new Promise((res, rej) => { try { const p = c.decodeAudioData(ab, res, (e: any) => rej(e || new Error('decode'))); p?.then?.(res, rej); } catch (e) { rej(e); } }); }
@@ -18,7 +19,6 @@ async function live(f: Blob, onP: (p: number) => void): Promise<Sound> {
 }
 /** Length and a still of a film, for the lists. */
 export async function filmInfo(f: Blob): Promise<{ duration: number; poster: string; w: number; h: number }> {
-  if (/^audio\//.test(f.type)) return { duration: 0, poster: '', w: 0, h: 0 }; const u = URL.createObjectURL(f), v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = u;
-  const ev = (n: string, ms: number) => new Promise<boolean>((r) => { const t = setTimeout(() => r(false), ms); v.addEventListener(n, () => { clearTimeout(t); r(true); }, { once: true }); v.addEventListener('error', () => { clearTimeout(t); r(false); }, { once: true }); });
-  try { if (!(await ev('loadedmetadata', 9000)) || !v.videoWidth) return { duration: isFinite(v.duration) ? v.duration : 0, poster: '', w: 0, h: 0 }; const w = v.videoWidth, h = v.videoHeight, d = v.duration, s = ev('seeked', 6000); v.currentTime = Math.min(3, d / 3); if (!(await s)) return { duration: d, poster: '', w, h }; const cv = document.createElement('canvas'), k = 320 / Math.max(w, h); cv.width = Math.round(w * k); cv.height = Math.round(h * k); cv.getContext('2d')!.drawImage(v, 0, 0, cv.width, cv.height); return { duration: d, poster: cv.toDataURL('image/jpeg', 0.62), w, h }; } catch { return { duration: 0, poster: '', w: 0, h: 0 }; } finally { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(u); }
+  const none = { duration: 0, poster: '', w: 0, h: 0 }; if (/^audio\//.test(f.type)) return none; const v = new Film(f);
+  try { if (!(await v.open(9000))) return { ...none, duration: v.duration }; const { w, h, duration } = v; if (!(await v.at(Math.min(3, duration / 3), 6000))) return { duration, poster: '', w, h }; const c = document.createElement('canvas'), k = 320 / Math.max(w, h); c.width = Math.round(w * k); c.height = Math.round(h * k); await v.draw(c.getContext('2d')!, c.width, c.height); return { duration, poster: c.toDataURL('image/jpeg', 0.62), w, h }; } catch { return none; } finally { v.close(); }
 }
