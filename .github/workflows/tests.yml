@@ -5,7 +5,7 @@ on:
     paths-ignore: ['**.md']
   workflow_dispatch:
 permissions: { contents: read }
-concurrency: { group: tests-${{ github.ref }}, cancel-in-progress: true } # only the newest version is tried
+concurrency: { group: "tests-${{ github.ref }}", cancel-in-progress: true } # only the newest version is tried
 jobs:
   acceptance:
     strategy:

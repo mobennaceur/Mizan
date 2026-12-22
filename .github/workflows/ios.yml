@@ -8,7 +8,7 @@ on:
       testflight: { description: 'Send to TestFlight', type: boolean, default: false }
 permissions: { contents: read }
 defaults: { run: { shell: bash } } # a failure inside a pipe stops the job
-concurrency: { group: iphone-${{ github.ref }}, cancel-in-progress: true } # only the newest version is tried
+concurrency: { group: "iphone-${{ github.ref }}", cancel-in-progress: true } # only the newest version is tried
 jobs:
   build:
     runs-on: macos-latest
