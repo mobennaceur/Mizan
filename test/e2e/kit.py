@@ -9,13 +9,19 @@ PW=[]; OPEN=[] # the phones that are in use: when a journey stops, they say wher
 def running():
     if not PW: PW.append(sync_playwright().start())
     return PW[0]
+# What the page asked of the browser and has no answer to yet: transactions, openings, key work. It says what a journey was waiting for when it stopped.
+WATCH="""(()=>{const P=window.__pend=new Map();let n=0;const add=(w)=>{const k=++n;P.set(k,{w,at:performance.now()});return()=>P.delete(k)};
+const T=IDBDatabase.prototype.transaction;IDBDatabase.prototype.transaction=function(s,m,...a){const t=T.call(this,s,m,...a),end=add('transaction '+this.name+' '+[].concat(s).join('+')+' '+(m||'readonly'));for(const e of ['complete','error','abort'])t.addEventListener(e,end);return t};
+for(const f of ['open','deleteDatabase']){const o=IDBFactory.prototype[f];IDBFactory.prototype[f]=function(...a){const q=o.apply(this,a),end=add(f+' '+a[0]);for(const e of ['success','error'])q.addEventListener(e,end);q.addEventListener('blocked',()=>add('blocked: '+f+' '+a[0]));return q}}
+const C=SubtleCrypto.prototype;for(const f of ['deriveBits','deriveKey','encrypt','decrypt','importKey','exportKey','wrapKey','unwrapKey']){const o=C[f];if(o)C[f]=function(...a){const p=o.apply(this,a),end=add(f);p.then(end,end);return p}}
+window.__waits=()=>[...P.values()].map(x=>x.w+' for '+Math.round(performance.now()-x.at)+' ms').concat([...document.querySelectorAll('[aria-busy=true],.busy')].map(b=>'busy: '+b.innerText.slice(0,30)),[...document.querySelectorAll('video')].map(v=>'video: ready '+v.readyState+' network '+v.networkState+(v.error?' error '+v.error.code+' '+v.error.message:'')+' '+(v.currentSrc||'no source').slice(0,14)))})()"""
 class Phone:
     def __init__(s,cfg=None,claude=True,extra=(),w=390,h=844,url=None,**more):
         s.url=url or URL; s.p=running(); s.b=s.p.chromium.launch(args=ARGS+list(extra)) if BROWSER=='chromium' else getattr(s.p,BROWSER).launch(); s.c=s.b.new_context(viewport={'width':w,'height':h},device_scale_factor=2,locale='ar-TN',has_touch=True,is_mobile=True,accept_downloads=True,**more); s.errs=[]; s.said=[]; s.cfg=cfg or {}; s.claude=claude; OPEN.append(s); s.page()
     def page(s):
         s.pg=s.c.new_page()
         if s.claude: s.pg.add_init_script('window.__CFG='+json.dumps(s.cfg)+';'+STUB)
-        s.pg.add_init_script(EAR)
+        s.pg.add_init_script(EAR); s.pg.add_init_script(WATCH)
         s.pg.on('pageerror',lambda e: s.errs.append(str(e)[:500])); s.pg.on('console',lambda m: (s.errs if m.type=='error' and not any(x in m.text for x in ('WebGL: context lost','active WebGL contexts','loseContext')) else s.said).append('C '+m.text[:300]) if m.type in ('error','warning') else None); return s.pg
     def enter(s,name='سامي',login='sami',pw='oud-2026-test',tick=True):
         """Makes an account at the entrance, as a person does the first time. Returns the recovery code."""
@@ -38,7 +44,7 @@ class Phone:
         s.b.close()
     def stood(s):
         """Where the page stood when a journey stopped."""
-        try: return s.pg.url.split('#')[-1]+' | '+' '.join(s.pg.evaluate("()=>(document.querySelector('.sheet')||document.querySelector('main')||document.body).innerText").split())[:420]+(' | errors: '+str(s.errs[:3]) if s.errs else '')
+        try: return s.pg.url.split('#')[-1]+' | '+' '.join(s.pg.evaluate("()=>(document.querySelector('.sheet')||document.querySelector('main')||document.body).innerText").split())[:420]+' | waits: '+str(s.pg.evaluate('()=>window.__waits?.()'))+(' | errors: '+str(s.errs[:3]) if s.errs else '')
         except Exception as e: return 'gone: '+str(e)[:120]
 def side(names,out,scale=0.66):
     ims=[Image.open(f'{OUT}/{n}.png').convert('RGB') for n in names]; H=min(max(i.height for i in ims),2600); o=Image.new('RGB',(sum(i.width for i in ims)+20*(len(ims)-1),H),(90,90,90)); x=0
