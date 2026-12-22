@@ -12,16 +12,14 @@ export class Film {
   async open(ms = 9000): Promise<boolean> {
     this.drop(); const v = (this.v = document.createElement('video')); v.muted = true; v.playsInline = true; v.preload = 'auto'; for (const a of ['muted', 'playsinline']) v.setAttribute(a, ''); v.setAttribute('aria-hidden', 'true'); v.tabIndex = -1; v.style.cssText = 'position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none';
     document.body.appendChild(v); this.u = URL.createObjectURL(this.f); const known = this.ev('loadedmetadata', ms); v.src = this.u; v.load(); if (!(await known) || !v.videoWidth) return false;
-    try { await Promise.race([v.play(), wait(2000)]); } catch { /* saving power: jumps may work all the same */ } v.pause(); return true;
+    try { await Promise.race([v.play(), wait(2000)]); } catch { /* saving power: jumps may work all the same */ } v.pause(); this.seen = this.sign(); this.seenAt = v.currentTime; return true;
   }
   get w() { return this.v.videoWidth; } get h() { return this.v.videoHeight; } get duration() { return isFinite(this.v?.duration) ? this.v.duration : 0; }
   /** Goes to a moment. False when the phone does not get there. */
   async at(t: number, ms = 2500): Promise<boolean> { for (let k = 0; ; k++) { const s = this.ev('seeked', ms); this.v.currentTime = Math.max(0, Math.min(t, (this.duration || t) - 0.05)); if (await s) return true; if (k > 1 || !(await this.open())) return false; } }
+  /** A few dots of the picture on show, to tell one picture from the next. */
+  private sign(): string { const q = this.tiny.getContext('2d')!; q.drawImage(this.v, 0, 0, 32, 18); const d = q.getImageData(0, 0, 32, 18).data; let s = ''; for (let i = 0; i < d.length; i += 12) s += String.fromCharCode(d[i] + 1, d[i + 1] + 1); return s; }
   /** Draws the moment. A picture equal to the last one is not believed at once: the new one may still be on its way. */
-  async draw(g: CanvasRenderingContext2D, w: number, h: number) {
-    const q = this.tiny.getContext('2d', { willReadFrequently: true })!, t = this.v.currentTime;
-    for (let k = 0; k < 5; k++) { g.drawImage(this.v, 0, 0, w, h); q.drawImage(g.canvas, 0, 0, 32, 18); const d = q.getImageData(0, 0, 32, 18).data; let s = ''; for (let i = 0; i < d.length; i += 12) s += String.fromCharCode(d[i] + 1, d[i + 1] + 1); if (s !== this.seen || Math.abs(t - this.seenAt) < 0.012) { this.seen = s; break; } await wait(30); }
-    this.seenAt = t;
-  }
+  async draw(g: CanvasRenderingContext2D, w: number, h: number) { const t = this.v.currentTime; let s = ''; for (let k = 0; k < 6; k++) { s = this.sign(); if (s !== this.seen || Math.abs(t - this.seenAt) < 0.012) break; await wait(k < 2 ? 25 : 50); } this.seen = s; this.seenAt = t; g.drawImage(this.v, 0, 0, w, h); }
   close() { this.drop(); }
 }
