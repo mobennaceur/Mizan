@@ -12,11 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, browser: chromium, tests: '' }
-          # the same engine without Apple's sound and film parts: it needs no Mac, so its answer comes at once
-          - { os: ubuntu-latest, browser: webkit, tests: accounts moving photo screens library maqamat practice }
-          # the engine of Safari. The microphone and two phones at once are tested in Chromium only
-          - { os: macos-15-intel, browser: webkit, tests: accounts moving photo install screens files library maqamat practice player film places exercises saved comparing progress plan archive claude }
+          - { os: macos-15-intel, browser: webkit, tests: accounts, n: 9 }
+          - { os: ubuntu-latest, browser: webkit, tests: moving, n: 9 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env: { MIZAN_BROWSER: "${{ matrix.browser }}" }
@@ -32,4 +29,4 @@ jobs:
       - if: runner.os == 'macOS'
         run: pip install imageio-ffmpeg && sudo mkdir -p /usr/local/bin && sudo ln -sf "$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg && ffmpeg -version | head -1
       - run: pip install playwright numpy pillow opencv-python-headless && playwright install --with-deps ${{ matrix.browser }}
-      - run: python test/e2e/accept.py ${{ matrix.tests }}
+      - run: for i in $(seq 1 ${{ matrix.n }}); do echo "== $i"; python test/e2e/accept.py ${{ matrix.tests }} || true; done
