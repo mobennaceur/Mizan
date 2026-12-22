@@ -4,7 +4,7 @@ import { Btn, Icon } from './kit.tsx';
 
 const N: any = typeof navigator === 'undefined' ? {} : navigator;
 export const inBrowser = () => document.documentElement.dataset.app === 'pwa' && !N.standalone && !matchMedia('(display-mode: standalone)').matches && (/iPhone|iPad|iPod/.test(N.userAgent) || (N.platform === 'MacIntel' && N.maxTouchPoints > 1));
-const WORDS: Record<string, [share: string, home: string, add: string]> = { ar: ['مشاركة', 'إضافة إلى الشاشة الرئيسية', 'إضافة'], fr: ['Partager', 'Sur l’écran d’accueil', 'Ajouter'], en: ['Share', 'Add to Home Screen', 'Add'] };
+const WORDS: Record<string, [share: string, home: string, add: string]> = { ar: ['مشاركة', 'إضافة إلى الصفحة الرئيسية', 'إضافة'], fr: ['Partager', 'Sur l’écran d’accueil', 'Ajouter'], en: ['Share', 'Add to Home Screen', 'Add'] };
 /** From Safari 26 on, the share button is behind the three dots beside the address. */
 const behindDots = () => +(/Version\/(\d+)/.exec(N.userAgent)?.[1] || 0) >= 26;
 const Said = ({ children }: { children: string }) => <bdi class="said">«{children}»</bdi>;
