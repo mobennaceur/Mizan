@@ -1,6 +1,6 @@
 /* Filming a take inside the app: the sheet in front of the player, the camera in a corner, and the green line that follows what is played. */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { Bar, Btn, Empty, Head, Icon, Note, Tap, Toggle, mmss, useFrame } from '../ui/kit.tsx';
+import { Bar, Btn, Empty, Head, Icon, Note, Tap, Toggle, mmss, toast, useFrame, useLeaving } from '../ui/kit.tsx';
 import { type Cur, PictureView, ScoreView } from '../ui/views.tsx';
 import { pieceById, scoreOf, settings, sources } from '../store.ts';
 import type { PageMap } from '../intake.ts';
@@ -21,6 +21,7 @@ export function Record() {
   useEffect(() => { open(); return () => { dead.current = true; shut(); }; }, []);
   const start = async () => { if (!mic.current || !perf || !rec) return; off.current = await awake(); setState('count'); for (let i = 3; i > 0; i--) { setLeft(i); await new Promise((r) => setTimeout(r, 900)); if (dead.current || !mic.current) return; } try { mic.current.startRec(); } catch (e: any) { setErr(e.message); setState('ready'); return; } t0.current = Date.now(); setSec(0); live.current = await Live.open(perf, { bpm, a4: st.a4, mic: mic.current }); setState('on'); if (guide) { const a = accompOf(rec), T = (tr.current = new Transport({ perf, bpm, rhythm: a.mode === 'rhythm' ? a.rhythm : null, click: a.mode !== 'rhythm', countIn: true, loop: false, oud: 0 })); await T.play(0); } };
   const end = async () => { const m = mic.current; if (!m) return; setState('busy'); tr.current?.stop(); const f: any = await m.stopRec(); shut(); if (f.size < 20000) { setErr('التسجيل فارغ. أعد المحاولة.'); setState('off'); return; } try { f.name = 'تسجيل ' + (rec?.title || '') + (/mp4/.test(f.type) ? '.mp4' : '.webm'); f.lastModified = Date.now(); } catch { /* fixed name */ } form.value = { ...form.value, pid: id, file: f }; back('studio'); };
+  useLeaving(state !== 'off' && state !== 'busy', () => { if (state === 'on') { toast('غادرت ميزان، فتوقف التصوير. ما صُوّر قبل ذلك محفوظ هنا.', 6000); end(); } else if (state === 'count') { shut(); setState('off'); setErr('غادرت ميزان قبل أن يبدأ التصوير.'); } }, () => { if (state === 'ready' && !mic.current?.alive) open(); });
   const cursor = (): Cur | null => live.current?.cur() || null;
   useFrame((t) => { const m = mic.current; if (!m) return; const c = live.current?.step(); if (c) { const k = maps.findIndex((x) => c.mi >= x.from && c.mi <= x.to); if (k >= 0 && k !== page) setPage(k); } if (state === 'on') { const s = Math.floor((Date.now() - t0.current) / 1000); if (s !== sec) setSec(s); } if (Math.floor(t / 100) % 2 === 0) setLev(Math.round(m.level())); }, state === 'ready' || state === 'on');
   if (!rec || !piece || !perf) return <><Head title="تصوير العزف" to="studio" /><Empty title="اختر مقطوعة أولاً" act={<Btn onClick={() => go('studio', { replace: true })}>التقييم</Btn>} /></>;

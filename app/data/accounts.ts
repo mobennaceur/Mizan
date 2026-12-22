@@ -3,13 +3,15 @@
    its recovery code: there is no copy of either anywhere. */
 import { signal } from '@preact/signals';
 import { type Wrapped, ROUNDS, cleanCode, freshKey, newCode, openKey, sessionKey, strong, wrapKey } from './vault.ts';
-import { db, dropDb, newId, openDb, run } from './db.ts';
+import { db, dropDb, isCut, newId, openDb, run } from './db.ts';
 export interface Account { id: string; login: string; name: string; made: number; last: number; pw: Wrapped; rec: Wrapped }
 /** 'wait' while the device is asked; 'in' and 'up' show the entrance; 'open' shows the app. */
 export const gate = signal<'wait' | 'in' | 'up' | 'open' | 'closed'>('wait'), me = signal<Account | null>(null), people = signal<Account[]>([]);
 const REG = 'mizan-accounts', dbOf = (id: string) => 'mizan-u-' + id;
 let reg: IDBDatabase | null = null; const R = async () => { if (reg) return reg; const { d } = await openDb(REG, ['users', 'session'], 1); if (d) { d.onversionchange = () => { d.close(); reg = null; }; } return (reg = d); };
-const put = async (s: string, r: any) => { const d = await R(); if (!d) throw new Error(NO_STORE); await run(d, s, 'readwrite', (o) => { o.put(r); }); }, all = async (s: string): Promise<any[]> => { const d = await R(); return d ? (await run<any[]>(d, s, 'readonly', (o) => o.getAll())) || [] : []; }, drop = async (s: string, id: string) => { const d = await R(); if (d) await run(d, s, 'readwrite', (o) => { o.delete(id); }); };
+/** One question to the list. When the phone has cut the connection meanwhile, it is opened anew and asked again. */
+const ask = async <T>(s: string, mode: IDBTransactionMode, fn: (o: IDBObjectStore) => IDBRequest<T> | void, must = false): Promise<T | undefined> => { for (let k = 0; ; k++) { const d = await R(); if (!d) { if (must) throw new Error(NO_STORE); return undefined; } try { return await run(d, s, mode, fn); } catch (e) { if (k || !isCut(e)) throw e; try { d.close(); } catch { /* it is dead already */ } if (reg === d) reg = null; } } };
+const put = async (s: string, r: any) => { await ask(s, 'readwrite', (o) => { o.put(r); }, true); }, all = async (s: string): Promise<any[]> => (await ask<any[]>(s, 'readonly', (o) => o.getAll())) || [], drop = async (s: string, id: string) => { await ask(s, 'readwrite', (o) => { o.delete(id); }); };
 export const NO_STORE = 'هذا المتصفح لا يسمح بحفظ حساب على الجهاز. افتح ميزان في Safari أو Chrome خارج وضع التصفح الخاص.', WEAK = 8;
 export const cleanLogin = (s: string) => s.trim().toLowerCase().replace(/\s+/g, '');
 export class AccountError extends Error {}

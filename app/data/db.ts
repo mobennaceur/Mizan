@@ -32,6 +32,14 @@ export function openDb(n: string, stores: string[], version: number): Promise<{ 
 export const dropDb = (n: string) => new Promise<void>((res) => { try { const q = indexedDB.deleteDatabase(n); q.onsuccess = q.onerror = q.onblocked = () => res(); } catch { res(); } });
 export function run<T>(d: IDBDatabase, s: string, mode: IDBTransactionMode, fn: (os: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> { return new Promise((res, rej) => { let out: IDBRequest<T> | void, t: IDBTransaction; try { t = d.transaction(s, mode); } catch (e) { rej(e); return; } t.oncomplete = () => res(out ? out.result : undefined); t.onerror = () => rej(t.error || new Error('idb')); t.onabort = () => rej(t.error || new Error('idb-abort')); out = fn(t.objectStore(s)); }); }
 
+/* An iPhone can cut an app off from its database while the app sleeps. The connection is then dead, although the data is safe: the next use opens it anew and asks again. */
+export const isCut = (e: any) => e?.name === 'InvalidStateError' || /connection|server lost|in-progress transaction|^idb-abort$/i.test(String(e?.message || ''));
+let healing: Promise<boolean> | null = null;
+/** The archive in use. Another window can remove the account: its archive is then gone here too. */
+function hold(d: IDBDatabase) { idb = d; db.mode = 'idb'; db.reason = ''; d.onversionchange = (e) => { try { d.close(); } catch { /* closing */ } if (idb === d && e.newVersion === null) { idb = null; db.mode = 'memory'; db.reason = 'closed'; db.onGone?.(); } }; }
+/** Opens the archive once more. When that does not work the old connection stays in place, so that the next use tries again: an account never turns into an empty one. */
+const heal = (): Promise<boolean> => (healing ??= (async () => { const n = name; try { idb?.close(); } catch { /* it is dead already */ } const { d, why } = await openDb(n, STORES, VERSION); if (name !== n) { d?.close(); return false; } if (!d) { db.reason = why; return false; } hold(d); return true; })().finally(() => { healing = null; }));
+
 /* what a record looks like in an encrypted database: { id, e: its fields and the names of its files, f: its files } */
 const nameOf = (v: any): string => (typeof v?.name === 'string' ? v.name : '');
 async function lock(s: Store, r: Rec, asBytes: boolean): Promise<any> {
@@ -46,11 +54,15 @@ async function unlock(s: Store, x: any): Promise<any> {
 
 export const db = {
   mode: 'pending' as 'pending' | 'idb' | 'memory', reason: '', get name() { return name; }, get locked() { return !!key; },
-  onPut: null as null | ((s: Store, r: Rec) => void), onDel: null as null | ((s: Store, id: string, old: Rec) => void),
+  onPut: null as null | ((s: Store, r: Rec) => void), onDel: null as null | ((s: Store, id: string, old: Rec) => void), onGone: null as null | (() => void), heal,
   /** Chooses whose archive is open. */
-  use(n: string, k: CryptoKey | null) { try { idb?.close(); } catch { /* closing */ } idb = null; opening = null; name = n; key = k; db.mode = 'pending'; mem.forEach((m) => m.clear()); db.onPut = null; db.onDel = null; },
-  init(): Promise<'idb' | 'memory'> { return (opening ??= openDb(name, STORES, VERSION).then(({ d, why }) => { idb = d; db.mode = d ? 'idb' : 'memory'; db.reason = why; if (d) d.onversionchange = () => { try { d.close(); } catch { /* closing */ } if (idb === d) { idb = null; db.mode = 'memory'; db.reason = 'closed'; } }; return db.mode as 'idb' | 'memory'; })); },
-  async tx<T>(s: Store, mode: IDBTransactionMode, fn: (os: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> { return run(idb!, s, mode, fn); },
+  use(n: string, k: CryptoKey | null) { try { idb?.close(); } catch { /* closing */ } idb = null; opening = null; name = n; key = k; db.mode = 'pending'; mem.forEach((m) => m.clear()); db.onPut = null; db.onDel = null; db.onGone = null; },
+  init(): Promise<'idb' | 'memory'> { return (opening ??= openDb(name, STORES, VERSION).then(({ d, why }) => { if (d) hold(d); else { idb = null; db.mode = 'memory'; db.reason = why; } return db.mode as 'idb' | 'memory'; })); },
+  async tx<T>(s: Store, mode: IDBTransactionMode, fn: (os: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
+    for (let k = 0; ; k++) { const n = name, was = idb!; try { return await run(was, s, mode, fn); } catch (e) { if (k > 1 || !isCut(e) || name !== n || (idb === was && !(await heal())) || name !== n) throw e; } }
+  },
+  /** After the app has slept: does the database still answer? Asked at once, so that the player's next step does not find out. */
+  async wake(): Promise<void> { const was = idb; if (!was) return; const ok = await Promise.race([run<number>(was, 'kv', 'readonly', (o) => o.count()).then(() => true, (e) => !isCut(e)), new Promise<boolean>((r) => setTimeout(() => r(false), 3000))]); if (!ok && idb === was) await heal(); },
   async put(s: Store, r: any, quiet = false): Promise<void> {
     await db.init(); if (!quiet && SYNCED.includes(s)) r.upd = Date.now(); const write = (x: any) => db.tx(s, 'readwrite', (o) => { o.put(x); });
     if (!idb) mem.get(s)!.set(r.id, r); else if (key) { try { await write(await lock(s, r, bytesOnly)); } catch (e: any) { if (bytesOnly || /quota/i.test(e?.name || '')) throw e; await write(await lock(s, r, true)); bytesOnly = true; } }

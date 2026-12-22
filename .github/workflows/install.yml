@@ -3,13 +3,15 @@ name: Installation
 on:
   workflow_run: { workflows: [Web app], types: [completed], branches: [main] }
   workflow_dispatch:
+    inputs:
+      mac: { description: 'Machine to use instead of the usual one, such as macos-26', type: string, default: '' }
 permissions: { contents: write } # only for the branch with the pictures
 defaults: { run: { shell: bash } }
 concurrency: { group: installation, cancel-in-progress: true }
 jobs:
   safari:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
-    runs-on: macos-15-intel # the arm machines are short of capacity
+    runs-on: ${{ inputs.mac || 'macos-15-intel' }} # the arm machines are short of capacity
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7

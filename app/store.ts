@@ -72,13 +72,14 @@ export function cleanSettings(x: any): Partial<Settings> {
 
 const by = (a: { ts: number }, b: { ts: number }) => b.ts - a.ts;
 export async function reload(which: Store[] = ['pieces', 'psrc', 'vmeta', 'analyses', 'sessions', 'drills', 'rhythms', 'kv']) {
-  const L = async (s: Store) => (which.includes(s) ? await db.all(s).catch(() => []) : null); const [p, q, v, a, s, d, r, k] = await Promise.all((['pieces', 'psrc', 'vmeta', 'analyses', 'sessions', 'drills', 'rhythms', 'kv'] as Store[]).map(L));
+  const L = async (s: Store) => (which.includes(s) ? await db.all(s) : null); const [p, q, v, a, s, d, r, k] = await Promise.all((['pieces', 'psrc', 'vmeta', 'analyses', 'sessions', 'drills', 'rhythms', 'kv'] as Store[]).map(L));
   if (p) pieces.value = p.sort(by); if (q) sources.value = q.sort(by); if (v) videos.value = v.sort(by); if (a) takes.value = a.filter((t: any) => Array.isArray(t.n) && t.sm).sort(by); if (s) sessions.value = s.sort(by); if (d) drills.value = d.sort(by); if (r) { rhythms.value = r.sort(by); setOwnRhythms(rhythms.value); }
   if (k) { const g = (id: string) => k.find((x: any) => x.id === id)?.v; const st = g('settings'); if (st) { settings.value = { ...DEFAULTS, ...cleanSettings(st) }; applySettings(); } plan.value = g('plan') || null; week.value = g('week') || null; goals.value = Array.isArray(g('goals')) ? g('goals') : []; lists.value = Array.isArray(g('lists')) ? g('lists') : []; ear.value = Array.isArray(g('ear')) ? g('ear') : []; chat.value = g('chat') || []; curPiece.value = g('cur') || null; }
 }
 /** Opens the archive of the person who has just signed in. */
 export async function boot() {
-  await db.init(); try { await reload(); } catch { await new Promise((r) => setTimeout(r, 600)); await reload(); }
+  const rest = () => new Promise((r) => setTimeout(r, 700)); if ((await db.init()) !== 'idb' && db.locked) { await rest(); if (!(await db.heal())) throw new Error('لم يفتح الجهاز مساحة الحفظ (' + db.reason + ').'); } // an account is never shown empty because its archive did not open
+  try { await reload(); } catch { await rest(); await reload(); }
   if (db.locked) { // an archive that has just moved in from the version without accounts: what that version kept outside its database comes along
     if (!(await db.get('kv', 'settings'))) try { const s = JSON.parse(localStorage.getItem('mizan.v3.settings') || 'null'); if (s) settings.value = { ...DEFAULTS, ...cleanSettings(s) }; } catch { /* none */ } applySettings(); setSettings({}, true); try { localStorage.removeItem('mizan.v3.settings'); } catch { /* none */ }
   } else if (!(await db.get('kv', 'v3'))) await db.put('kv', { id: 'v3', v: Date.now() }, true);

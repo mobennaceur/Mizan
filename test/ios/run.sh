@@ -7,6 +7,7 @@ cp test/ios/selfcheck.js test/e2e/ear.js "$P/"; cp -R test/e2e/fixtures "$P/fixt
 perl -pi -e 's#<script src="app.js" defer></script>#<script src="ear.js"></script><script src="selfcheck.js"></script><script src="app.js" defer></script>#' "$P/index.html"; grep -q selfcheck.js "$P/index.html"
 ID=${SIM_ID:-$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; ks=[k for k in d if '.iOS-' in k and any('iPhone' in x['name'] for x in d[k])]; k=max(ks,key=lambda k:[int(n) for n in k.split('.iOS-')[1].split('-')]); x=[x for x in d[k] if 'iPhone' in x['name']]; y=[z for z in x if 'Pro' in z['name'] and 'Max' not in z['name']] or x; print(y[0]['udid']); print(k.split('.')[-1], y[0]['name'], file=sys.stderr)")}
 xcrun simctl boot "$ID" 2>/dev/null || true; xcrun simctl bootstatus "$ID" -b | tail -1
+sleep 60 # a phone that was only just made is busy with itself
 xcrun simctl install "$ID" "$OUT/Test.app"; xcrun simctl privacy "$ID" grant microphone $APPID || true
 D="$(xcrun simctl get_app_container "$ID" $APPID data)/Documents"
 look() { # look <seconds> <last word>: a picture each time the app names another screen

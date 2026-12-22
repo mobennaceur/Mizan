@@ -6,12 +6,13 @@ on:
   workflow_dispatch:
     inputs:
       testflight: { description: 'Send to TestFlight', type: boolean, default: false }
+      mac: { description: 'Machine to use instead of the usual one, such as macos-26', type: string, default: '' }
 permissions: { contents: read }
 defaults: { run: { shell: bash } } # a failure inside a pipe stops the job
 concurrency: { group: "iphone-${{ github.ref }}", cancel-in-progress: true } # only the newest version is tried
 jobs:
   build:
-    runs-on: macos-15-intel # the arm machines are short of capacity
+    runs-on: ${{ inputs.mac || 'macos-15-intel' }} # the arm machines are short of capacity
     timeout-minutes: 60
     permissions: { contents: write } # only for the branch with the pictures
     steps:

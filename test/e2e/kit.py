@@ -5,18 +5,18 @@ from PIL import Image
 ROOT=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); EAR=open(os.path.join(ROOT,'test/e2e/ear.js'),encoding='utf-8').read(); STUB=open(os.path.join(ROOT,'test/e2e/stub.js'),encoding='utf-8').read(); URL=os.environ.get('MIZAN_URL','http://127.0.0.1:8140/'); OUT=os.environ.get('MIZAN_OUT','/tmp')
 BROWSER=os.environ.get('MIZAN_BROWSER','chromium') # webkit is the engine of Safari
 ARGS=['--autoplay-policy=no-user-gesture-required','--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']
-PW=[]
+PW=[]; OPEN=[] # the phones that are in use: when a journey stops, they say where they stood
 def running():
     if not PW: PW.append(sync_playwright().start())
     return PW[0]
 class Phone:
     def __init__(s,cfg=None,claude=True,extra=(),w=390,h=844,url=None,**more):
-        s.url=url or URL; s.p=running(); s.b=s.p.chromium.launch(args=ARGS+list(extra)) if BROWSER=='chromium' else getattr(s.p,BROWSER).launch(); s.c=s.b.new_context(viewport={'width':w,'height':h},device_scale_factor=2,locale='ar-TN',has_touch=True,is_mobile=True,accept_downloads=True,**more); s.errs=[]; s.cfg=cfg or {}; s.claude=claude; s.page()
+        s.url=url or URL; s.p=running(); s.b=s.p.chromium.launch(args=ARGS+list(extra)) if BROWSER=='chromium' else getattr(s.p,BROWSER).launch(); s.c=s.b.new_context(viewport={'width':w,'height':h},device_scale_factor=2,locale='ar-TN',has_touch=True,is_mobile=True,accept_downloads=True,**more); s.errs=[]; s.cfg=cfg or {}; s.claude=claude; OPEN.append(s); s.page()
     def page(s):
         s.pg=s.c.new_page()
         if s.claude: s.pg.add_init_script('window.__CFG='+json.dumps(s.cfg)+';'+STUB)
         s.pg.add_init_script(EAR)
-        s.pg.on('pageerror',lambda e: s.errs.append(str(e)[:500])); s.pg.on('console',lambda m: s.errs.append('C '+m.text[:300]) if m.type=='error' else None); return s.pg
+        s.pg.on('pageerror',lambda e: s.errs.append(str(e)[:500])); s.pg.on('console',lambda m: s.errs.append('C '+m.text[:300]) if m.type=='error' and 'WebGL: context lost' not in m.text else None); return s.pg
     def enter(s,name='سامي',login='sami',pw='oud-2026-test',tick=True):
         """Makes an account at the entrance, as a person does the first time. Returns the recovery code."""
         pg=s.pg; pg.wait_for_selector('.gform'); pg.wait_for_timeout(250); b=pg.get_by_role('button',name='أكمل داخل المتصفح')
@@ -33,7 +33,13 @@ class Phone:
         s.pg.wait_for_timeout(350)
     def shot(s,name,full=False): s.pg.screenshot(path=f'{OUT}/{name}.png',full_page=full); return f'{OUT}/{name}.png'
     def tap(s,text,exact=False): s.pg.get_by_role('button',name=text,exact=exact).first.click()
-    def end(s): s.b.close()
+    def end(s):
+        if s in OPEN: OPEN.remove(s)
+        s.b.close()
+    def stood(s):
+        """Where the page stood when a journey stopped."""
+        try: return s.pg.url.split('#')[-1]+' | '+' '.join(s.pg.evaluate("()=>(document.querySelector('.sheet')||document.querySelector('main')||document.body).innerText").split())[:420]+(' | errors: '+str(s.errs[:3]) if s.errs else '')
+        except Exception as e: return 'gone: '+str(e)[:120]
 def side(names,out,scale=0.66):
     ims=[Image.open(f'{OUT}/{n}.png').convert('RGB') for n in names]; H=min(max(i.height for i in ims),2600); o=Image.new('RGB',(sum(i.width for i in ims)+20*(len(ims)-1),H),(90,90,90)); x=0
     for i in ims: o.paste(i.crop((0,0,i.width,min(i.height,H))),(x,0)); x+=i.width+20
