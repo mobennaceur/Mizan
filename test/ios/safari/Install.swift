@@ -56,10 +56,10 @@ final class Install: XCTestCase {
   }
   func steps(_ words: [String], _ tag: String) -> (XCUIElement?, String) {
     guard let d = dots() else { return (nil, "no three dots") }
-    d.tap(); rest(1.5); shot(tag + "-dots"); guard touch(safari, safari.buttons[words[0]].firstMatch, 10) else { return (nil, "no «\(words[0])» in the menu") }
+    d.tap(); rest(1.5); shot(tag + "-dots"); let share = safari.buttons[words[0]].firstMatch; guard share.waitForExistence(timeout: 10) else { return (nil, "no «\(words[0])» in the menu") }; share.tap()
     rest(4); shot(tag + "-share"); let row = safari.cells[words[1]].firstMatch; _ = row.waitForExistence(timeout: 45)
     for _ in 0..<8 where !(row.exists && row.isHittable) { safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).press(forDuration: 0.05, thenDragTo: safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))); rest(1.5) }
-    shot(tag + "-list"); guard touch(safari, row, 3) else { return (nil, "no «\(words[1])» in the list") }
+    shot(tag + "-list"); guard row.exists && row.isHittable else { return (nil, "no «\(words[1])» in the list") }; row.tap() // the sheet belongs to another process: only its own way of touching finds the right row
     let add = safari.buttons[words[2]].firstMatch; guard within(90, { add.exists && add.isEnabled }) else { return (nil, "no «\(words[2])»") }
     rest(1); shot(tag + "-add"); return (add, "")
   }
@@ -69,7 +69,7 @@ final class Install: XCTestCase {
   func testInstall() throws {
     continueAfterFailure = true
     open(""); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 150), "the steps are not on the first page"); rest(2); closeTip(); shot("safari"); let words = quoted()
-    guard let add = follow(words, "en", "") else { return }; touch(safari, add, 5); rest(4)
+    guard let add = follow(words, "en", "") else { return }; add.tap(); rest(4)
     let icon = home.icons["ميزان"]; if !icon.waitForExistence(timeout: 6) { XCUIDevice.shared.press(.home); rest(2); home.swipeLeft(); rest(1) }
     guard icon.waitForExistence(timeout: 8) else { shot("no-icon"); XCTFail("no icon on the Home Screen"); return }
     shot("icon"); icon.tap(); XCTAssertTrue(web.webViews.staticTexts["أنشئ حسابك"].waitForExistence(timeout: 90), "the installed copy did not open at its entrance"); rest(2); shot("installed"); account(web); rest(2); shot("home"); XCTAssertFalse(web.webViews.staticTexts["ثبّت ميزان أولاً"].exists, "the installed copy still asks to be installed"); say("opened from its icon, frame \(web.webViews.firstMatch.frame)")
