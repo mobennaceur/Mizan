@@ -35,7 +35,7 @@ test('every cycle of the library fills its time signature, in every width that i
 });
 test('the rhythms are found under the names players use', () => {
   const names = { 'المقسوم': 'maqsum', 'البلدي': 'baladi', 'الوحدة الكبيرة': 'wahda_kabira', 'الملفوف': 'malfuf', 'السماعي الثقيل': 'samai_thaqil', 'السماعي دارج': 'samai_darij', 'الجورجينا': 'jurjina', 'الفالس الشرقي': 'waltz', 'المصمودي الكبير': 'masmudi_kabir', 'المصمودي الصغير': 'masmudi_saghir', 'النواخت': 'nawakht', 'الدبكة': 'nawari', 'الشفتتلي': 'chiftetelli', 'الزفة': 'zaffa', 'اللف': 'laff' };
-  for (const [q, id] of Object.entries(names)) assert.ok(findRhythms(LIBRARY, q).some((r) => r.id === id), q); assert.ok(LIBRARY.filter((r) => r.region === 'muwashshah').length >= 28); assert.ok(findRhythms(LIBRARY, '10/8').length >= 3); assert.equal(findRhythms(LIBRARY, 'لا يوجد هذا').length, 0);
+  for (const [q, id] of Object.entries(names)) assert.ok(findRhythms(LIBRARY, q).some((r) => r.id === id), q); assert.ok(findRhythms(LIBRARY, 'إيقاعات الموشحات').length >= 28 && findRhythms(LIBRARY, 'إيقاعات الموشحات').every((r) => r.region === 'muwashshah')); assert.equal(findRhythms(LIBRARY, 'اللف')[0].id, 'laff'); assert.deepEqual(findRhythms(LIBRARY, 'إيقاع المقسوم').map((r) => r.id), ['maqsum']); assert.ok(findRhythms(LIBRARY, '10/8').length >= 3); assert.equal(findRhythms(LIBRARY, 'لا يوجد هذا').length, 0);
 });
 test('a rhythm and a piece that do not share their bars are told apart', () => {
   assert.deepEqual(meets(rhythmById('samai_thaqil')!, [4, 4]), { ok: false, every: 5 }); assert.deepEqual(meets(rhythmById('maqsum@2')!, [4, 4]), { ok: true, every: 2 }); assert.equal(meets(rhythmById('malfuf')!, [4, 4]).ok, true); assert.equal(meets(rhythmById('muhajjar')!, [4, 4]).every, 7);

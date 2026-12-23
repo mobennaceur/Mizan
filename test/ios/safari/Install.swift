@@ -34,9 +34,9 @@ final class Install: XCTestCase {
   }
   /// The three dots beside the address. Their name changes with the language, so they are known by their place: the last round button at the bottom.
   func dots() -> XCUICoordinate? {
-    var got: [CGRect] = []; let h = safari.frame.height
-    func walk(_ e: XCUIElementSnapshot) { if e.elementType == .button, e.identifier.isEmpty, e.frame.midY > h - 90, e.frame.midY < h - 30, e.frame.width > 44, e.frame.width < 60 { got.append(e.frame) }; e.children.forEach(walk) }
-    _ = within(20) { got = []; if let s = try? safari.snapshot() { walk(s) }; return !got.isEmpty }; got.sort { $0.minX < $1.minX }
+    var got: [CGRect] = [], low: [String] = []; let h = safari.frame.height
+    func walk(_ e: XCUIElementSnapshot) { if e.elementType == .button, e.frame.midY > h - 100, e.frame.midY < h - 20 { low.append("\(e.identifier)|\(e.label) \(Int(e.frame.minX)),\(Int(e.frame.minY)) \(Int(e.frame.width))x\(Int(e.frame.height))"); if e.frame.width > 38, e.frame.width < 66, e.frame.height > 38, e.frame.height < 66 { got.append(e.frame) } }; e.children.forEach(walk) }
+    _ = within(20) { got = []; low = []; if let s = try? safari.snapshot() { walk(s) }; return !got.isEmpty }; if got.isEmpty { say("the buttons at the bottom of Safari: " + low.joined(separator: " ; ")) }; got.sort { $0.minX < $1.minX }
     guard let f = ProcessInfo.processInfo.environment["TAG"] == "ar" ? got.first : got.last else { return nil }
     return safari.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY))
   }
