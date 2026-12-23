@@ -11,7 +11,7 @@ concurrency: { group: installation, cancel-in-progress: true }
 jobs:
   safari:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
-    runs-on: ${{ inputs.mac || 'macos-26' }} # an arm machine: on the Intel ones a simulated phone is too slow for Safari's own sheets
+    runs-on: ${{ inputs.mac || 'macos-15-intel' }} # the arm machines are faster, but often none is free
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
