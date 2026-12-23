@@ -24,12 +24,12 @@ export class Film {
   async at(t: number, ms = 2500): Promise<boolean> { for (let k = 0; ; k++) { const s = this.ev('seeked', ms); this.shown = -9; this.v.currentTime = Math.max(0, Math.min(t, (this.duration || t) - 0.05)); if (await s) return true; if (k > 1 || !(await this.open())) return false; } }
   /** A few dots of the picture on show, to tell one picture from the next. */
   private sign(): string { const q = this.tiny.getContext('2d')!; q.drawImage(this.v, 0, 0, 32, 18); const d = q.getImageData(0, 0, 32, 18).data; let s = ''; for (let i = 0; i < d.length; i += 12) s += String.fromCharCode(d[i] + 1, d[i + 1] + 1); return s; }
-  /** Draws the moment. The picture counts once the phone names its moment. Where it does not, a picture equal to the last one is not believed at once: the new one may still be on its way, and a slow phone
+  /** Draws the moment. The picture counts once the phone names its moment; when it is still the last picture then, the new one is given a tenth of a second to arrive. Where the phone names nothing, a picture equal to the last one is not believed at once: the new one may still be on its way, and a slow phone
       is asked for the moment a second time. False when it is not certain that the picture belongs to the moment. */
   async draw(g: CanvasRenderingContext2D, w: number, h: number): Promise<boolean> {
-    const t = this.v.currentTime, t0 = performance.now(), names = this.tells; let s = '', sure = false, asked = 0;
+    const t = this.v.currentTime, t0 = performance.now(), names = this.tells; let s = '', sure = false, asked = 0, same = 0;
     for (let k = 0; ; k++) {
-      s = this.sign(); const told = Math.abs(this.shown - t) < 0.07, past = performance.now() - t0, other = s !== this.seen || Math.abs(t - this.seenAt) < 0.012; if (told) this.silent = 0; if (told || (other && (!this.tells || past > 700))) { sure = true; if (!told && this.tells && ++this.silent >= 3) this.tells = false; break; } // a phone that stops naming its pictures is no longer waited for
+      s = this.sign(); const told = Math.abs(this.shown - t) < 0.07, past = performance.now() - t0, other = s !== this.seen || Math.abs(t - this.seenAt) < 0.012; if (told) this.silent = 0; if ((told && (other || ++same > 3)) || (other && (!this.tells || past > 700))) { sure = true; if (!told && this.tells && ++this.silent >= 3) this.tells = false; break; } // a phone that stops naming its pictures is no longer waited for
       if (past > (this.tells ? 1600 : 420)) { if (this.tells && ++this.silent >= 3) this.tells = false; break; } if (past > 260 * (asked + 1) && asked < 2) { asked++; const e = this.ev('seeked', 700); this.v.currentTime = t + 0.002 * asked; await e; } else await wait(k < 2 ? 25 : 50);
     }
     this.seen = s; this.seenAt = t; g.drawImage(this.v, 0, 0, w, h); return sure || !names;
