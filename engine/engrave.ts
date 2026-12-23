@@ -2,12 +2,13 @@
    Returns the drawing together with the place of every note and bar, so a cursor or marks can be laid over it. */
 import { type Meter, type Piece, STEP_IDX } from './score.ts';
 import { glyphs } from './glyphs.ts';
+import { groupsOf } from './pulse.ts';
 
 export interface NoteBox { si: number; mi: number; ni: number; x: number; y: number; x0: number; x1: number; sys: number; rest: boolean }
 export interface SystemBox { si: number; y0: number; top: number; bottom: number; x0: number; x1: number; bars: { mi: number; x0: number; x1: number }[] }
 export interface Engraving { svg: string; width: number; height: number; sp: number; boxes: NoteBox[]; systems: SystemBox[] }
 export interface EngraveOpt {
-  sp?: number; width?: number; numbers?: boolean; segments?: { label: string; measures: number[] }[];
+  sp?: number; width?: number; numbers?: boolean; /** the tempo, over the first line, as it is printed */ tempo?: boolean; segments?: { label: string; measures: number[] }[];
   colors?: (si: number, mi: number, ni: number) => string | null; labels?: (si: number, mi: number, ni: number) => { text: string; color: string } | null;
 }
 
@@ -27,7 +28,8 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
   const k = sp / 250;
   const kf = k.toFixed(5);
   const meter = piece.meter || [4, 4];
-  const beatOf = (m: Meter) => (m[1] >= 8 && m[0] > 3 && m[0] % 3 === 0 ? 72 : 48);
+  /* where the beams of a bar break: at its beats; eighths of a bar in halves or in three are joined over two or three beats, as they are printed */
+  const beatsOf = (m: Meter): number[] => { let t = 0; const at = [0]; for (const g of m[1] < 8 ? Array(Math.ceil((m[0] * 4) / m[1])).fill(48) : groupsOf(m)) at.push((t += g)); return at; }, beatAt = (B: number[], t: number) => { let i = 0; while (i + 1 < B.length && B[i + 1] <= t) i++; return i; };
   const keyList = Object.keys(piece.key || {}).map((s) => [s, piece.key[s]] as [string, number]);
   const segs: { label: string; measures: number[] }[] = opt.segments && opt.segments.length ? opt.segments : [{ label: '', measures: piece.measures.map((_, i) => i) }];
   const colorOf = opt.colors || (() => null), labelOf = opt.labels || (() => null);
@@ -79,7 +81,7 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
 
   /* ----- measure layout ----- */
   function mlayout(mi: number): any {
-    const m = piece.measures[mi], beatT = beatOf(m.meter || meter);
+    const m = piece.measures[mi], mt: Meter = m.meter || meter, B = beatsOf(mt);
     const state: Record<string, number> = {};
     const items: any[] = [];
     let tick = 0;
@@ -107,10 +109,11 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
     items.forEach((it) => {
       const ok = it.kind === 'n' && it.den >= 8;
       if (!ok) { cur = null; return; }
-      const beat = Math.floor(it.tick / beatT);
+      const beat = beatAt(B, it.tick);
       if (cur && ((it.tup && cur.tup && it.tup.id === cur.tup.id) || (!it.tup && !cur.tup && cur.beat === beat))) cur.items.push(it);
       else { cur = { items: [it], beat, tup: it.tup }; groups.push(cur); }
     });
+    if (mt[1] === 4) { const plain = (g: any) => !g.tup && g.items.length === 2 && g.items.every((it) => it.den === 8 && !it.dots), wide = mt[0] === 3 ? 3 : 2; for (let i = 0; i + 1 < groups.length; ) { const a = groups[i], b = groups[i + 1], last = a.items[a.items.length - 1]; if ((a.wide || plain(a)) && plain(b) && b.items[0].tick === last.tick + last.ticks && (mt[0] === 3 || Math.floor(a.beat / wide) === Math.floor(b.beat / wide))) { a.items.push(...b.items); a.wide = true; groups.splice(i + 1, 1); } else i++; } }
     groups.forEach((g) => { if (g.items.length >= 2) g.items.forEach((it) => { it.grp = g; }); else g.items[0].flag = true; });
     const chg = m.meterChange ? m.meter : null, chgW = chg ? Math.max(digitsW(chg[0]), digitsW(chg[1])) + 1.2 * sp : 0;
     const lpad = 1.0 * sp + (m.rs ? 1.8 * sp : 0) + chgW, rpad = 0.9 * sp;
@@ -119,12 +122,17 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
     return { mi, m, items, groups: groups.filter((g) => g.items.length >= 2), lpad, rpad, fixed, scal, chg, chgW };
   }
 
+  /* ----- what stands over the bars: signs of return, words, and the brackets of the endings ----- */
+  const SIGN = /^(segno|coda)$/i, END = /^(\d)\.$/, words = (m: any): string[] => (m.annot || []).filter((a: string) => !SIGN.test(a) && !END.test(a)), marksOf = (m: any): string[] => (m.annot || []).filter((a: string) => SIGN.test(a)).map((a: string) => a.toLowerCase());
+  const ends = new Map<number, { n: string; first: boolean; last: boolean; shut: boolean }>(); piece.measures.forEach((m: any, i) => { const n = (m.annot || []).map((a: string) => END.exec(a)?.[1]).find(Boolean); if (!n) return; let j = i; const stop = (k: number) => { const q: any = piece.measures[k]; return q.re || q.fin || q.dbl; }, start = (k: number) => (piece.measures[k] as any).annot?.some((a: string) => END.test(a)); while (j + 1 < piece.measures.length && !stop(j) && !start(j + 1) && j - i < 7) j++; if (!(piece.measures[j] as any).re && !(j + 1 < piece.measures.length && start(j + 1)) && (!stop(j) || j - i > 1)) j = i; /* a second ending is marked over its first bar only */ for (let k = i; k <= j; k++) ends.set(k, { n, first: k === i, last: k === j, shut: stop(j) }); });
+
   /* ----- drawing state ----- */
   const out: string[] = [];
   const ties: any[] = [];
   const boxes: NoteBox[] = [], systems: SystemBox[] = [];
   let Y = 0.7 * sp;
   const labelsH = 2.7 * sp;
+  if (opt.tempo && piece.bpm) { const y = Y + 2.5 * sp, k2 = k * 0.78, hx = 0.6 * sp, w = G.noteheadBlack.b[2] * k2; Y += 1.7 * sp; out.push('<g fill="' + INK + '"><path d="' + G.noteheadBlack.d + '" transform="translate(' + r2(hx) + ' ' + r2(y) + ') scale(' + k2.toFixed(5) + ' -' + k2.toFixed(5) + ')"/>' + rect(hx + w - 0.11 * sp, y - 2.55 * sp, 0.11 * sp, 2.45 * sp) + text('= ' + piece.bpm, hx + w + 0.55 * sp, y + 0.18 * sp, 1.5 * sp, INK, 'start', ' font-weight="600" class="tempo"') + '</g>'); }
 
   segs.forEach((seg, si) => {
     if (seg.label) {
@@ -169,7 +177,8 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
             '<circle cx="' + r2(mx + 1.55 * sp) + '" cy="' + r2(y0 + 2.5 * sp) + '" r="' + r2(0.2 * sp) + '" fill="' + INK + '"/>');
         }
         if (showNums) body.push(text(String(q.mi + 1), mx + (m.rs ? 2.0 : 0.5) * sp, y0 - 3.1 * sp, 1.15 * sp, MUTED, 'start', ' font-weight="600"'));
-        if (m.annot && m.annot.length) body.push(text(m.annot.join(' · '), xEnd - 0.4 * sp, y0 - 3.1 * sp, 1.3 * sp, INK, 'end', ' font-style="italic"'));
+        { const w = words(m); if (w.length) body.push(text(w.join(', '), xEnd - 0.4 * sp, y0 - 3.1 * sp, 1.35 * sp, INK, 'end', ' font-style="italic" font-weight="600"')); let gx = mx + (m.rs ? 3.5 : 2.4) * sp + (showNums ? 0.6 * sp * String(q.mi + 1).length : 0); for (const a of marksOf(m)) { const g0 = G[a], k2 = k * (a === 'coda' ? 0.62 : 0.8); body.push('<path class="sign" data-sign="' + a + '" d="' + g0.d + '" transform="translate(' + r2(gx) + ' ' + r2(y0 - 1.75 * sp) + ') scale(' + k2.toFixed(5) + ' -' + k2.toFixed(5) + ')" fill="' + INK + '"/>'); gx += g0.b[2] * k2 + 0.6 * sp; }
+          const e = ends.get(q.mi); if (e) { const yy = y0 - 4.15 * sp, th = 0.12 * sp, a = mx + (e.first ? 0.25 * sp : 0), b = xEnd - (e.last ? 0.25 * sp : 0); body.push('<g class="ending" fill="' + INK + '">' + rect(a, yy, b - a, th) + (e.first ? rect(a, yy, th, 2 * sp) + text(e.n + '.', a + (showNums ? 1.9 : 0.6) * sp + 0.55 * sp * (showNums ? String(q.mi + 1).length : 0), yy + 1.55 * sp, 1.35 * sp, INK, 'start', ' font-weight="600"') : '') + (e.last && e.shut ? rect(b - th, yy, th, 2 * sp) : '') + '</g>'); } }
         if (q.chg) { const cx = mx + 0.8 * sp + (m.rs ? 1.8 * sp : 0) + q.chgW / 2 - 0.3 * sp; body.push('<g fill="' + INK + '">' + drawDigits(q.chg[0], cx, y0 + 2 * sp) + drawDigits(q.chg[1], cx, y0 + 4 * sp) + '</g>'); }
         // hit area for the whole measure
         body.push('<rect class="mh" data-s="' + si + '" data-m="' + q.mi + '" x="' + r2(mx) + '" y="' + r2(y0 - 3.4 * sp) + '" width="' + r2(mw) + '" height="' + r2(10.2 * sp) + '" fill="transparent"/>');
@@ -225,7 +234,7 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
             const yA = Math.min(it.sy, it.tip), yB = Math.max(it.sy, it.tip);
             parts.push(rect(it.sx - 0.06 * sp, yA, 0.12 * sp, yB - yA));
             if (it.flag) {
-              const nm = (it.den >= 16 ? 'flag16th' : 'flag8th') + (it.up ? 'Up' : 'Down');
+              const nm = (it.den >= 32 ? 'flag32nd' : it.den >= 16 ? 'flag16th' : 'flag8th') + (it.up ? 'Up' : 'Down');
               parts.push(glyph(nm, it.sx - 0.06 * sp, it.tip));
             }
           }

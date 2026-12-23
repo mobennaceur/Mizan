@@ -1,10 +1,10 @@
 /* Listening back: the player's own recording at one place, and the right version of the same place. */
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Btn, NoFilm, Note, Seg, openSheet, useFilm } from '../ui/kit.tsx';
 import { videoBlob, videos } from '../store.ts';
 import { Transport } from '../audio/transport.ts';
 import { ScoreView } from '../ui/views.tsx';
-import { noteAt } from '../audio/cursor.ts';
+import { curAt } from '../audio/cursor.ts';
 import { type Piece, performance as perform } from '../../engine/score.ts';
 import type { TakeRec } from '../../engine/progress.ts';
 
@@ -17,8 +17,7 @@ export function Film({ vid, a, b, big }: { vid: string; a?: number; b?: number; 
 export const hearMine = (t: TakeRec, from: number, to: number, title: string) => openSheet(title, () => <div class="stack">{t.vid ? <Film vid={t.vid} a={Math.max(0, from - ((t as any).off || 0) - 0.25)} b={to - ((t as any).off || 0) + 0.35} /> : <Note>لم يُحفظ التسجيل مع هذا التقييم، فلا يمكن سماعه. فعّل حفظ التسجيلات في الإعدادات.</Note>}<p class="small dimt">يُعاد المقطع حتى توقفه.</p></div>);
 /** Plays bars a..b of a piece as written, with the notes shown. */
 export function Right({ piece, a, b, bpm }: { piece: Piece; a: number; b: number; bpm: number }) {
-  const [rate, setRate] = useState('1'), perf = perform(piece, { mode: 'range', from: a + 1, to: b + 1, times: 1 }), T = useRef(new Transport({ perf, bpm, rhythm: null, click: true, countIn: false, loop: true, oud: 1, rest: 0.6 })).current, on = T.playing.value; useEffect(() => { T.play(0); return () => T.stop(); }, []); useEffect(() => { T.set({ bpm: bpm * +rate }); }, [rate]);
-  const cut: Piece = { ...piece, measures: piece.measures.slice(a, b + 1), formSegs: [], form: [] };
-  return <div class="stack"><div class="paper" style={{ margin: '0 calc(-1 * var(--pad))' }}><ScoreView piece={cut} sp={10} numbers={false} follow={false} running={on} cursor={() => { const n = noteAt(perf, T.now()); return n && { mi: n.mi - a, ni: n.ni }; }} /></div><Seg label="السرعة" value={rate} options={[{ id: '0.6', ar: '60%' }, { id: '0.8', ar: '80%' }, { id: '1', ar: 'سرعتك ' + Math.round(bpm) }]} onChange={setRate} /><Btn wide icon={on ? 'pause' : 'play'} onClick={() => (on ? T.stop() : T.play(0))}>{on ? 'أوقف' : 'أعد'}</Btn></div>;
+  const [rate, setRate] = useState('1'), cut = useMemo((): Piece => ({ ...piece, measures: piece.measures.slice(a, b + 1), formSegs: [], form: [] }), [piece, a, b]), perf = useMemo(() => perform(cut), [cut]), T = useRef(new Transport({ perf, bpm, rhythm: null, click: true, countIn: false, loop: true, oud: 1, rest: 0.6 })).current, on = T.playing.value; useEffect(() => { T.play(0); return () => T.stop(); }, []); useEffect(() => { T.set({ bpm: bpm * +rate }); }, [rate]);
+  return <div class="stack"><div class="paper" style={{ margin: '0 calc(-1 * var(--pad))' }}><ScoreView piece={cut} perf={perf} sp={10} numbers={false} follow={false} running={on} cursor={() => curAt(perf, T.now(), T.waiting)} /></div><Seg label="السرعة" value={rate} options={[{ id: '0.6', ar: '60%' }, { id: '0.8', ar: '80%' }, { id: '1', ar: 'سرعتك ' + Math.round(bpm) }]} onChange={setRate} /><Btn wide icon={on ? 'pause' : 'play'} onClick={() => (on ? T.stop() : T.play(0))}>{on ? 'أوقف' : 'أعد'}</Btn></div>;
 }
 export const hearRight = (piece: Piece, a: number, b: number, bpm: number) => openSheet(a === b ? 'المازورة ' + (a + 1) + ' كما كُتبت' : 'من المازورة ' + (a + 1) + ' إلى ' + (b + 1) + ' كما كُتبت', () => <Right piece={piece} a={a} b={b} bpm={bpm} />);

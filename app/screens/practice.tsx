@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { Btn, Empty, Find, Head, Icon, Note, Row, Sec, Seg, Slider, Stepper, Tap, Toggle, arrows, closeSheet, count, cx, openSheet } from '../ui/kit.tsx';
 import { Strip } from '../ui/views.tsx';
+import { Shapes } from '../ui/beats.tsx';
 import { type Mode, type PieceRec, type Ramp, type Who, editPiece, editPractice, pieceById, rhythms, scoreOf, setCur, setSettings, settings } from '../store.ts';
 import { factsOf, linesOf } from '../look.ts';
 import { unlock } from '../audio/core.ts';
@@ -15,7 +16,8 @@ import { type Iqa, type Region, LIBRARY, REGIONS, baseId, findRhythms, fromQuart
 import { OUDS, type OudId } from '../../engine/oud.ts';
 import type { Manner } from '../../engine/voice.ts';
 import { type Phrase, phrases } from '../../engine/phrases.ts';
-import { type Piece, performance as perform } from '../../engine/score.ts';
+import { type Meter, type Piece, performance as perform } from '../../engine/score.ts';
+import { type ShapeId, shapeOf } from '../../engine/pulse.ts';
 
 export const MODES: { id: Mode; ar: string; full: string; sub: string; n: string }[] = [
   { id: 'metro', ar: 'مترونوم', full: 'المترونوم فقط', sub: 'نقرة على كل زمن، وأقوى في أول المازورة', n: 'metro' },
@@ -39,8 +41,10 @@ export function practiceOf(p: PieceRec): Now {
   const q = p.prac || {}, old = p.rhythm === 'metro' || p.rhythm === 'none' ? p.rhythm : null, mode: Mode = q.mode || old || 'rhythm', own = p.rhythm && !old ? rhythmById(p.rhythm) : null, n = scoreOf(p)?.measures.length || 0;
   return { mode, click: mode === 'metro' || mode === 'both', drums: mode === 'rhythm' || mode === 'both', rhythm: own || suited(p), chosen: !!own, who: q.who || 'oud', loop: q.loop && n ? [Math.min(q.loop[0], n - 1), Math.min(q.loop[1], n - 1)] : null, again: !!q.again, ramp: q.ramp || null };
 }
-/** Light clicks between the beats: as the player chose, else what the score suggests, and that only when the click is alone: beside a rhythm they would be in the way. */
-export const subOf = (p: PieceRec, mode: Mode): number => p.sub || (mode === 'metro' ? factsOf(p).sub : 1);
+/** A 9/8 that goes with the aqsaq is counted 2+2+2+3. */
+export const limpOf = (m: Meter, r: Iqa | null): boolean => m[0] === 9 && m[1] === 8 && !!r && r.meter[0] === 9 && r.beat === 24;
+/** The note shape of the clicks: as the player chose, else what the score suggests, and that only when the click is alone: beside a rhythm more clicks would be in the way. */
+export const shapeFor = (p: PieceRec, mode: Mode, m: Meter = scoreOf(p)!.meter): ShapeId => shapeOf(m, p.shape, p.sub || (mode === 'metro' ? factsOf(p).sub : 1), limpOf(m, mode === 'metro' || mode === 'none' ? null : practiceOf(p).rhythm));
 export const barsAr = ([a, b]: [number, number]) => (a === b ? 'المازورة ' + (a + 1) : 'المازورات ' + (a + 1) + ' إلى ' + (b + 1));
 export const rampAr = (r: Ramp) => (r.to >= r.from ? 'ترتفع من ' : 'تنخفض من ') + r.from + ' إلى ' + r.to + '، ' + r.step + ' كل ' + (r.unit === 'bars' ? count(r.every, 'مازورة', 'مازورتين', 'مازورات', 'مازورة') : count(r.every, 'دورة', 'دورتين', 'دورات', 'دورة'));
 
@@ -79,8 +83,8 @@ function Choose({ id, hush }: Part) {
       {list.length ? list.map((r) => line(r)) : <Empty title="لا إيقاع بهذا الاسم" act={<Btn onClick={() => { closeSheet(); go('makerhythm/new'); }}>أنشئ إيقاعاً</Btn>}>جرّب اسماً آخر، أو اصنعه بنفسك.</Empty>}</div>
     <div class="stickb"><Btn kind="main" wide onClick={closeSheet}>استعمل {now.rhythm.ar}</Btn></div></div>;
 }
-/** The click: how the beat is divided, and how loud. */
-export function ClickSet({ id }: Part) { const p = pieceById(id)!, now = practiceOf(p), f = factsOf(p), n = subOf(p, now.mode); return <div class="stack"><div><p class="small dimt" style={{ marginBottom: '6px' }}>نقرات خفيفة بين الأزمنة</p><Seg label="تقسيم النبضة" value={String(n)} options={[{ id: '1', ar: 'بلا' }, { id: '2', ar: 'نصفان' }, { id: '3', ar: 'ثلاثة' }, { id: '4', ar: 'أربعة' }]} onChange={(v) => editPiece(id, { sub: +v })} />{!p.sub && now.mode === 'metro' && n > 1 && f.l?.subWhy && <p class="small dimt" style={{ marginTop: '6px' }}>مقترح لهذه المقطوعة: {f.l.subWhy}.</p>}</div><Slider label="مستوى المترونوم" value={settings.value.clickVol} min={0} max={1.2} show={Math.round(settings.value.clickVol * 100) + '%'} onChange={(v) => setSettings({ clickVol: v })} /></div>; }
+/** The click: the note shape that says when it falls, and how loud it is. */
+export function ClickSet({ id }: Part) { const p = pieceById(id)!, s = scoreOf(p)!, now = practiceOf(p), f = factsOf(p), n = shapeFor(p, now.mode); return <div class="stack"><div><p class="small dimt" style={{ marginBottom: '8px' }}>متى ينقر المترونوم؟ اختر شكل النوتة.</p><Shapes fold m={s.meter} limp={limpOf(s.meter, now.drums ? now.rhythm : null)} value={n} onChange={(v) => editPiece(id, { shape: v })} />{!p.sub && !p.shape && now.mode === 'metro' && f.sub > 1 && f.l?.subWhy && <p class="small dimt" style={{ marginTop: '8px' }}>المختار الآن مقترح لهذه المقطوعة: {f.l.subWhy}.</p>}</div><Slider label="مستوى المترونوم" value={settings.value.clickVol} min={0} max={1.2} show={Math.round(settings.value.clickVol * 100) + '%'} onChange={(v) => setSettings({ clickVol: v })} /></div>; }
 /** Which oud is heard, who plays the melody, and how freely. */
 export function OudSet({ id, hush }: Part) {
   const p = pieceById(id)!, now = practiceOf(p), st = settings.value, k = OUDS.find((o) => o.id === st.oud) || OUDS[0], w = WHO.find((x) => x.id === now.who)!, m = MANNERS.find((x) => x.id === st.manner)!, say = (t: string) => <p class="small dimt" style={{ marginBottom: '6px' }}>{t}</p>;

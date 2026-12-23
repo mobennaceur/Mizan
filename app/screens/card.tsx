@@ -7,7 +7,9 @@ import { blobOf } from '../data/vault.ts';
 import { factsOf } from '../look.ts';
 import { FOR_AR, LTAG, dropPiece, newList, rename } from './pieces.tsx';
 import { Hint } from './reader.tsx';
-import { Trio, planAr } from './practice.tsx';
+import { Trio, planAr, shapeFor } from './practice.tsx';
+import { Shapes } from '../ui/beats.tsx';
+import { SHAPES, sayShape } from '../../engine/pulse.ts';
 import { unlock } from '../audio/core.ts';
 import { Cover } from './home.tsx';
 import { saveFile } from '../data/backup.ts';
@@ -18,7 +20,7 @@ import { LEVEL_AR } from '../../engine/verdict.ts';
 import { ladder } from '../../engine/progress.ts';
 import { performance as perform } from '../../engine/score.ts';
 import { writeMidi } from '../../engine/import/index.ts';
-const SUBS = [{ id: '1', ar: 'بلا تقسيم' }, { id: '2', ar: 'نصفان' }, { id: '3', ar: 'ثلاثة' }, { id: '4', ar: 'أربعة' }], sec = (s: number) => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0');
+const sec = (s: number) => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0');
 const fileName = (s: string) => s.replace(/[^\p{L}\p{N} _.-]/gu, '');
 
 export function PieceCard() {
@@ -32,7 +34,7 @@ export function PieceCard() {
       <Sec title="تحليل النوتة"><Card><div>{fact('maqam', 'المقام', f.maqam ? f.maqam.ar + (f.tonicAr ? ' على ' + f.tonicAr : '') : 'غير معروف', f.maqamMine ? 'تحكم به درجات المقام في تقييمك' : f.l?.maqam?.from === 'sheet' ? 'مكتوب على النوتة' : f.l?.maqam ? LEVEL_AR[f.l.maqam.level] + ' من نغماتها ووقفاتها. المس لترى كيف عُرف، ولتصحيحه' : 'النغمات قليلة. اختره بنفسك إن كنت تعرفه', f.maqamMine ? true : f.l?.maqam?.from === 'sheet' ? null : false, () => go('mode/' + id))}
         {fact('scale', 'الصعوبة', LEVELS[f.level], <><span class={'tag ' + LTAG[f.level]}>{FOR_AR[f.level]}</span> {l?.why.filter((w) => w.v > 0.02).slice(0, 2).map((w) => w.ar).join('، ')}</>, f.levelMine, () => openSheet('الصعوبة', () => <div class="stack"><p class="small dimt">{l ? 'يحسبها ميزان من كثافة النغمات وتعقيد الزمن ومواضع اليد والقفزات: ' + l.points + ' من 100.' : ''}</p><Seg wrap label="الصعوبة" value={String(p.level || 0)} options={[{ id: '0', ar: 'كما يحسبها ميزان' }, ...[1, 2, 3, 4, 5].map((x) => ({ id: String(x), ar: LEVELS[x] }))]} onChange={(v) => { editPiece(id, { level: +v || null }); closeSheet(); }} /></div>))}
         {fact('metro', 'سرعة البداية', <bdi class="num">{f.start}</bdi>, 'المكتوبة ' + s.bpm + '، وهي ' + PACE_AR[paceOf(s.bpm, l?.rate || 0)] + (l ? '، ' + (Math.round(l.dense * 10) / 10) + ' نغمات في الثانية في أكثفها' : ''), f.startMine, () => openSheet('سرعة البداية', () => <StartTempo p={p} now={f.start} max={s.bpm} />))}
-        {fact('loop', 'تقسيم النبضة', SUBS[f.sub - 1].ar, l?.subWhy || '', !!p.sub, () => openSheet('تقسيم النبضة', () => <div class="stack"><p class="small dimt">نقرات خفيفة بين النبضات حين ترافقك بالمترونوم.</p><Seg wrap label="تقسيم النبضة" value={String(p.sub || 0)} options={[{ id: '0', ar: 'المقترح' }, ...SUBS]} onChange={(v) => { editPiece(id, { sub: +v || null }); closeSheet(); }} /></div>))}
+        {fact('metro', 'نقرات المترونوم', SHAPES[shapeFor(p, 'metro')].ar, p.shape || p.sub ? sayShape(s.meter, shapeFor(p, 'metro')) : sayShape(s.meter, shapeFor(p, 'metro')) + (l?.subWhy ? '، ' + l.subWhy : ''), !!(p.shape || p.sub), () => openSheet('شكل النقرات', () => <Clicks id={id} />))}
         {signs.length > 0 && <Row lead={<Icon n="note" />} title="العلامات المقروءة" sub={signs.join('، ')} onClick={() => go('read/' + id)} end={<Icon n="edit" s={18} />} />}</div>
         {l && <div class="mqfacts"><span><b>{sec(l.secs)}</b>مدتها مع الإعادات</span><span><b>{l.notes}</b>نغمة مكتوبة</span><span><b style={{ fontSize: 'var(--t2)' }}>{l.low} إلى {l.high}</b>مداها</span></div>}{l && l.groups.length > 0 && <p class="small dimt">تجميع الميزان: <bdi dir="ltr">{l.groups.join(' + ')}</bdi></p>}</Card></Sec>
       <Sec title="المواضع الصعبة" side={<span class="small dimt">داخل المقطوعة نفسها</span>}>{l?.hard.length ? <><div class="paper"><ScoreView piece={s} sp={Math.min(9, settings.value.staff)} follow={false} hard={l.hard} onTap={(q) => go('piece/' + id + '?a=' + (q.mi + 1) + '&b=' + (q.mi + 1))} /></div>{l.hard.slice(0, 6).map((h) => <Row title={bars(h.from, h.to)} sub={h.why} end={<><Tap n="play" fill s={21} label={'اسمع ' + bars(h.from, h.to)} onClick={() => go('piece/' + id + '?a=' + (h.from + 1) + '&b=' + (h.to + 1) + '&bpm=' + f.start)} /><Btn small icon="loop" onClick={() => go('trainer/' + id + '?a=' + (h.from + 1) + '&b=' + (h.to + 1) + '&bpm=' + Math.max(40, Math.round((f.start * 0.85) / 5) * 5))}>درّبني</Btn></>} />)}</> : <p class="dimt">لا موضع فيها أصعب بوضوح من بقيتها.</p>}</Sec></div>
@@ -41,6 +43,8 @@ export function PieceCard() {
       <Sec title="قوائمك"><div class="tags">{lists.value.map((x) => { const on = !!p.lists?.includes(x.id); return <button type="button" class={cx('chip', on && 'on')} aria-pressed={on} onClick={() => editPiece(id, { lists: on ? p.lists!.filter((y) => y !== x.id) : [...(p.lists || []), x.id] })}>{on && <Icon n="check" s={16} />}{x.name}</button>; })}<button type="button" class="chip" onClick={() => newList((x) => editPiece(id, { lists: [...(pieceById(id)?.lists || []), x] }))}><Icon n="plus" s={16} />قائمة جديدة</button></div></Sec>
       <Sec title="ملاحظاتك"><textarea class="ta" rows={3} aria-label="ملاحظاتك على المقطوعة" placeholder="ما قاله لك أستاذك، أو ما تريد تذكره" value={memo} onInput={(e) => setMemo(e.currentTarget.value)} onBlur={() => editPiece(id, { memo: memo.slice(0, 2000) })} /></Sec></div></div></>;
 }
+/** The note shape of the clicks: chosen by the player, or left to what suits the piece. */
+function Clicks({ id }: { id: string }) { const p = pieceById(id)!, s = scoreOf(p)!, own = !!(p.shape || p.sub); return <div class="stack"><Shapes m={s.meter} value={shapeFor(p, 'metro')} onChange={(v) => editPiece(id, { shape: v })} />{own && <Btn kind="quiet" icon="refresh" onClick={() => editPiece(id, { shape: null, sub: null })}>ارجع إلى المقترح</Btn>}</div>; }
 function StartTempo({ p, now, max }: { p: PieceRec; now: number; max: number }) { const [v, setV] = useState(now); return <div class="stack"><p class="small dimt">تبدأ منها خطتك وتمارينك لهذه المقطوعة، ثم ترتفع مع نتائجك حتى {max}.</p><Stepper label="سرعة البداية" value={v} min={30} max={Math.max(max, 60)} step={5} onChange={setV} /><div class="btns"><Btn kind="main" onClick={() => { editPiece(p.id, { startBpm: v }); closeSheet(); }}>احفظ</Btn><Btn kind="quiet" onClick={() => { editPiece(p.id, { startBpm: null }); closeSheet(); }}>المقترحة</Btn></div></div>; }
 /** The file as it was given: its pages, and the file itself to download. */
 function Original({ p }: { p: PieceRec }) {

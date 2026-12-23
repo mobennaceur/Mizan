@@ -60,4 +60,5 @@ export function pluck(freq: number, o: { t?: number; gain?: number; dur?: number
   return () => { if (!v) return; const x = ac().currentTime; try { v.g.gain.cancelScheduledValues(x); v.g.gain.setTargetAtTime(0, x, 0.03); v.src.stop(x + 0.25); } catch { /* ended */ } };
 }
 export function stroke(inst: InstId, s: string, t?: number, v = 1, variant = 0) { const I = instById(inst); start(strokeBuf(inst, s, variant), t ?? ac().currentTime, v * I.gain, bus.perc, I.pan * 0.6); }
-export const latency = () => (ctx ? (ctx as any).outputLatency || ctx.baseLatency || 0.02 : 0);
+/** How long after it is sent a sound is heard: what the phone says, and what the player has added for headphones that do not say it. */
+export const latency = () => (ctx ? ((ctx as any).outputLatency || ctx.baseLatency || 0.02) + settings.value.lag / 1000 : 0);

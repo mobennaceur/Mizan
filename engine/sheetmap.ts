@@ -5,7 +5,7 @@ import { type Piece, STEP_IDX } from './score.ts';
 
 export interface SheetNote { mi: number; ni: number; x: number; y: number; sys: number; sure: boolean }
 export interface SheetSystem { x0: number; x1: number; top: number; bottom: number; s: number }
-export interface SheetMap { w: number; h: number; notes: SheetNote[]; systems: SheetSystem[]; ratio: number; ok: boolean; heads: number; shear: number; bars?: number[][] }
+export interface SheetMap { w: number; h: number; notes: SheetNote[]; systems: SheetSystem[]; ratio: number; ok: boolean; heads: number; shear: number; bars?: number[][]; /** where the rests stand, when the reading of the picture says so */ rests?: { mi: number; ni: number; x: number; sys: number }[] }
 interface Head { x: number; y: number; sys: number; p: number; open: boolean }
 
 export function binarize(g: Uint8Array | Uint8ClampedArray, w: number, h: number): Uint8Array {

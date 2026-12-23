@@ -9,6 +9,8 @@ final class Install: XCTestCase {
 
   func shot(_ name: String) { count += 1; let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = String(format: "%02d-%@", count, name); a.lifetime = .keepAlways; add(a) }
   func say(_ s: String) { print("MIZAN \(s)") }
+  /// A busy machine now and then does not give a picture of the screen. The picture is missing then; what was done and seen on the phone stands.
+  override func record(_ issue: XCTIssue) { if issue.compactDescription.contains("Failed to get screenshot") { say("a picture of the screen did not come"); return }; super.record(issue) }
   func tree(_ app: XCUIApplication, _ name: String) { print("TREE \(name) >>>\n\(app.debugDescription)\n<<< TREE \(name)") }
   func rest(_ s: Double) { Thread.sleep(forTimeInterval: s) }
   func within(_ seconds: Double, _ f: () -> Bool) -> Bool { let end = Date().addingTimeInterval(seconds); repeat { if f() { return true }; rest(0.4) } while Date() < end; return false }

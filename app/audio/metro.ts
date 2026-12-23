@@ -1,6 +1,7 @@
 /* The metronome: live on the audio clock, and as a prepared track when the phone is locked. */
 import { signal } from '@preact/signals';
-import { BeatClock, type MetroConfig, type Tick, renderMetronome, toWav } from '../../engine/metronome.ts';
+import { BeatClock, type MetroConfig, type Tick, metroShape, renderMetronome, toWav } from '../../engine/metronome.ts';
+import { clicksOf } from '../../engine/pulse.ts';
 import { ac, bus, clickBuf, latency, start, unlock } from './core.ts';
 class Metro {
   on = signal(false); bpm = signal(0); clock: BeatClock | null = null; private t0 = 0; private timer: any = 0; private q: Tick[] = []; private pend: Tick | null = null; private live: { src: AudioBufferSourceNode; g: GainNode }[] = []; private began = 0; used = 0;
@@ -24,4 +25,4 @@ export async function playTrack(wav: Uint8Array, title: string, sub: string, loo
 export const toggleTrack = () => { if (!el) return; if (el.paused) el.play().catch(() => {}); else el.pause(); };
 export function stopTrack() { if (el) { el.onpause = null; el.pause(); el.removeAttribute('src'); el = null; } if (url) { URL.revokeObjectURL(url); url = ''; } bg.value = null; }
 /** About ten minutes of the metronome as one track, ending on a whole bar so that it can loop. */
-export function metroTrack(cfg: MetroConfig): Uint8Array { const fs = 22050, bar = (60 / cfg.bpm) * cfg.beats * (4 / cfg.unit), ramp = cfg.ramp.on, unitBars = ramp ? Math.min(400, Math.ceil(600 / bar)) : Math.max(1, Math.min(64, Math.ceil(30 / bar))); const { y } = renderMetronome({ ...cfg, countIn: 0 }, unitBars, fs); if (ramp) return toWav(y, fs); const n = Math.round(bar * unitBars * fs), reps = Math.max(1, Math.ceil((600 * fs) / n)), z = new Float32Array(n * reps); const one = y.subarray(0, n), tail = y.subarray(n); const base = new Float32Array(n); base.set(one); tail.forEach((v, i) => { if (i < n) base[i] += v; }); for (let i = 0; i < reps; i++) z.set(base, i * n); return toWav(z, fs); }
+export function metroTrack(cfg: MetroConfig): Uint8Array { const fs = 22050, bar = (60 / cfg.bpm) * cfg.beats * (4 / cfg.unit), ramp = cfg.ramp.on, whole = Math.max(1, Math.round(clicksOf([cfg.beats, cfg.unit], metroShape(cfg)).span / ((192 / cfg.unit) * cfg.beats))), unitBars = whole * Math.ceil((ramp ? Math.min(400, Math.ceil(600 / bar)) : Math.max(1, Math.min(64, Math.ceil(30 / bar)))) / whole); const { y } = renderMetronome({ ...cfg, countIn: 0 }, unitBars, fs); if (ramp) return toWav(y, fs); const n = Math.round(bar * unitBars * fs), reps = Math.max(1, Math.ceil((600 * fs) / n)), z = new Float32Array(n * reps); const one = y.subarray(0, n), tail = y.subarray(n); const base = new Float32Array(n); base.set(one); tail.forEach((v, i) => { if (i < n) base[i] += v; }); for (let i = 0; i < reps; i++) z.set(base, i * n); return toWav(z, fs); }

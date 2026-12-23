@@ -1,5 +1,5 @@
 /* Heavy work, written once: it runs in a worker when the page may start one, else on the page itself. */
-import { type Performance, parse, performance as perform, pitchSettings } from '../engine/score.ts';
+import { type Performance, barTicksOf, parse, performance as perform, pitchSettings } from '../engine/score.ts';
 import { assess } from '../engine/assess.ts';
 import { mapSheet } from '../engine/sheetmap.ts';
 import { readScore } from '../engine/reader.ts';
@@ -11,6 +11,7 @@ import { type Manner, playerOf, renderVoice } from '../engine/voice.ts';
 import { type Phrase, phrases } from '../engine/phrases.ts';
 import { inRoom } from '../engine/room.ts';
 import { toWav } from '../engine/metronome.ts';
+import { clicksOf, pickup, shapeOf as noteShape } from '../engine/pulse.ts';
 import { metroTrack } from './audio/metro.ts';
 import { type InstId, renderClick, renderStroke } from '../engine/percussion.ts';
 import { heldOf, melodyOf } from '../engine/melody.ts';
@@ -22,10 +23,10 @@ import { ringsOf } from '../engine/ring.ts';
 type Say = (label: string, p: number) => void; let net: Net | null = null;
 const tune = (d: any) => { if (d.a4) pitchSettings.a4 = d.a4; if (d.kor) pitchSettings.kor = d.kor; };
 /** Melody, rhythm and click of a piece mixed to one track. */
-export function mixdown(perf: Performance, o: { bpm: number; rhythm?: Iqa | null; kit?: any; fill?: boolean; click?: boolean; oud: number; perc: number; clickVol: number; fs: number; kind?: string; manner?: Manner; open?: number[]; phr?: Phrase[]; room?: number }): Float32Array {
+export function mixdown(perf: Performance, o: { bpm: number; rhythm?: Iqa | null; kit?: any; fill?: boolean; click?: boolean; shape?: string | null; oud: number; perc: number; clickVol: number; fs: number; kind?: string; manner?: Manner; open?: number[]; phr?: Phrase[]; room?: number }): Float32Array {
   const { fs } = o, spt = 60 / o.bpm / 48, total = perf.totalTicks * spt, y = new Float32Array(Math.round(total * fs)); if (o.oud > 0) { const P = playerOf(perf, o.open || [], o.phr || [], o.manner ?? 1), m = renderVoice(perf.events.flatMap((e, i) => P.strokes(i, spt).map((s) => ({ at: e.tick * spt, s }))), fs, o.kind || 'sharqi', total); for (let i = 0; i < y.length && i < m.length; i++) y[i] += m[i] * o.oud * 1.2; }
   if (o.rhythm) { const c = cycleTicks(o.rhythm), k = Math.ceil(perf.totalTicks / c), r = renderRhythm(o.rhythm, (o.bpm * (o.rhythm.beat ? 48 / o.rhythm.beat : 1)), k, fs, { kit: o.kit, fill: o.fill, human: true, vol: 0.83 }); for (let i = 0; i < y.length && i < r.length; i++) y[i] += r[i] * o.perc; }
-  if (o.click) perf.barTicks.forEach((t, i) => { const b = (perf.barTicks[i + 1] ?? perf.totalTicks) - t, m = perf.meters[i], beat = m[1] === 8 && m[0] % 3 === 0 && m[0] > 3 ? 72 : 192 / m[1]; for (let q = 0; q < b; q += beat) { const c = renderClick('wood', q ? 1 : 2, fs), a = Math.round((t + q) * spt * fs); for (let j = 0; j < c.length && a + j < y.length; j++) y[a + j] += c[j] * o.clickVol * 0.8; } });
+  if (o.click) { const V = [0, 1, 2].map((l) => renderClick('wood', l as 0 | 1 | 2, fs)); perf.barTicks.forEach((t, i) => { const len = (perf.barTicks[i + 1] ?? perf.totalTicks) - t, m = perf.meters[i], limp = m[0] === 9 && m[1] === 8 && o.rhythm?.meter[0] === 9 && o.rhythm.beat === 24, { span, list } = clicksOf(m, noteShape(m, o.shape, 1, limp), limp), bar = barTicksOf(m), q0 = (i * bar) % span + pickup(perf.order[i], len, m); list.forEach((h) => { if (h.at < q0 - 1e-6 || h.at >= q0 + len - 1e-6) return; const c = V[h.lvl], a = Math.round((t + h.at - q0) * spt * fs), g = [0.4, 0.75, 1][h.lvl] * o.clickVol * 0.8; for (let j = 0; j < c.length && a + j < y.length; j++) y[a + j] += c[j] * g; }); }); }
   if (o.room) inRoom(y, fs, o.room); let pk = 0; for (let i = 0; i < y.length; i++) pk = Math.max(pk, Math.abs(y[i])); if (pk > 0.96) for (let i = 0; i < y.length; i++) y[i] *= 0.96 / pk; return y;
 }
 /** One sound of an instrument: a stroke of a drum in one of its three versions, or a stroke of the oud: its name, its pitch, how long it is, and how it is struck. */
