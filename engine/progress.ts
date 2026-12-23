@@ -1,7 +1,7 @@
 /* Progress over saved takes: compact records, sub-skills, trends, tempo reached, bars and faults followed from one take to the next,
    and the comparison of any two takes. Pure functions over what the archive holds, never over memories. */
 import { mean } from './dsp.ts';
-import type { Assessment, Extra, Summary, TempoPoint } from './assess.ts';
+import { type Assessment, type Extra, type Summary, type TempoPoint, astray } from './assess.ts';
 import { type Finding, keyOf } from './errors.ts';
 
 /** One row per note: [bar, level, time level, pitch level, length level, deviation ms, cents, early lift ms, flags, seconds, loudness in dB against the middle of the take].
@@ -11,7 +11,7 @@ export interface TakeRec {
   id: string; ts: number; pid: string; title: string; text: string; plan: any; nm: number; bpm: number; bpmGiven: number; clicksFound: boolean; tuning: number; duration: number;
   file: string; vid: string | null; acc: string; sm: any; sk: Parts | null; n: Row[]; heard: Record<string, string>; upd?: number;
   v?: number; ex?: Extra[]; tp?: TempoPoint[]; fd?: Finding[]; q?: Assessment['quality']; shift?: number; hands?: any; drill?: string | null; coach?: any; review?: any; off?: number; spt?: number; kor?: number; ho?: Record<string, number>;
-  /** measured from the sound; the hands were still being looked at when this was written */ half?: number; /** the player's own word on the direction of a stroke */ fix?: Record<string, 'd' | 'u' | 'n'>;
+  /** measured from the sound; the hands were still being looked at when this was written */ half?: number; /** the player's own word on the direction of a stroke */ fix?: Record<string, 'd' | 'u' | 'n'>; /** the player says that this is the piece, though little of it agrees */ sure?: number;
 }
 export interface Parts { acc: number | null; pitch: number | null; timing: number | null; hold: number | null; done: number | null; steady?: number | null }
 export const SKILLS: { key: keyof Parts; ar: string; hint: string }[] = [
@@ -29,6 +29,10 @@ export function partsOfRows(n: Row[]): Parts | null {
   const a = n.filter((r) => !(r[8] & 16)), N = a.length; if (!N) return null; let miss = 0, wrong = 0; const lt: number[] = [], lp: number[] = [], lh: number[] = [];
   a.forEach((r) => { if (r[8] & 1) { miss++; return; } lt.push(r[2]); if (r[8] & 2) { wrong++; return; } if (r[3] != null) lp.push(r[3]); if (r[4] != null) lh.push(r[4]); });
   const sc = (q: number[]) => (q.length ? Math.round(100 * (1 - mean(q) / 4)) : null); return { acc: Math.round(100 * (1 - (miss + wrong) / N)), pitch: sc(lp), timing: sc(lt), hold: sc(lh), done: Math.round(100 * (1 - miss / N)), steady: null };
+}
+/** A report made before takes were checked may stand against the sheet of another piece, and its numbers say so. Null where the piece agrees, where the player says that it is the piece, and for exercises. */
+export function alien(t: TakeRec): { heard: number; agree: number } | null {
+  if (t.sure || t.drill || !t.n?.length || typeof t.q?.plucks !== 'number' || typeof t.q.matched !== 'number') return null; const seen = t.n.filter((r) => !(r[8] & 16)); return astray(t.n.length, seen.length, seen.filter((r) => !(r[8] & 3)).length, t.q.plucks, t.q.matched);
 }
 export const partsOfTake = (r: TakeRec): Parts | null => r.sk || (r.n ? partsOfRows(r.n) : null);
 

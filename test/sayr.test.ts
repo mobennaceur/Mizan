@@ -6,7 +6,9 @@ import { parse, performance as perform } from '../engine/score.ts';
 import { judge, judgePiece, tonesOfPiece } from '../engine/verdict.ts';
 import { divide, halve, sayrOf, sayrOfPiece, stepsOf } from '../engine/sayr.ts';
 import { mend, plucked, struck } from '../engine/melody.ts';
+import { MAQAMS, opensOf } from '../engine/maqam.ts';
 import { assess, foreign } from '../engine/assess.ts';
+import { alien, compact } from '../engine/progress.ts';
 import { renderPluck } from '../engine/oud.ts';
 import { JOBS } from '../app/jobs.ts';
 const REAL = process.env.MIZAN_REAL || '', REFS = process.env.MIZAN_REFS || ''; // private recordings of a real oud and the piece they play, never part of the project
@@ -43,6 +45,9 @@ test('the notes of a lone oud: harmonics go back to their note, two strokes are 
 test('a take of another piece is told apart from a take of this one, whole, in part or begun again', async () => {
   const other = 'meter: 2/4\nkey: Bb Ek\n' + '| G4:4 F4:8 G4:8 | A4:4 F4:4 | Ek4:8 F4:8 D4:4 | C4:4 D4:8 Ek4:8 | F4:4 G4:4 | Bb4:8 G4:8 A4:4 '.repeat(4) + '|', y = played(TUNE, 100), run = (s: string, x: Float32Array) => assess(x, FS, perform(piece(s), { mode: 'full' }), { bpm: 100, meter: [2, 4] }).then(foreign, (e: Error) => ({ heard: 0, agree: -1, e: e.message }));
   assert.equal(await run(TUNE, y), null); assert.equal(await run(TUNE, y.slice(0, 12 * FS)), null); const again = new Float32Array(28 * FS); again.set(y.slice(0, 10 * FS)); again.set(y.slice(0, 16 * FS), 11 * FS); assert.equal(await run(TUNE, again), null); const no = await run(other, y); assert.ok(no && no.agree < 0.5 * no.heard, JSON.stringify(no));
+  // the same is read from the numbers of a saved report, so that one made before takes were checked is told apart as well
+  const saved = (s: string) => assess(y, FS, perform(piece(s), { mode: 'full' }), { bpm: 100, meter: [2, 4] }).then((r) => ({ n: compact(r).n, q: r.quality, sm: r.sum }) as any), good = await saved(TUNE), bad = { ...good, q: { ...good.q, plucks: 171, matched: 9 }, n: Array.from({ length: 236 }, (_, i) => [1, 0, 0, 0, 0, 0, 0, null, i < 9 ? (i < 5 ? 0 : i < 8 ? 1 : 2) : 17, i, null]) };
+  assert.equal(alien(good), null); assert.deepEqual(alien(bad), { heard: 171, agree: 9 }); for (const x of [{ sure: 1 }, { drill: 'd1' }, { q: undefined }, { q: { snr: 11 } }]) assert.equal(alien({ ...bad, ...x } as any), null, JSON.stringify(x));
 });
 test('real films of an oud against the piece they play: nearly every note, no harmonic, and phrases that begin on its two-bar lines', { skip: !existsSync(REAL + '/film1861.wav') || !existsSync(REFS + '/take_piece.txt') }, async () => {
   const p = piece(readFileSync(REFS + '/take_piece.txt', 'utf8')), W = tonesOfPiece(p); for (const f of ['film1861', 'film1873']) {
@@ -51,4 +56,12 @@ test('real films of an oud against the piece they play: nearly every note, no ha
     assert.ok(ok >= 0.93 * m, f + ': ' + ok + ' of ' + m); assert.ok(n <= 1.12 * m, f + ': ' + n + ' notes'); assert.ok(Math.max(...R.map((x) => x[2])) < 5900, f + ': a harmonic is left'); const T = tones(R), v = judge(T)!, s = sayrOf(T, v)!; assert.equal(v.id, 'bayati'); assert.equal(v.on, 'ري');
     const near = s.lines.slice(1).filter((l) => [0, 1, -1].some((d) => { const w = at.get(l.a + d); return w != null && W[w].at!.mi % 2 === 0 && W[w].at!.ni <= 1; })).length; assert.ok(near >= 0.8 * (s.lines.length - 1), f + ': ' + near + ' of ' + (s.lines.length - 1) + ' phrases begin on a two-bar line'); assert.ok(s.n.home >= 0.5 * s.lines.length, JSON.stringify(s.n));
   }
+});
+test('what is said about the opening is what the references say, and nothing where they are silent', () => {
+  const zone: Record<string, string> = { القرار: 'low', الثالثة: 'mid', الرابعة: 'mid', الخامسة: 'mid', الجواب: 'high' }; let read = 0;
+  for (const m of MAQAMS) { const O = [...opensOf(m)].sort(), first = m.sayr.split('،')[0]; if (/يبدأ|يدخل/.test(first)) { read++; const named = [...new Set(first.split(' أو ').map((x) => zone[x.match(/القرار|الثالثة|الرابعة|الخامسة|الجواب/)?.[0] || '']).filter(Boolean))].sort(); assert.deepEqual(O, named, m.ar + ': ' + m.sayr); } else if (!/أولاً|^كال|يصعد من/.test(first)) assert.deepEqual(O, [], m.ar + ': ' + m.sayr); }
+  assert.ok(read >= 24, String(read));
+  const p = piece(TUNE), v = judgePiece(p)!, T = tonesOfPiece(p), of = (id: string, opens: 'low' | 'mid' | 'high') => sayrOf(T, { ...v, id, opens })!.said.find((x) => x.startsWith('المعتاد')) || '';
+  assert.equal(of('bayati', 'low'), ''); assert.equal(of('bayati', 'mid'), ''); assert.match(of('bayati', 'high'), /أن يبدأ حول الغمّاز أو قرب القرار، وهنا بدأ قرب الجواب/); assert.match(of('hijazkar', 'low'), /من الجواب، وهنا بدأ قرب القرار/); assert.equal(of('zanjaran', 'high'), ''); assert.equal(of('lami', 'high'), '');
+  assert.ok(!sayrOf(T, v)!.said.some((x) => /طول الوقت/.test(x)));
 });

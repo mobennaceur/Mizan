@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Bar, Btn, Empty, Head, Icon, Note, Sec, Seg, Stepper, Toggle, cx, toast, useFrame } from '../ui/kit.tsx';
 import { type Cur, LEVEL, ScoreView } from '../ui/views.tsx';
-import { type Mode, type PieceRec, courses, drills, logSession, pieceById, saveDrill, scoreOf, settings, takes } from '../store.ts';
+import { type Mode, type PieceRec, counted, courses, drills, logSession, pieceById, saveDrill, scoreOf, settings, takes } from '../store.ts';
 import { newId } from '../data/db.ts';
 import { factsOf } from '../look.ts';
 import { Transport } from '../audio/transport.ts';
@@ -31,7 +31,7 @@ export function passage(p: PieceRec, a: number, b: number, bpm: number): Drill {
 }
 /** The phrase to begin with when none was asked for: the one that holds the weakest bar of the last takes, else the hardest bar of the score, else the first. */
 function begin(p: PieceRec | null, P: Phrase[]): { a: number; b: number; why: string } {
-  const w = p ? spots(takes.value, p.id).find((x) => x.state === 'rep' || x.state === 'new')?.mi : undefined, h = w ?? (p ? factsOf(p).l?.hard[0]?.from : undefined), x = (h === undefined ? null : P.find((q) => h >= q.from && h <= q.to)) || P[0]; return x ? { a: x.from + 1, b: x.to + 1, why: h === undefined ? '' : w !== undefined ? 'اختيرت هذه الجملة لأن فيها أضعف موضع في تقييماتك.' : 'اختيرت هذه الجملة لأن فيها أصعب موضع في النوتة.' } : { a: 1, b: 2, why: '' };
+  const w = p ? spots(counted.value, p.id).find((x) => x.state === 'rep' || x.state === 'new')?.mi : undefined, h = w ?? (p ? factsOf(p).l?.hard[0]?.from : undefined), x = (h === undefined ? null : P.find((q) => h >= q.from && h <= q.to)) || P[0]; return x ? { a: x.from + 1, b: x.to + 1, why: h === undefined ? '' : w !== undefined ? 'اختيرت هذه الجملة لأن فيها أضعف موضع في تقييماتك.' : 'اختيرت هذه الجملة لأن فيها أصعب موضع في النوتة.' } : { a: 1, b: 2, why: '' };
 }
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

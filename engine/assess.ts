@@ -208,9 +208,11 @@ export async function assess(pcm: Float32Array, sr: number, perf: Performance, o
     was played or written agrees, and how much is right on the way from the first to the last note that agrees. On that way about half is right by chance alone. Tried on real films with
     94 tunes in the same maqam that were not played there: none passes. The piece itself passes whole, in part, begun again and in noise, and 23 of 24 made
     takes pass that are slower than asked or have up to four notes in ten wrong. The player can always say that it is the piece. */
-export function foreign(r: Pick<Assessment, 'notes' | 'quality'>): { heard: number; agree: number } | null {
-  const q = r.quality, N = r.notes.length, seen = r.notes.filter((n) => !n.unplayed), k = Math.max(1, seen.length), ok = seen.filter((n) => !n.miss && !n.wrong).length, both = q.matched / Math.max(1, Math.min(N, q.plucks)) + (0.5 * ok) / k;
-  return (2 * ok - k) / Math.sqrt(k) >= 3 || both >= 1.4 || (both >= 1 && q.plucks <= 2 * N) ? null : { heard: q.plucks, agree: q.matched };
+export function foreign(r: Pick<Assessment, 'notes' | 'quality'>): { heard: number; agree: number } | null { const seen = r.notes.filter((n) => !n.unplayed); return astray(r.notes.length, seen.length, seen.filter((n) => !n.miss && !n.wrong).length, r.quality.plucks, r.quality.matched); }
+/** The same question put to the numbers that every saved report holds: notes written, notes on the way, notes right, strokes heard, strokes that agree. */
+export function astray(written: number, seen: number, ok: number, plucks: number, matched: number): { heard: number; agree: number } | null {
+  const k = Math.max(1, seen), both = matched / Math.max(1, Math.min(written, plucks)) + (0.5 * ok) / k;
+  return (2 * ok - k) / Math.sqrt(k) >= 3 || both >= 1.4 || (both >= 1 && plucks <= 2 * written) ? null : { heard: plucks, agree: matched };
 }
 const pct = (a: number, b: number) => (b ? Math.round((100 * a) / b) : 0);
 export function summarize(r: Pick<Assessment, 'notes' | 'extras' | 'tempo'>): Summary {

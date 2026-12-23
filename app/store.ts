@@ -7,7 +7,7 @@ import { type Iqa, type KitSetting, type Region, setOwnRhythms } from '../engine
 import type { InstId } from '../engine/percussion.ts';
 import { type MetroConfig, defaultMetro } from '../engine/metronome.ts';
 import { TUNINGS, coursesOf } from '../engine/tuner.ts';
-import type { TakeRec, Session, SessionKind } from '../engine/progress.ts';
+import { type TakeRec, type Session, type SessionKind, alien } from '../engine/progress.ts';
 import type { Drill } from '../engine/drills.ts';
 import type { DayPlan } from '../engine/plan.ts';
 import { typed } from './media.ts';
@@ -57,6 +57,8 @@ export const DEFAULTS: Settings = {
 /** `failed` says why the saved data could not be read at the start; the app then stays closed rather than look empty. */
 export const failed = signal('');
 export const ready = signal(false), settings = signal<Settings>(DEFAULTS), pieces = signal<PieceRec[]>([]), sources = signal<SourceRec[]>([]), videos = signal<VideoRec[]>([]), takes = signal<TakeRec[]>([]), drills = signal<Drill[]>([]), sessions = signal<Session[]>([]), rhythms = signal<Iqa[]>([]), hears = signal<HearRec[]>([]), ouds = signal<OudRec[]>([]), plan = signal<DayPlan | null>(null), week = signal<WeekPlan | null>(null), goals = signal<Goal[]>([]), lists = signal<List[]>([]), ear = signal<EarTest[]>([]), chat = signal<ChatMsg[]>([]), curPiece = signal<string | null>(null);
+/** The takes that speak about the player. Those in which another piece than the one named was played are kept, but nothing is built on them until he says that it is the piece. */
+export const counted = computed(() => takes.value.filter((t) => !alien(t)));
 export interface List { id: string; name: string; ts: number }
 /** One run through a maqam with the microphone: how far each degree was from its place, in cents. */
 export interface EarTest { ts: number; maqam: string; tonic: string; sys: SysId; dir: 'up' | 'down'; dev: (number | null)[] }

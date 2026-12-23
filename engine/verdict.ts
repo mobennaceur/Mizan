@@ -1,7 +1,7 @@
 /* The answer to "which maqam is it", with the way that leads to it: the resting note and what shows it, the root jins as it was measured, the path through the
    ajnas, what speaks for the maqam and against it, the maqamat that remain possible and the note that would decide, and the places that stay in doubt.
    The player can set the resting note or the maqam by hand; everything is then worked out again from that. */
-import { type Tonic, type MaqamInfo, NAMED, ORD, distance, jinsById, maqamInfo, tonicKey, tonicsFor } from './maqam.ts';
+import { type Tonic, type MaqamInfo, NAMED, ORD, distance, jinsById, maqamInfo, opensAr, opensOf, tonicKey, tonicsFor } from './maqam.ts';
 import { type Piece, type Step, type Acc, AR_ACC, AR_STEP, STEP_SEMI, TPQ, performance } from './score.ts';
 import { type Cand, type Leg, type Tone, COMMON, KINDS, formOf, gap, mod, pathOf, stray, restOf, tonics, weigh } from './mode.ts';
 
@@ -84,7 +84,7 @@ export function judge(T: Tone[], o: Ask = {}): Verdict | null {
         const k = diff.sort((x, y) => y.a.s + (y.y.length ? y.b.s : 0) - x.a.s - (x.y.length ? x.b.s : 0))[0], up = A.up[k.i] !== A.down[k.i] || B.up[k.i] !== B.down[k.i], x = nameAbove(sp.t, k.a.v, k.i), y = nameAbove(sp.t, k.b.v, k.i), nb = k.y.length ? k.b.n : 0, sb = k.y.length ? k.b.s : 0; told = k.a.n + nb > 1 && k.a.s + sb > 0.012 && Math.max(k.a.s, sb) > 2.2 * Math.min(k.a.s, sb);
         why = !k.y.length ? 'يشاركه كل نغماته، وهنا ' + x + ' أيضاً في ' + pc(k.a.s) + ' من الزمن.' : k.a.n + nb < 2 ? 'يفترقان في الدرجة ' + ORD[k.i] + ' (' + x + ' هنا، ' + y + ' هناك)، ولم تُسمع بما يكفي.' : 'الدرجة ' + ORD[k.i] + ' فيه ' + y + (up ? ' في أحد الاتجاهين' : '') + '، وهنا ' + (sb < 1e-6 ? x + ' دائماً' : x + ' في ' + pc(k.a.s / (k.a.s + sb)) + ' من ورودها') + '.';
       }
-      else { told = false; const gm = m.ghammaz, gr = r.ghammaz; if (gm !== gr) { const x = nameAbove(sp.t, F.up[gr - 1], gr - 1), y = nameAbove(sp.t, F.up[gm - 1], gm - 1); why = 'النغمات نفسها. ذاك يطيل الوقوف على ' + x + (st(gr) + st(gm) ? '، والوقفات هنا: ' + st(gr) + ' عليها و' + st(gm) + ' على ' + y + '.' : '، ولا وقفة هنا عليها ولا على ' + y + '.'); } else why = 'النغمات نفسها، والفرق في سير اللحن. ' + (r.open === 'high' ? 'ذاك يبدأ من الجواب' : r.open === 'mid' ? 'ذاك يبدأ حول الغماز' : 'ذاك يبدأ قرب القرار') + '، وهذا اللحن بدأ ' + (opens === 'high' ? 'قرب الجواب' : opens === 'mid' ? 'حول الغماز' : 'قرب القرار') + '.'; }
+      else { told = false; const gm = m.ghammaz, gr = r.ghammaz; if (gm !== gr) { const x = nameAbove(sp.t, F.up[gr - 1], gr - 1), y = nameAbove(sp.t, F.up[gm - 1], gm - 1); why = 'النغمات نفسها. ذاك يطيل الوقوف على ' + x + (st(gr) + st(gm) ? '، والوقفات هنا: ' + st(gr) + ' عليها و' + st(gm) + ' على ' + y + '.' : '، ولا وقفة هنا عليها ولا على ' + y + '.'); } else why = 'النغمات نفسها، والفرق في سير اللحن. ' + (opensAr(r) ? 'ذاك يبدأ ' + opensAr(r) : 'لا تذكر المراجع لذاك بداية معينة') + '، وهذا اللحن بدأ ' + (opens === 'high' ? 'قرب الجواب' : opens === 'mid' ? 'حول الغمّاز' : 'قرب القرار') + (opensOf(r).includes(opens) ? '، فالبداية لا تفصل بينهما' : '') + '.'; }
     } else { const x = T.map((_, i) => i).filter((i) => R[i] > 0.34 && Math.abs(gap(T[i].c, c.tau)) < tol).length, z = Math.abs(gap(T[n - 1].c, c.tau)) < tol; why = 'لو كان القرار ' + on + '. الوقفات عليها ' + x + '، وعلى ' + noteAr(sp.t) + ' ' + st(1) + '، والنغمة الأخيرة ' + (last === 1 ? noteAr(sp.t) : z ? on : 'غيرهما') + '.'; told = last === 1 && st(1) > x; }
     rivals.push({ id: r.id, ar: rn, tau: c.tau, on, p: c.sum, why, told });
   }

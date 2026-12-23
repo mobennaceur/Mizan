@@ -3,7 +3,7 @@
    The resting note of the maqam is not among the signs, so that the number of phrases that close on it says something. The weights were set on a third of 1339 written songs
    whose sung lines are marked, and checked on the others (docs/MAQAM.md). */
 import { type Tone, gap, restOf } from './mode.ts';
-import { maqamInfo } from './maqam.ts';
+import { maqamInfo, opensAr, opensOf } from './maqam.ts';
 import type { Piece } from './score.ts';
 import { type Verdict, clock, nearest, tonesOfPiece } from './verdict.ts';
 
@@ -81,9 +81,9 @@ export function sayrOf(T: Tone[], v: Verdict, o: { ends?: number[] | null; leg?:
   const said: string[] = [], parts = [cnt.home ? few(cnt.home) + ' على القرار ' + v.on : '', cnt.mid && gh ? few(cnt.mid) + ' على الغمّاز ' + gh.ar : '', cnt.high ? few(cnt.high) + ' على الجواب' : '', cnt.other ? few(cnt.other) + ' ' + other : ''].filter(Boolean); said.push(nTimes(lines.length) + '. تقفل ' + parts.join('، و') + '.');
   // the register in each third of the time, by the length of the notes
   if (lines.length > 2) { const t0 = T[0].t, all = T[n - 1].t + T[n - 1].d - t0, h = [0, 0, 0], w = [0, 0, 0]; T.forEach((x, i) => { const k = Math.min(2, Math.floor((3 * (x.t - t0)) / all)); h[k] += H[i] * x.d; w[k] += x.d; }); const mid = gh?.want ?? 700, zone = h.map((x, k) => { const c = x / (w[k] || 1); return c < mid * 0.55 ? 0 : c < mid + (1200 - mid) * 0.5 ? 1 : 2; }), Z = ['القرار', 'الغمّاز', 'الجواب'], P = zone.filter((z, k) => !k || z !== zone[k - 1]);
-    said.push(P.length === 1 ? 'يبقى طول الوقت حول منطقة ' + Z[P[0]] + '.' : 'يتحرك أولاً حول ' + Z[P[0]] + P.slice(1).map((z, k) => (z > P[k] ? '، ثم يصعد إلى ' : '، ثم ينزل إلى ') + 'منطقة ' + Z[z]).join('') + '.'); }
+    said.push(P.length === 1 ? 'يدور في أوله ووسطه وآخره حول منطقة ' + Z[P[0]] + '.' : 'يتحرك أولاً حول ' + Z[P[0]] + P.slice(1).map((z, k) => (z > P[k] ? '، ثم يصعد إلى ' : '، ثم ينزل إلى ') + 'منطقة ' + Z[z]).join('') + '.'); }
   said.push('أعلى نغمة ' + lines[pk].top.ar + ' في الجملة ' + (pk + 1) + ' عند ' + at(lines[pk].top.i) + '.');
-  if (m && m.open !== v.opens) said.push('المعتاد في مقام ' + m.ar + ' أن يبدأ ' + { low: 'قرب القرار', mid: 'حول الغمّاز', high: 'من الجواب' }[m.open] + '، وهنا بدأ ' + { low: 'قرب القرار', mid: 'حول الوسط', high: 'قرب الجواب' }[v.opens] + '.');
+  if (m && opensOf(m).length && !opensOf(m).includes(v.opens)) said.push('المعتاد في مقام ' + m.ar + ' أن يبدأ ' + opensAr(m) + '، وهنا بدأ ' + { low: 'قرب القرار', mid: 'حول الوسط', high: 'قرب الجواب' }[v.opens] + '.');
   return { lines, n: cnt, peak: { k: pk, s: lines[pk].top }, mid: gh ? { c: gh.want, ar: gh.ar } : null, said, mine: !!ends };
 }
 /** The path of a written piece: its phrases as they stand on the paper, and the order in which they are played. */
