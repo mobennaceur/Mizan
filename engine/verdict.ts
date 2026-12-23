@@ -16,7 +16,7 @@ export interface Verdict {
   id: string; ar: string; also: string; tau: number; tonic: Tonic; on: string; /** how far the resting note stands from its written name, in cents */ off: number;
   p: number; level: Level; pTonic: number; lTonic: Level; root: string; rootAr: string; pRoot: number; lRoot: Level; seen: number;
   degs: Deg[]; inside: number; out: { ar: string; c: number; share: number; at: number[] }[]; stops: { ar: string; i: number; n: number }[]; allStops: number;
-  low: number; high: number; opens: 'low' | 'mid' | 'high'; path: Stage[]; rivals: Rival[]; pro: string[]; con: string[]; doubts: Doubt[]; set: { tau?: boolean; id?: boolean };
+  /** the resting note in the octave the melody stands in, in cents above MIDI note 0 */ base: number; low: number; high: number; opens: 'low' | 'mid' | 'high'; path: Stage[]; rivals: Rival[]; pro: string[]; con: string[]; doubts: Doubt[]; set: { tau?: boolean; id?: boolean };
 }
 const pc = (v: number) => Math.round(100 * v) + '%', cnt = (n: number, one: string, two: string, few: string, many: string) => (n === 1 ? one : n === 2 ? two : n <= 10 ? n + ' ' + few : n + ' ' + many);
 export const clock = (s: number) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -24,8 +24,10 @@ const noteAr = (t: { step: Step; acc: Acc }) => AR_STEP[t.step] + (AR_ACC[String
 const STEPS: Step[] = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
 
 /** The notes of a written piece as they are played, repeats included. Letters of the key that are never played still say something: they come as notes of little weight at the start. */
-export function tonesOfPiece(p: Piece): Tone[] {
-  const E = performance(p, { mode: 'full' }).events; return E.map((e, i) => ({ t: e.tick / TPQ, d: e.dur / TPQ, c: e.cents, rest: Math.max(0, ((E[i + 1]?.tick ?? e.tick + e.dur) - e.tick - e.dur) / TPQ), at: { mi: e.mi, ni: e.ni } }));
+/** `once`: as they stand on the paper, each bar one time. */
+export function tonesOfPiece(p: Piece, mode: 'full' | 'once' = 'full'): Tone[] {
+  const E = performance(p, { mode }).events, M = p.measures, ends = new Set((p.hasForm ? p.formSegs : []).map(([, b]) => b)), last = (mi: number, next: number | undefined) => ends.has(mi) || !!M[mi].re || !!M[mi].dbl || !!M[mi].fin || !!M[mi + 1]?.rs || (next != null && next !== mi && next !== mi + 1);
+  return E.map((e, i) => { let q = i + 1; while (q < E.length && E[q].mi === e.mi && E[q].ni > e.ni) q++; return { t: e.tick / TPQ, d: e.dur / TPQ, c: e.cents, rest: Math.max(0, ((E[i + 1]?.tick ?? e.tick + e.dur) - e.tick - e.dur) / TPQ), at: { mi: e.mi, ni: e.ni, end: last(e.mi, E[q]?.mi) } }; });
 }
 /** Tone lists of the pieces' letters that stand in the key and are not played. */
 function hints(p: Piece, T: Tone[]): number[] { const used = new Set(performance(p, { mode: 'once' }).events.map((e) => e.step)), mid = T.length ? T[T.length >> 1].c : 6000; return STEPS.filter((s) => !used.has(s)).map((s) => { const c = centsOf({ step: s, acc: (p.key[s] || 0) as Acc }); return c + 1200 * Math.round((mid - c) / 1200); }); }
@@ -96,7 +98,7 @@ export function judge(T: Tone[], o: Ask = {}): Verdict | null {
   if (!written) for (const q of degs) if (q.got != null && q.n > 2 && q.share > 0.03 && Math.abs(q.got - q.want) > 22 && q.i > 1) con.push('الدرجة ' + ORD[q.i - 1] + ' عُزفت على ' + q.got + ' سنتاً، والمعتاد ' + q.want + '.');
   const doubts: Doubt[] = path.filter((g) => (g.p < 0.55 || g.few) && g.t1 - g.t0 > (written ? 1.9 : 1.5)).map((g) => ({ ar: g.few ? 'نغمتان أو أقل، فلا يُسمى فيها جنس' : g.ar + ' على ' + g.on + (g.or ? '، وقد يكون ' + g.or : '، والقراءة غير ثابتة'), a: g.a, b: g.b })); /* a foreign note is a doubt only where no visit explains it */ out.slice(0, 4).forEach((x) => { const i = x.at.find((q) => !path.some((g) => q >= g.a && q <= g.b && (g.role === 'visit' || g.role === 'out') && g.p > 0.6)); if (i != null) doubts.push({ ar: x.ar + ' خارج درجات المقام', a: i, b: i }); }); doubts.sort((x, y) => x.a - y.a);
   const open = rivals.filter((r) => !r.told && r.p > 0.12).length; let level = cap(cap(lev(p), short), seen >= 6 ? 'sure' : seen >= 5 ? 'likely' : 'maybe'); if (open && level === 'sure') level = 'likely';
-  return { written, n, ok: lack.length < 2, lack, ...nm, tau, tonic: sp.t, on: noteAr(sp.t), off: written ? 0 : sp.off, p, level, pTonic, lTonic, root, rootAr: jinsById(root).ar, pRoot, lRoot, seen, degs, inside, out, stops, allStops: many, low, high, opens, path, rivals, pro, con, doubts, set: { tau: o.tau != null, id: !!o.id } };
+  return { written, n, ok: lack.length < 2, lack, ...nm, tau, tonic: sp.t, on: noteAr(sp.t), off: written ? 0 : sp.off, p, level, pTonic, lTonic, root, rootAr: jinsById(root).ar, pRoot, lRoot, seen, degs, inside, out, stops, allStops: many, base, low, high, opens, path, rivals, pro, con, doubts, set: { tau: o.tau != null, id: !!o.id } };
 }
 /** The maqam of a written piece. */
 export function judgePiece(p: Piece, o: { tau?: number; id?: string } = {}): Verdict | null { const T = tonesOfPiece(p), names = new Map<string, { step: Step; acc: Acc; w: number }>(); performance(p, { mode: 'once' }).events.forEach((e) => { const k = e.step + e.acc, g = names.get(k); if (g) g.w += e.dur; else names.set(k, { step: e.step, acc: e.acc, w: e.dur }); }); return judge(T, { ...o, written: true, piece: p, known: [...names.values()].sort((a, b) => b.w - a.w) }); }

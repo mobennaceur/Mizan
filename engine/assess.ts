@@ -204,6 +204,14 @@ export async function assess(pcm: Float32Array, sr: number, perf: Performance, o
   res.quality = { snr, clip: h.clip, peakDb: Math.round(h.peakDb), plucks: pl.length, matched: I.length, warn }; res.sum = summarize(res); say('تم', 1); return res;
 }
 
+/** Is this another piece? Some notes of any recording fall in with any score, more of them the shorter the score and the longer the recording. Two shares are weighed: how much of what
+    was played or written agrees, and how much is right on the way from the first to the last note that agrees. On that way about half is right by chance alone. Tried on real films with
+    94 tunes in the same maqam that were not played there: none passes. The piece itself passes whole, in part, begun again and in noise, and 23 of 24 made
+    takes pass that are slower than asked or have up to four notes in ten wrong. The player can always say that it is the piece. */
+export function foreign(r: Pick<Assessment, 'notes' | 'quality'>): { heard: number; agree: number } | null {
+  const q = r.quality, N = r.notes.length, seen = r.notes.filter((n) => !n.unplayed), k = Math.max(1, seen.length), ok = seen.filter((n) => !n.miss && !n.wrong).length, both = q.matched / Math.max(1, Math.min(N, q.plucks)) + (0.5 * ok) / k;
+  return (2 * ok - k) / Math.sqrt(k) >= 3 || both >= 1.4 || (both >= 1 && q.plucks <= 2 * N) ? null : { heard: q.plucks, agree: q.matched };
+}
 const pct = (a: number, b: number) => (b ? Math.round((100 * a) / b) : 0);
 export function summarize(r: Pick<Assessment, 'notes' | 'extras' | 'tempo'>): Summary {
   const all = r.notes.filter((n) => !n.unplayed), N = all.length, counts = [0, 0, 0, 0, 0]; all.forEach((n) => counts[n.lc]++);

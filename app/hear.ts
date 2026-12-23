@@ -5,16 +5,21 @@ import { decodeFile, filmInfo } from './audio/decode.ts';
 import { signal } from '@preact/signals';
 import { work } from './work.ts';
 import { type Verdict, judge } from '../engine/verdict.ts';
+import { type Sayr, sayrOf } from '../engine/sayr.ts';
+import { mend, plucked, struck } from '../engine/melody.ts';
 import type { Tone } from '../engine/mode.ts';
 
 export class HearError extends Error {}
 export const isFilm = (f: Blob & { name?: string }) => /^video\//.test(f.type) || (!/^audio\//.test(f.type) && /\.(mov|mp4|m4v|webm)$/i.test(f.name || ''));
-export const tonesOf = (h: Pick<HearRec, 'T'>): Tone[] => h.T.map(([t, d, c, rest]) => ({ t, d, c: c - 100 * SHIFT, rest }));
-/** The oud is written an octave above its sound: letters do not change, so nothing is added here. Kept in one place for instruments that are. */
-const SHIFT = 0;
-const seen = new Map<string, { T: any; k: string; v: Verdict | null }>();
+const lists = new WeakMap<number[][], { H: any; R: number[][]; T: Tone[] }>();
+/** The notes of a recording. Where one plucked instrument plays alone, its strokes mend the held notes and divide them; otherwise the held notes stand as they were heard. */
+export function notesOf(h: Pick<HearRec, 'T' | 'H'>): { R: number[][]; T: Tone[] } { const c = lists.get(h.T); if (c && c.H === h.H) return c; const R = h.H && plucked(h.T, h.H) ? struck(mend(h.T, h.H), h.H) : h.T, x = { H: h.H, R, T: R.map(([t, d, c, rest]) => ({ t, d, c, rest })) }; lists.set(h.T, x); return x; }
+export const tonesOf = (h: Pick<HearRec, 'T' | 'H'>): Tone[] => notesOf(h).T;
+const seen = new Map<string, { T: any; k: string; v: Verdict | null }>(), said = new Map<string, { T: any; v: Verdict; e: any; s: Sayr | null }>();
 /** The verdict of a recording, worked out once for what the player has set. */
-export function verdictOf(h: HearRec, own: HearRec['own'] = h.own): Verdict | null { const k = JSON.stringify(own || null), c = seen.get(h.id + k); if (c && c.T === h.T) return c.v; const v = judge(tonesOf(h), own || {}); if (seen.size > 40) seen.clear(); seen.set(h.id + k, { T: h.T, k, v }); return v; }
+export function verdictOf(h: HearRec, own: HearRec['own'] = h.own): Verdict | null { const k = JSON.stringify(own || null), T = tonesOf(h), c = seen.get(h.id + k); if (c && c.T === T) return c.v; const v = judge(T, own || {}); if (seen.size > 40) seen.clear(); seen.set(h.id + k, { T, k, v }); return v; }
+/** The path of its melody, worked out once for a verdict and a division into phrases. */
+export function sayrOfHear(h: HearRec, v: Verdict): Sayr | null { const T = tonesOf(h), c = said.get(h.id); if (c && c.T === T && c.v === v && c.e === h.cuts) return c.s; const s = sayrOf(T, v, { ends: h.cuts }); if (said.size > 12) said.clear(); said.set(h.id, { T, v, e: h.cuts, s }); return s; }
 /** The examination goes on while other screens are open. */
 export const hearing = signal<{ stage: string; p: number; err: string; title: string } | null>(null);
 export async function hearIt(f: Blob & { name?: string }, o: { title?: string; pid?: string | null; vid?: string | null } = {}): Promise<HearRec | null> {

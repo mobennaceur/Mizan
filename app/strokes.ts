@@ -8,24 +8,28 @@ import { phrases } from '../engine/phrases.ts';
 import { type StrokeNote, fewer, instants, readHands } from '../engine/hands.ts';
 import { type Glimpse, type Habit, type Hit, type Passage, type Slur, type Stroke, type Way, decide, habitOf, passages, pulseOf, quiet, slursOf } from '../engine/plectrum.ts';
 import { nearest } from '../engine/verdict.ts';
+import { sayrOfHear, verdictOf } from './hear.ts';
 import { signal } from '@preact/signals';
 
 /** What the player set by hand, by the moment of the stroke in thousandths of a second. */
 export type Fix = Record<string, Way | 'n'>;
-export interface Played { S: Stroke[]; P: Passage[]; B: Habit; bpm: number | null; film: Glimpse[]; slurs: Slur[]; name: (c: number) => string }
+export interface Played { S: Stroke[]; P: Passage[]; B: Habit; bpm: number | null; film: Glimpse[]; slurs: Slur[]; name: (c: number) => string; /** the passages are the phrases of the melody, each with its number there */ phr?: number[] }
 export const keyOf = (t: number) => String(Math.round(t * 1000));
 const strings = () => { const C = courses.value, ord = [...C].sort((a, b) => a.freq - b.freq).map((c) => c.i); return { C, rank: (c: number) => ord.indexOf(c), name: (c: number) => 'وتر ' + (C.find((x: Course) => x.i === c)?.ar || '') }; };
 /** The nearest written name of a sound, half flats included. */
 export const soundName = (c: number | null) => (c == null ? '' : nearest(c));
-function put(H: Hit[], film: Glimpse[], fix: Fix, o: { cuts?: number[]; slurs?: Slur[] }): Omit<Played, 'bpm'> {
-  const { rank, name } = strings(), own: Record<number, Way | 'n'> = {}; H.forEach((h, i) => { const f = fix[keyOf(h.t)]; if (f) own[i] = f; }); const S = decide(H, { film, own, rank }), lift = Object.fromEntries(film.map((g) => [g.i, g.lift])), P = passages(S, { rank, name, lift, slurs: o.slurs, cuts: o.cuts, note: soundName }); return { S, P, B: habitOf(S, P), film, slurs: o.slurs || [], name };
+function put(H: Hit[], film: Glimpse[], fix: Fix, o: { cuts?: number[]; ends?: string[]; slurs?: Slur[] }): Omit<Played, 'bpm'> {
+  const { rank, name } = strings(), own: Record<number, Way | 'n'> = {}; H.forEach((h, i) => { const f = fix[keyOf(h.t)]; if (f) own[i] = f; }); const S = decide(H, { film, own, rank }), lift = Object.fromEntries(film.map((g) => [g.i, g.lift])), P = passages(S, { rank, name, lift, slurs: o.slurs, cuts: o.cuts, ends: o.ends, note: soundName }); return { S, P, B: habitOf(S, P), film, slurs: o.slurs || [], name };
 }
 const kept = new Map<string, { k: string; r: Played }>(), once = (id: string, k: string, f: () => Played): Played => { const c = kept.get(id); if (c?.k === k) return c.r; const r = f(); if (kept.size > 12) kept.clear(); kept.set(id, { k, r }); return r; };
 /** The strokes heard in a recording. */
 export function strokesOfHear(h: HearRec): Played | null {
-  if (!h.H?.length) return null; return once(h.id, [h.H.length, h.G?.length || 0, JSON.stringify(h.fix || 0), settings.value.tuning].join('|'), () => {
+  if (!h.H?.length) return null; return once(h.id, [h.H.length, h.G?.length || 0, JSON.stringify([h.fix, h.cuts, h.own]), settings.value.tuning].join('|'), () => {
     let H: Hit[] = h.H!.map(([t, c, lv]) => ({ t, c: c < 0 ? null : c, lv, course: c < 0 ? null : placeOf(c, courses.value, settings.value.a4)?.course ?? null })), film: Glimpse[] = (h.G || []).map(([i, v, lift]) => ({ i: i!, v: v!, lift })); const still = quiet(H, film); if (still.size) { const at = new Map<number, number>(); let k = 0; H.forEach((_, i) => { if (!still.has(i)) at.set(i, k++); }); film = film.filter((g) => at.has(g.i)).map((g) => ({ ...g, i: at.get(g.i)! })); H = H.filter((_, i) => !still.has(i)); }
-    const pl = pulseOf(H); if (pl) H.forEach((x, i) => { x.beat = pl.beat[i]; }); return { ...put(H, film, h.fix || {}, { slurs: slursOf(h.T.map(([t, d, c]) => ({ t, d, c })), H) }), bpm: pl?.bpm ?? null }; });
+    const pl = pulseOf(H); if (pl) H.forEach((x, i) => { x.beat = pl.beat[i]; });
+    // the passages are the phrases of the melody, where it has any: a stroke is judged in the phrase it belongs to
+    const v = verdictOf(h), y = v && sayrOfHear(h, v), cuts: number[] = [], ends: string[] = [], phr: number[] = []; if (y && y.lines.length > 1) { let k = 0; y.lines.forEach((l, i) => { while (k < H.length && H[k].t < l.t0 - 0.09) k++; if (k >= H.length || cuts[cuts.length - 1] === k) return; cuts.push(k); phr.push(i); ends.push((l.close === 'home' ? 'القرار ' : l.close === 'mid' ? 'الغمّاز ' : '') + (l.close === 'high' ? 'الجواب' : l.end.ar)); }); if (cuts.length) cuts[0] = 0; }
+    return { ...put(H, film, h.fix || {}, { cuts: cuts.length > 1 ? cuts : undefined, ends, slurs: slursOf(h.T.map(([t, d, c]) => ({ t, d, c })), H) }), bpm: pl?.bpm ?? null, phr: cuts.length > 1 ? phr : undefined }; });
 }
 /** The strokes of an evaluated take: the notes of the sheet that were heard, and what was struck besides them. */
 export function strokesOfTake(t: TakeRec): Played | null {

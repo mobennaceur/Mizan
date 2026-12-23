@@ -55,3 +55,42 @@ export function heldOf(L: Line, min = 0.07): Held[] {
   }
   close(n); for (let i = 0; i < out.length; i++) out[i].rest = Math.max(0, (i + 1 < out.length ? out[i + 1].t : L.dur) - out[i].t - out[i].d); return out;
 }
+
+/* ---------- the notes of a plucked instrument ---------- */
+/** Harmonics that are taken for the note when its own fundamental is faint: the octave, the twelfth, two octaves, two octaves and a third. */
+const OVER = [1200, 1902, 2400, 2786];
+const strong = (H: number[][]) => { const lv = H.map((h) => h[2]).sort((a, b) => a - b), mid = lv[lv.length >> 1] ?? 0; return { mid, S: H.filter((h) => h[2] > mid - 12).sort((a, b) => a[0] - b[0]) }; };
+/** One plucked instrument alone: its strokes have the pitches of the line, and most notes of the line begin with a stroke. A band, a voice or a bowed string does not pass. */
+export function plucked(T: number[][], H: number[][]): boolean {
+  if (T.length < 6 || H.length < 0.6 * T.length) return false; const S = strong(H).S.filter((h) => h[1] > 0); if (S.length < 6) return false; let k = 0, same = 0; for (const h of S) { while (k < T.length && T[k][0] + T[k][1] < h[0]) k++; for (let j = k; j < T.length && T[j][0] - 0.15 < h[0]; j++) if (Math.abs(T[j][2] - h[1]) < 50) { same++; break; } }
+  let q = 0, on = 0; for (const x of T) { while (q < S.length && S[q][0] < x[0] - 0.15) q++; if (q < S.length && S[q][0] < x[0] + 0.15) on++; } return same / S.length >= 0.7 && on / T.length >= 0.8;
+}
+/** Held notes and strokes tell more together than alone. A stroke gives the octave where the line has followed a harmonic of a fading string, and what sounds before the first
+    stroke is no note. Rows are [time, length, cents, silence after] and [time, cents, level in dB]. Only for a recording that is `plucked`. */
+export function mend(T: number[][], H: number[][]): number[][] {
+  const { mid, S: A } = strong(H), S = A.filter((h) => h[1] > 0); if (S.length < 6) return T;
+  const over = (a: number, b: number) => OVER.some((o) => Math.abs(a - b - o) < 45), out: number[][] = []; let k = 0;
+  for (let i = 0; i < T.length; i++) {
+    let [t, d, c, rest] = T[i]; const end = t + d; while (k < S.length && S[k][0] < t - 0.12) k++; let best: number[] | null = null; for (let j = k; j < S.length && S[j][0] < end - 0.04; j++) if (!best || S[j][2] > best[2]) best = S[j];
+    if (!best && end < S[0][0] + 0.12) continue; const p = out[out.length - 1], n = T[i + 1], near = p && t - p[0] - p[1] < 0.12;
+    if (best && n && d < 0.32 && n[0] - end < 0.12 && over(c, n[2])) { const q = S.filter((h) => h[0] > end - 0.1 && h[0] < n[0] + 0.2 && Math.abs(h[1] - n[2]) < 60)[0]; if (q && q[2] > best[2] + 5) { T = T.slice(); T[i + 1] = [t, +(n[0] + n[1] - t).toFixed(3), n[2], n[3]]; continue; } }
+    if (best) { if (over(c, best[1])) c = best[1]; }
+    else if (near && over(c, p[2])) { p[1] = +(end - p[0]).toFixed(3); p[3] = rest; continue; }
+    else if (n && n[0] - end < 0.12 && over(c, n[2])) { T = T.slice(); T[i + 1] = [t, +(n[0] + n[1] - t).toFixed(3), n[2], n[3]]; continue; }
+    if (p && n && d < 0.5 && c - p[2] > 950 && c - n[2] > 950 && (!best || best[2] < mid - 2)) { p[1] = +(end - p[0]).toFixed(3); p[3] = rest; continue; }
+    if (near && !best && Math.abs(c - p[2]) < 35) { p[1] = +(end - p[0]).toFixed(3); p[3] = rest; continue; } out.push([t, d, c, rest]);
+  }
+  return out.length >= 6 ? out : T;
+}
+/** The same notes with every stroke counted: a note struck twice is two notes, and a short note that the line has passed over comes back. A tremolo stays one. */
+export function struck(T: number[][], H: number[][]): number[][] {
+  const { S } = strong(H), P = T.map((x) => x[2]).sort((a, b) => a - b), out: number[][] = [], own: boolean[] = []; let k = 0;
+  const known = (c: number) => { let a = 0, b = P.length; while (a < b) { const m = (a + b) >> 1; if (P[m] < c - 40) a = m + 1; else b = m; } return a < P.length && P[a] < c + 40; }, over = (a: number, b: number) => OVER.some((o) => Math.abs(Math.abs(a - b) - o) < 45);
+  const put = (t: number, end: number, c: number, rest: number, hit: boolean) => { const p = out[out.length - 1]; if (p && Math.abs(p[2] - c) < 40 && t - p[0] - p[1] < 0.06 && (!hit || (own[own.length - 1] && t - p[0] < 0.13))) { p[1] = +(end - p[0]).toFixed(3); p[3] = rest; return; } if (end - t > 0.03) { out.push([+t.toFixed(3), +(end - t).toFixed(3), c, rest]); own.push(hit); } };
+  for (const [t, d, c, rest] of T) {
+    const end = t + d; while (k < S.length && S[k][0] < t - 0.12) k++; let a = t, now = c, hit = false; const A: number[][] = []; for (let j = k; j < S.length && S[j][0] < end - 0.07; j++) { const h = S[j]; if (h[1] < 0 || Math.abs(h[1] - c) < 70) A.push([h[0], c]); else if (!over(h[1], c) && h[0] > t + 0.1 && known(h[1])) A.push([h[0], h[1]]); }
+    if (A.length > 3 && (A[A.length - 1][0] - A[0][0]) / (A.length - 1) < 0.17) { put(t, end, c, rest, true); continue; }
+    for (const [h, p] of A) { if (!hit && a === t && p === c && h - a < 0.3) { /* the finger moved before the string was struck: the note begins with the stroke */ if (h - a > 0.05) { const q = out[out.length - 1]; if (q && a - q[0] - q[1] < 0.06) q[1] = +(h - q[0]).toFixed(3); a = h; } hit = true; continue; } if (h - a < 0.1) continue; put(a, h, now, 0, hit); a = h; now = p; hit = true; } put(a, end, now, rest, hit);
+  }
+  return out;
+}
