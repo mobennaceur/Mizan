@@ -5,7 +5,7 @@ import { createReadStream, createWriteStream, existsSync, mkdirSync, openSync, r
 import { pipeline } from 'node:stream/promises';
 import { Transform, type Readable } from 'node:stream';
 import { join } from 'node:path';
-export const COLLS = new Set(['pieces', 'analyses', 'sources', 'videos', 'sessions', 'drills', 'rhythms', 'kv', 'gone']), ID = /^[A-Za-z0-9_.~:@+-]{1,120}$/;
+export const COLLS = new Set(['pieces', 'analyses', 'hears', 'ouds', 'sources', 'videos', 'sessions', 'drills', 'rhythms', 'kv', 'gone']), ID = /^[A-Za-z0-9_.~:@+-]{1,120}$/;
 export class Fail extends Error { code: string; status: number; constructor(status: number, code: string) { super(code); this.status = status; this.code = code; } }
 const sha = (s: string) => createHash('sha256').update(s).digest('hex'), N = 32768, hash = (pw: string, salt: Buffer) => new Promise<Buffer>((ok, bad) => scrypt(pw.normalize('NFKC'), salt, 64, { N, r: 8, p: 1, maxmem: 96 * 1048576 }, (e, k) => (e ? bad(e) : ok(k))));
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', newCode = () => { const b = randomBytes(25); return Array.from({ length: 5 }, (_, g) => Array.from({ length: 5 }, (_, i) => ABC[b[g * 5 + i] % 32]).join('')).join('-'); }, cleanCode = (s: unknown) => String(s || '').slice(0, 80).toUpperCase().replace(/[^A-Z0-9]/g, '');

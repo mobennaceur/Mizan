@@ -2,19 +2,19 @@
    practise with, the grouping of uneven meters, the rhythms that fit, and the bars that will give trouble. Every value is a proposal
    that the player can change; each one is computed from the notes, never guessed by name. */
 import { type Meter, type Piece, SIGN_AR, TPQ, barTicksOf, noteName, performance, writtenCents } from './score.ts';
-import { detectMaqam, maqamConfidence } from './theory.ts';
-import { infoOfGuess, maqamByName, tonicKey } from './maqam.ts';
+import { judgePiece, type Level } from './verdict.ts';
+import { maqamByName, tonicKey } from './maqam.ts';
 import { type Region, suggest } from './iqa.ts';
 import { placeOf } from './errors.ts';
 import type { Course } from './tuner.ts';
 
 export interface HardSpot { from: number; to: number; v: number; why: string }
 export interface Look {
-  v: number; of: string; maqam: { id: string; ar: string; tonic: string; tonicAr: string; sure: boolean; from: 'sheet' | 'notes' } | null;
+  v: number; of: string; maqam: { id: string; ar: string; tonic: string; tonicAr: string; sure: boolean; from: 'sheet' | 'notes'; /** how likely it is among all, and how sure the first jins is */ p: number; level: Level; root: string; rootSure: boolean } | null;
   points: number; level: 1 | 2 | 3 | 4 | 5; why: { ar: string; v: number }[]; bpm: number; rate: number; peak: number; /** notes a second in most of the bars: what the tempo to begin with is computed from */ dense: number; meter: Meter; groups: number[]; sub: 1 | 2 | 3 | 4; subWhy: string;
   rhythms: { id: string; ar: string; why: string }[]; hard: HardSpot[]; bars: number; notes: number; secs: number; low: string; high: string; bar: number[];
 }
-export const LOOK_V = 2, LEVELS = ['', 'سهلة جداً', 'سهلة', 'متوسطة', 'صعبة', 'صعبة جداً'];
+export const LOOK_V = 3, LEVELS = ['', 'سهلة جداً', 'سهلة', 'متوسطة', 'صعبة', 'صعبة جداً'];
 export type Pace = 'slow' | 'mid' | 'fast'; export const PACE_AR: Record<Pace, string> = { slow: 'بطيئة', mid: 'متوسطة', fast: 'سريعة' };
 export const paceOf = (bpm: number, rate: number): Pace => (rate >= 5 || bpm > 116 ? 'fast' : rate < 2.4 && bpm < 84 ? 'slow' : 'mid');
 const hash = (s: string) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
@@ -50,7 +50,7 @@ export function look(p: Piece, o: { courses: Course[]; a4?: number; regions?: Re
   const B = loads(p, o.courses, o.a4 ?? 440), tot = B.map((b) => b.total), full = B.filter((_, i) => p.measures[i].notes.some((n) => n.kind === 'n')), sorted = full.map((b) => b.total).sort((a, b) => b - a), q = Math.max(1, Math.ceil(sorted.length / 4)), mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0), raw = 0.6 * mean(sorted.slice(0, q)) + 0.4 * mean(sorted), points = Math.round(100 * Math.min(1, raw * 1.45)), level = (points < 16 ? 1 : points < 31 ? 2 : points < 47 ? 3 : points < 64 ? 4 : 5) as Look['level'];
   const once = performance(p, { mode: 'once' }), all = performance(p), secs = (all.totalTicks / TPQ) * (60 / p.bpm), ns = once.events, C = ns.map((e) => e.cents), lo = ns[C.indexOf(Math.min(...C))], hi = ns[C.indexOf(Math.max(...C))];
   // maqam: what the sheet says, else what the notes say
-  let maqam: Look['maqam'] = null; const said = maqamByName(p.maqam || ''), g = detectMaqam(p), conf = maqamConfidence(g), same = said && g.find((x) => infoOfGuess(x.maqam.id)?.id === said.id), top = same || g[0]; const end = top?.tonic; if (said) maqam = { id: said.id, ar: said.ar, tonic: tonicKey(same ? same.tonic : said.home), tonicAr: same ? same.tonic.ar : noteName(said.home), sure: true, from: 'sheet' }; else if (g[0]) { const i = infoOfGuess(g[0].maqam.id); if (i) maqam = { id: i.id, ar: i.ar, tonic: tonicKey(end!), tonicAr: end!.ar, sure: conf >= 0.35, from: 'notes' }; }
+  let maqam: Look['maqam'] = null; const said = maqamByName(p.maqam || ''), g = (said && judgePiece(p, { id: said.id })) || judgePiece(p); if (g) maqam = { id: said ? said.id : g.id, ar: said ? said.ar : g.ar, tonic: tonicKey(g.tonic), tonicAr: g.on, sure: !!said || g.level === 'sure' || g.level === 'likely', from: said ? 'sheet' : 'notes', p: Math.round(100 * g.p) / 100, level: g.level, root: g.rootAr, rootSure: g.lRoot === 'sure' };
   // the division of the beat
   const comp = p.meter[1] === 8 && p.meter[0] % 3 === 0 && p.meter[0] > 3, cnt = { t: 0, s: 0, e: 0, n: 0 }; p.measures.forEach((m) => m.notes.forEach((n) => { if (n.kind !== 'n') return; cnt.n++; if (n.tup) cnt.t++; else if (n.den >= 16) cnt.s++; else if (n.den === 8) cnt.e++; })); const r = (x: number) => x / Math.max(1, cnt.n); const sub: 1 | 2 | 3 | 4 = comp ? 3 : r(cnt.t) > 0.2 && cnt.t > cnt.s ? 3 : r(cnt.s) > 0.14 ? 4 : r(cnt.e) > 0.12 ? 2 : 1; const subWhy = comp ? 'النبضة سوداء منقوطة، فتُقسم ثلاثة' : sub === 3 ? 'فيها ثلاثيات كثيرة' : sub === 4 ? 'فيها دبل كروش' : sub === 2 ? 'أغلبها كروش' : 'أغلبها سوداء وما فوقها';
   // hard places: bars well above the rest of this very piece

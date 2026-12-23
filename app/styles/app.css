@@ -35,7 +35,7 @@
   color-scheme: light;
   --bg: #F2F3F0; --surface: #FFFFFF; --surface2: #E7E8E2; --well: #E9EAE5; --face: #FFFFFF; --face2: #EEEFEA; --line: rgba(35, 27, 20, .13); --line2: rgba(35, 27, 20, .24);
   --text: #1F1A15; --dim: #5A5248; --faint: #6C6358; --gold: #7F540D; --gold2: #A9782A; --soft: rgba(190, 135, 30, .15); --hair: rgba(150, 100, 20, .42);
-  --ok: #23763A; --mid: #8C4A07; --bad: #B3331F; --info: #25648F; --follow: #12934A; --okbg: rgba(35, 118, 58, .12); --midbg: rgba(156, 84, 10, .13); --badbg: rgba(179, 51, 31, .12); --infobg: rgba(37, 100, 143, .12);
+  --ok: #1D6932; --mid: #8C4A07; --bad: #B3331F; --info: #25648F; --follow: #12934A; --okbg: rgba(29, 105, 50, .12); --midbg: rgba(156, 84, 10, .13); --badbg: rgba(179, 51, 31, .12); --infobg: rgba(37, 100, 143, .12);
   --mark: #A9782A; --l0: #2E8540; --l1: #7D9A2B; --l2: #DD8420; --l3: #D2482A; --l4: #9C1410; --paper: #FFFFFF; --ink: #241B13; --veil: rgba(25, 20, 15, .42); --shade: 0 12px 40px rgba(40, 30, 20, .22);
 }
 
@@ -163,3 +163,6 @@ h1, h2, h3, h4, p, ul, ol { margin: 0 } ul, ol { padding: 0; list-style: none } 
 .replay { display: grid; gap: var(--s2) } .rfilm { position: sticky; top: 0; z-index: 6; background: var(--bg); padding: 8px var(--pad) } .rfilm .film { max-height: 34vh } @media (min-width: 980px) { .replay { grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); align-items: start; padding-inline-start: 0 } .rfilm .film { max-height: 60vh } }
 .todo { display: grid; gap: var(--s1); counter-reset: n } .todo li { display: flex; align-items: center; gap: var(--s3); min-height: 52px; padding: 6px 0; border-bottom: 1px solid var(--line); counter-increment: n; line-height: 1.55 } .todo li:last-child { border: 0 } .todo li::before { content: counter(n); flex: none; width: 24px; font-weight: 600; color: var(--gold); text-align: center; font-variant-numeric: tabular-nums } .todo li > span { flex: 1 } .todo .btn { flex: none }
 .ubar { display: flex; height: 10px; border-radius: var(--r0); overflow: hidden; gap: var(--s0) } .ubar i { min-width: 3px } .u-film { background: var(--info) } .u-sheet { background: var(--fill) } .u-result { background: var(--ok) }
+/* ---------- the path through the ajnas ---------- */
+.legs { position: relative; direction: ltr; display: flex; gap: 2px; height: 26px; border-radius: var(--r1); overflow: hidden; background: var(--well); margin-bottom: var(--s2) } .legs i { min-width: 3px; flex-basis: 0 } .legs u { position: absolute; top: 0; bottom: 0; width: 3px; background: var(--text); box-shadow: 0 0 0 1px var(--bg) } .dotc { display: block; flex: none; width: 14px; height: 14px; border-radius: 50%; margin-inline: 5px }
+.row.live { background: var(--soft); margin-inline: calc(-1 * var(--s2)); padding-inline: var(--s2); border-radius: var(--r1) } .plus.bad .ic { color: var(--mid) } .rfilm .film[style] { max-height: none }

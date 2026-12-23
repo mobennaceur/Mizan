@@ -8,13 +8,13 @@ const END = '3:1 2:1 1:1 0:1 1:4', WAYS: Record<string, string> = {
   low5: '1:2 1:1 2:1 3:2 2:1 1:1|2:1 3:1 4:2 5:4|5:1 6:1 5:1 4:1 3:2 4:1 3:1|4:2 6:1 4:1 5:4|5:1 6:1 7:1 8:1 8:2 7v:1 6v:1|7v:1 6v:1 4:1 6v:1 5:4|5:1 4:1 3:2 4:1 3:1 2:2|' + END,
   low4: '1:2 1:1 2:1 3:2 2:1 1:1|2:1 3:1 2:1 3:1 4:4|4:1 5:1 4:1 3:1 2:2 3:1 2:1|3:2 5:1 3:1 4:4|4:1 5:1 6:1 7:1 8:2 7v:1 6v:1|7v:1 6v:1 5v:2 4:4|4:1 5v:1 4:1 3:1 2:2 3:1 2:1|' + END,
   fifth: '5:2 5:1 6:1 5:2 4:1 3:1|4:1 5:1 6:1 4:1 5:4|5:1 6:1 7:1 8:1 7v:2 6v:1 5:1|6v:1 5:1 4:1 6v:1 5:4|5:1 4:1 3:1 4:1 5:2 4:1 3:1|4:1 3:1 2:1 3:1 4:4|4:1 5:1 4:1 3:1 2:2 3:1 2:1|' + END,
+  fourth: '4:2 4:1 5:1 4:2 3:1 2:1|3:1 2:1 3:1 5v:1 4:4|4:1 5:1 6:1 7:1 8:2 7v:1 6v:1|7v:1 6v:1 5v:2 4:4|4:1 5v:1 4:1 3:1 2:2 3:1 4:1|3:1 2:1 3:1 5v:1 4:4|4:1 5v:1 4:1 3:1 2:2 3:1 2:1|' + END,
   high5: '8:2 8:1 9:1 8:2 7:1 8:1|9:1 8:1 7:1 9:1 8:4|8:1 7v:1 6v:2 5:1 6v:1 7v:1 6v:1|7v:1 6v:1 4:1 6v:1 5:4|5:1 4:1 3:1 4:1 5:2 4:1 3:1|4:1 3:1 2:1 4:1 5:4|5:1 4:1 3:2 4:1 3:1 2:2|' + END,
   high4: '8:2 8:1 9:1 8:2 7:1 8:1|9:1 8:1 7:1 9:1 8:4|8:1 7v:1 6v:2 5v:1 6v:1 7v:1 6v:1|6v:1 5v:1 3:1 5v:1 4:4|4:1 5v:1 4:1 3:1 2:2 3:1 4:1|3:1 2:1 3:1 5v:1 4:4|4:1 5v:1 4:1 3:1 2:2 3:1 2:1|' + END,
   saba: '1:2 1:1 2:1 3:2 2:1 1:1|2:1 3:1 4:1 2:1 3:4|3:1 4:1 5:2 4:1 3:1 4:1 3:1|4:1 3:1 2:1 4:1 3:4|3:1 4:1 5:1 6:1 6:2 5:1 4:1|5:1 4:1 2:1 4:1 3:4|4:1 3:1 2:2 3:1 2:1 1:2|' + END,
   sikah: '1:2 0:1 1:1 2:1 1:1 2:2|3:1 2:1 1:1 2:1 3:4|3:1 4:1 5:2 4:1 3:1 4:2|5:1 4:1 2:1 4:1 3:4|3:1 4:1 5:1 6:1 6:2 5:1 4:1|5:1 4:1 2:1 4:1 3:4|3:2 4:1 3:1 2:1 1:1 2:2|' + END,
 };
-const HIGH = ['mahur', 'muhayyar', 'hijazkar', 'shadd', 'shahnaz', 'kurdc'];
-export const wayOf = (m: MaqamInfo): string => (HIGH.includes(m.id) ? 'high' + m.ghammaz : m.id === 'husayni' ? 'fifth' : m.family === 'صبا' ? 'saba' : m.family === 'سيكاه' ? 'sikah' : 'low' + m.ghammaz);
+export const wayOf = (m: MaqamInfo): string => (m.open === 'high' ? 'high' + m.ghammaz : m.family === 'صبا' ? 'saba' : m.family === 'سيكاه' ? 'sikah' : m.open === 'mid' ? (m.ghammaz === 5 ? 'fifth' : 'fourth') : 'low' + m.ghammaz);
 /** The melody on a tonic: its score, and for every note its distance from the tonic in cents, as the tuning system and the player's own changes place it. */
 export function exampleOf(m: MaqamInfo, tonic: Tonic, sys: SysId = 'q24', own: number[] = []): { text: string; cents: number[] } {
   const up = degreesOn(m, 'up', tonic, sys, own), dn = degreesOn(m, 'down', tonic, sys, own), meter: Meter = [4, 4], cents: number[] = [], key: Record<string, Acc> = {}; up.slice(0, 7).forEach((d) => { if (d.acc) key[d.step] = d.acc; });

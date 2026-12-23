@@ -1,13 +1,14 @@
 /* The archive of the person who is signed in: one IndexedDB database for each account, its content encrypted with the key of that account.
    When the browser refuses a database, an in-memory stand-in keeps the app usable until it closes. Inside Claude, where the viewer is already
    signed in and the page has a private place of its own, the database is the plain one of earlier versions.
-   Stores: pieces, psrc (the pictures or the file a piece was read from), vmeta and vblob (films and recordings), analyses, sessions, drills, rhythms, kv. */
+   Stores: pieces, psrc (the pictures or the file a piece was read from), vmeta and vblob (films and recordings), analyses, hears (recordings
+   examined without a score), ouds (instruments examined), sessions, drills, rhythms, kv. */
 import { type Page, Shut, blobOf, isSealed, readText, sealFile, sealText } from './vault.ts';
-export type Store = 'pieces' | 'psrc' | 'vmeta' | 'vblob' | 'analyses' | 'sessions' | 'drills' | 'rhythms' | 'kv';
-export const STORES: Store[] = ['pieces', 'psrc', 'vmeta', 'vblob', 'analyses', 'sessions', 'drills', 'rhythms', 'kv'];
+export type Store = 'pieces' | 'psrc' | 'vmeta' | 'vblob' | 'analyses' | 'hears' | 'ouds' | 'sessions' | 'drills' | 'rhythms' | 'kv';
+export const STORES: Store[] = ['pieces', 'psrc', 'vmeta', 'vblob', 'analyses', 'hears', 'ouds', 'sessions', 'drills', 'rhythms', 'kv'];
 /** Stores that travel to the account or the server. Video bytes go with their vmeta record. */
-export const SYNCED: Store[] = ['pieces', 'psrc', 'vmeta', 'analyses', 'sessions', 'drills', 'rhythms', 'kv'];
-export const PLAIN = 'mizan-archive'; const VERSION = 3;
+export const SYNCED: Store[] = ['pieces', 'psrc', 'vmeta', 'analyses', 'hears', 'ouds', 'sessions', 'drills', 'rhythms', 'kv'];
+export const PLAIN = 'mizan-archive'; const VERSION = 4;
 type Rec = { id: string; upd?: number; [k: string]: any };
 /* Some WebKit sessions keep records but refuse files inside them. There a file is kept as its bytes, and given back as a file. */
 type Bytes = { __b: ArrayBuffer; t: string; n?: string };
@@ -112,7 +113,7 @@ export const db = {
 /** What an earlier version of Mizan, without accounts, left on this device. */
 export async function leftBehind(): Promise<{ pieces: number; takes: number; films: number } | null> {
   try { const L = await (indexedDB as any).databases?.(); if (L && !L.some((d: any) => d.name === PLAIN)) return null; } catch { /* no list of databases: look inside */ }
-  const { d } = await openDb(PLAIN, STORES, VERSION); if (!d) return null; try { const n = async (s: Store) => (await run<number>(d, s, 'readonly', (o) => o.count())) || 0, r = { pieces: await n('pieces'), takes: await n('analyses'), films: await n('vmeta') }, rest = (await n('psrc')) + (await n('drills')) + (await n('sessions')) + (await n('rhythms')); d.close(); if (!r.pieces && !r.takes && !r.films && !rest) { await dropDb(PLAIN); return null; } return r; } catch { d.close(); return null; }
+  const { d } = await openDb(PLAIN, STORES, VERSION); if (!d) return null; try { const n = async (s: Store) => (await run<number>(d, s, 'readonly', (o) => o.count())) || 0, r = { pieces: await n('pieces'), takes: await n('analyses'), films: await n('vmeta') }, rest = (await n('psrc')) + (await n('hears')) + (await n('ouds')) + (await n('drills')) + (await n('sessions')) + (await n('rhythms')); d.close(); if (!r.pieces && !r.takes && !r.films && !rest) { await dropDb(PLAIN); return null; } return r; } catch { d.close(); return null; }
 }
 /** Moves that archive into the open account, record by record: each is written, read back, compared, and only then removed from the old place.
     When something stops it half way, nothing is lost: what has not moved yet is still in the old place and moves the next time. */

@@ -16,7 +16,7 @@ jobs:
           # the same engine without Apple's sound and film parts: it needs no Mac, so its answer comes at once
           - { os: ubuntu-latest, browser: webkit, tests: accounts moving photo screens library maqamat practice }
           # the engine of Safari. The microphone and two phones at once are tested in Chromium only
-          - { os: macos-15-intel, browser: webkit, tests: accounts moving photo install screens files library maqamat practice player film places exercises saved comparing progress plan archive claude }
+          - { os: macos-15-intel, browser: webkit, tests: accounts moving photo install screens files library maqamat modes practice player film places exercises saved comparing progress plan archive claude }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env: { MIZAN_BROWSER: "${{ matrix.browser }}" }

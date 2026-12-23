@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Btn, Card, Empty, Head, Icon, Note, Row, Sec, Tap, ask, count, toast, when } from '../ui/kit.tsx';
 import { Skills, scoreColor } from '../ui/views.tsx';
-import { type ChatMsg, chat, drills, pieceById, setChat, setPlan, takes } from '../store.ts';
+import { pieces, type ChatMsg, chat, drills, pieceById, setChat, setPlan, takes } from '../store.ts';
 import { again, suggestPieces } from '../plans.ts';
 import { review } from '../../engine/mastery.ts';
 import { SKILLS, partsOfTake, standing } from '../../engine/progress.ts';
@@ -35,7 +35,7 @@ export async function planByCoach(min: number): Promise<boolean> {
 
 const mean = (a: (number | null | undefined)[]) => { const b = a.filter((x): x is number => typeof x === 'number'); return b.length ? b.reduce((x, y) => x + y, 0) / b.length : null; };
 export function Coach() {
-  const real = takes.value.filter((t) => !t.drill), last = real[0] || null, R = useMemo(() => { if (!last) return null; try { return review(last, takes.value, drills.value, pieceById(last.pid)?.maq); } catch { return null; } }, [last, takes.value, drills.value]), P = real.map(partsOfTake), k = Math.min(3, Math.floor(P.length / 2)), open = drills.value.filter((d) => d.status !== 'done').sort((a, b) => needsMore(a) - needsMore(b) || b.ts - a.ts), st = last ? standing(real.filter((t) => t.pid === last.pid), last.id) : null, on = way.value === 'claude' || way.value === 'server', S = suggestPieces();
+  const real = takes.value.filter((t) => !t.drill), last = real[0] || null, R = useMemo(() => { if (!last) return null; try { return review(last, takes.value, drills.value); } catch { return null; } }, [last, takes.value, drills.value, pieces.value]), P = real.map(partsOfTake), k = Math.min(3, Math.floor(P.length / 2)), open = drills.value.filter((d) => d.status !== 'done').sort((a, b) => needsMore(a) - needsMore(b) || b.ts - a.ts), st = last ? standing(real.filter((t) => t.pid === last.pid), last.id) : null, on = way.value === 'claude' || way.value === 'server', S = suggestPieces();
   const askCard = <Card title="اسأل المدرب" cls="w3"><p class="dimt">{on ? 'حديث مع Claude: يرى مقطوعاتك وتقييماتك وتمارينك المحفوظة، ويجيب منها.' : 'الحديث الحر مع المدرب يحتاج إلى Claude. كل ما في هذه الصفحة يُحسب من عزفك على جهازك ويعمل بدونه.'}</p><div class="btns tight" style={{ marginTop: 'auto' }}><Btn icon="coach" kind={on ? 'main' : 'plain'} onClick={() => go('chat')}>{chat.value.length ? 'أكمل الحديث' : on ? 'ابدأ الحديث' : 'كيف أربطه؟'}</Btn></div></Card>;
   if (!last) return <><Head root title="المدرب" /><Empty icon="coach" title="يبدأ المدرب من أول تقييم" act={<Btn kind="main" icon="video" onClick={() => go('studio')}>قيّم عزفي</Btn>}>يسمع كل نغمة عزفتها، ثم يقول لك أين قوتك، وما الذي يُصلح أولاً، وكيف تتدرب عليه. لا يحكم على ما لا يُقاس.</Empty><div class="deckg">{askCard}</div></>;
   return <><Head root title="المدرب" sub={'من ' + count(real.length, 'تقييم واحد', 'تقييمين', 'تقييمات', 'تقييماً') + ' لك'} />

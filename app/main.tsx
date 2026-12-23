@@ -28,11 +28,13 @@ import { Sessions } from './screens/sessions.tsx';
 import { Progress, CompareScreen } from './screens/progress.tsx';
 import { Chat, Coach } from './screens/coach.tsx';
 import { Maqamat, MaqamScreen } from './screens/maqamat.tsx';
+import { PieceMode } from './screens/mode.tsx';
+import { Hear } from './screens/hear.tsx';
 import { AccountScreen } from './screens/account.tsx';
 import { Files } from './screens/files.tsx';
 import { SettingsScreen } from './screens/settings.tsx';
 
-const SCREENS: Record<string, () => any> = { home: Home, tuner: Tuner, metro: Metronome, rhythms: Rhythms, rhythm: RhythmScreen, makerhythm: MakeRhythm, pieces: Pieces, card: PieceCard, read: Reader, train: PracticePage, piece: Player, studio: Studio, record: Record, take: Report, plan: Plan, drills: Drills, drill: DrillScreen, trainer: Trainer, sessions: Sessions, progress: Progress, compare: CompareScreen, coach: Coach, chat: Chat, maqamat: Maqamat, maqam: MaqamScreen, account: AccountScreen, files: Files, settings: SettingsScreen };
+const SCREENS: Record<string, () => any> = { home: Home, tuner: Tuner, metro: Metronome, rhythms: Rhythms, rhythm: RhythmScreen, makerhythm: MakeRhythm, pieces: Pieces, card: PieceCard, read: Reader, train: PracticePage, piece: Player, studio: Studio, record: Record, take: Report, plan: Plan, drills: Drills, drill: DrillScreen, trainer: Trainer, sessions: Sessions, progress: Progress, compare: CompareScreen, coach: Coach, chat: Chat, maqamat: Maqamat, maqam: MaqamScreen, mode: PieceMode, hear: Hear, account: AccountScreen, files: Files, settings: SettingsScreen };
 /** Screens with their own controls at the bottom do without the bar of sections on a phone. */
 const BARE = new Set(['piece', 'train', 'read', 'record', 'drill', 'trainer', 'makerhythm']), NARROW = new Set(['settings', 'account', 'tuner', 'metro', 'rhythm', 'makerhythm', 'sessions', 'drill', 'trainer', 'compare', 'chat', 'files']);
 function Navi({ at, bare }: { at: string; bare: boolean }) {

@@ -13,6 +13,8 @@ import { inRoom } from '../engine/room.ts';
 import { toWav } from '../engine/metronome.ts';
 import { metroTrack } from './audio/metro.ts';
 import { type InstId, renderClick, renderStroke } from '../engine/percussion.ts';
+import { heldOf, melodyOf } from '../engine/melody.ts';
+import { resample } from '../engine/dsp.ts';
 type Say = (label: string, p: number) => void; let net: Net | null = null;
 const tune = (d: any) => { if (d.a4) pitchSettings.a4 = d.a4; if (d.kor) pitchSettings.kor = d.kor; };
 /** Melody, rhythm and click of a piece mixed to one track. */
@@ -28,6 +30,13 @@ export const sound = (n: Need, fs: number): Float32Array => (n[0] === 'p' ? rend
 export const JOBS: Record<string, (d: any, say: Say) => any> = {
   hello: () => 'ok',
   assess: (d, say) => { tune(d); const { piece } = parse(d.text); return assess(d.pcm, d.sr, perform(piece, d.plan), { bpm: d.bpm, meter: piece.meter, click: d.click ?? null, a4: d.a4, onProgress: say }); },
+  /** The held notes of a recording. A long one is followed in parts, cut where nothing is heard. */
+  hear: async (d, say) => {
+    const x = resample(d.pcm, d.sr, 16000), F = 16000, part = 200 * F, T: number[][] = []; for (let a = 0; a < x.length; ) {
+      let b = Math.min(x.length, a + part); if (b < x.length) { let q = b, m = 1e9; for (let k = b - 20 * F; k < b; k += 800) { let e = 0; for (let j = 0; j < 1600; j += 4) e += x[k + j] ** 2; if (e < m) { m = e; q = k + 800; } } b = q; }
+      const L = await melodyOf(x.slice(a, b), d.a4 || 440, (p) => say('الاستماع إلى اللحن', (a + p * (b - a)) / x.length)); for (const h of heldOf(L)) T.push([+(h.t + a / F).toFixed(3), +h.d.toFixed(3), Math.round(h.c * 10) / 10, +h.rest.toFixed(3)]); a = b;
+    } return { T, dur: x.length / F };
+  },
   read: (d, say) => { net ??= openNet(d.net); return readScore(net, d.pages, { title: d.title, onP: (p) => say('', p) }); },
   sheet: (d) => { tune(d); return mapSheet(d.gray, d.w, d.h, parse(d.text).piece, d.from, d.to); },
   track: (d) => { tune(d); const { piece } = parse(d.text), y = mixdown(perform(piece, d.plan), { ...d, phr: phrases(piece), fs: 32000 }); const reps = Math.max(1, Math.min(d.laps || 1, Math.floor((14 * 60 * 32000) / y.length))), z = new Float32Array(y.length * reps); for (let i = 0; i < reps; i++) z.set(y, i * y.length); return toWav(z, 32000); },

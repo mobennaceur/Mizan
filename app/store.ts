@@ -16,6 +16,8 @@ import type { Look, Newer } from '../engine/look.ts';
 import type { Goal } from '../engine/goals.ts';
 import type { WeekPlan } from '../engine/plan.ts';
 import type { Manner } from '../engine/voice.ts';
+import { type Level } from '../engine/verdict.ts';
+import { decided } from '../engine/mastery.ts';
 import { type OudId, OUDS } from '../engine/oud.ts';
 
 /** What sounds beside the melody: the click alone, the rhythm alone, the two together, or nothing. */
@@ -28,10 +30,12 @@ export interface Ramp { from: number; to: number; step: number; every: number; u
 export interface Practice { mode?: Mode; who?: Who; /** bars that come round again, counted from 0 */ loop?: [number, number] | null; /** the whole piece comes round again */ again?: boolean; ramp?: Ramp | null }
 
 export interface PieceRec { id: string; title: string; text: string; src?: string | null; ts: number; upd?: number; /** the rhythm that goes with it: its name, with @0.5 or @2 when it is played in shorter or longer notes */ rhythm?: string; bpm?: number; prac?: Practice; map?: any; zones?: { from: number; to: number; f: number }[]; kind?: string; /** bars the reading of the picture was not sure of */ doubts?: { bar: number; why: string }[]; /** signs of the key that the picture shows and the text does not */ keyHint?: Record<string, any> | null; /** the reader that has looked at the picture last */ keySeen?: number; /** a better reading of the same picture, offered once */ fresh?: { text: string; map: any; doubts: { bar: number; why: string }[]; diff: Newer } | null;
-  /** what the player decided about the piece; each one stands above what the analysis proposes */ level?: number | null; maq?: string | null; sub?: number | null; startBpm?: number | null; fav?: boolean; lists?: string[]; memo?: string;
+  /** what the player decided about the piece; each one stands above what the analysis proposes */ level?: number | null; maq?: string | null; /** the resting note set by hand, in cents above C */ mtau?: number | null; sub?: number | null; startBpm?: number | null; fav?: boolean; lists?: string[]; memo?: string;
   /** the analysis of the score, kept with the text it was made from */ look?: Look | null }
 export interface SourceRec { id: string; sig: string; name: string; size: number; type: string; kind: string; pages: Page[]; /** the file as it was given, when it is not a picture */ orig?: Page | null; thumb: string; w: number; h: number; pid: string | null; status: string; err: string; ts: number; upd?: number; cloud?: { pages: string[] } }
 export interface VideoRec { id: string; sig: string; name: string; size: number; type: string; duration: number; poster: string; ts: number; upd?: number; cloud?: { asset?: string; poster?: string } }
+/** A recording examined for its maqam and its strokes, without a score. T: the held notes, each as start, length, cents above MIDI note 0, silence after it. */
+export interface HearRec { id: string; ts: number; upd?: number; title: string; vid: string | null; film: boolean; dur: number; pid?: string | null; T: number[][]; /** what the player set by hand */ own?: { tau?: number; id?: string } | null; sm: { ar: string; on: string; p: number; level: Level } }
 export interface ChatMsg { role: 'user' | 'assistant'; text: string; ts: number; acts?: any[] }
 export interface Settings {
   a4: number; kor: number; tuning: string; custom: Record<string, (number | null)[]>; tunerMode: 'strings' | 'free';
@@ -47,7 +51,7 @@ export const DEFAULTS: Settings = {
 };
 /** `failed` says why the saved data could not be read at the start; the app then stays closed rather than look empty. */
 export const failed = signal('');
-export const ready = signal(false), settings = signal<Settings>(DEFAULTS), pieces = signal<PieceRec[]>([]), sources = signal<SourceRec[]>([]), videos = signal<VideoRec[]>([]), takes = signal<TakeRec[]>([]), drills = signal<Drill[]>([]), sessions = signal<Session[]>([]), rhythms = signal<Iqa[]>([]), plan = signal<DayPlan | null>(null), week = signal<WeekPlan | null>(null), goals = signal<Goal[]>([]), lists = signal<List[]>([]), ear = signal<EarTest[]>([]), chat = signal<ChatMsg[]>([]), curPiece = signal<string | null>(null);
+export const ready = signal(false), settings = signal<Settings>(DEFAULTS), pieces = signal<PieceRec[]>([]), sources = signal<SourceRec[]>([]), videos = signal<VideoRec[]>([]), takes = signal<TakeRec[]>([]), drills = signal<Drill[]>([]), sessions = signal<Session[]>([]), rhythms = signal<Iqa[]>([]), hears = signal<HearRec[]>([]), plan = signal<DayPlan | null>(null), week = signal<WeekPlan | null>(null), goals = signal<Goal[]>([]), lists = signal<List[]>([]), ear = signal<EarTest[]>([]), chat = signal<ChatMsg[]>([]), curPiece = signal<string | null>(null);
 export interface List { id: string; name: string; ts: number }
 /** One run through a maqam with the microphone: how far each degree was from its place, in cents. */
 export interface EarTest { ts: number; maqam: string; tonic: string; sys: SysId; dir: 'up' | 'down'; dev: (number | null)[] }
@@ -58,6 +62,7 @@ const cache = new Map<string, { text: string; piece: Piece }>();
 /** The parsed score of a piece, kept until its text changes. */
 export function scoreOf(p: PieceRec | null | undefined): Piece | null { if (!p) return null; const c = cache.get(p.id); if (c && c.text === p.text) return c.piece; const piece = parse(p.text).piece; if (!piece.title || piece.title === 'مقطوعة') piece.title = p.title; cache.set(p.id, { text: p.text, piece }); return piece; }
 export const pieceById = (id: string | null | undefined) => pieces.value.find((p) => p.id === id) || null;
+decided.of = (pid) => { const p = pieceById(pid); return p && (p.maq || p.mtau != null) ? { id: p.maq, tau: p.mtau } : null; };
 
 const applySettings = () => { const s = settings.value; pitchSettings.a4 = s.a4; if (pitchSettings.kor !== s.kor) { pitchSettings.kor = s.kor; cache.clear(); } };
 let saveT: any = 0;
@@ -73,7 +78,7 @@ export function cleanSettings(x: any): Partial<Settings> {
   num('a4', 400, 480); num('kor', 30, 70); num('staff', 6, 14); num('volume', 0, 1.2); num('room', 0, 0.6); num('rhythmVol', 0, 1.2); num('clickVol', 0, 1.2); num('minutes', 5, 180); num('countBars', 1, 2);
   for (const k of ['countIn', 'fill', 'handCheck', 'left']) if (typeof x[k] === 'boolean') o[k] = x[k];
   for (const k of ['name', 'since', 'goal', 'server']) if (typeof x[k] === 'string') o[k] = x[k].slice(0, 300);
-  const one = (k: string, v: string[]) => { if (v.includes(x[k])) o[k] = x[k]; }; one('tuning', TUNINGS.map((t) => t.id)); one('tunerMode', ['strings', 'free']); one('accomp', ['rhythm', 'metro', 'none']); one('view', ['notes', 'sheet']); one('keepVideo', ['all', 'analysis']); one('level', ['new', 'mid', 'adv']); one('theme', ['auto', 'night', 'day']); one('sys', ['q24', 'mashriq', 'zalzal', 'turk']); one('oud', OUDS.map((o) => o.id)); if ([0, 1, 2].includes(x.manner)) o.manner = x.manner; num('click', 1, 4); if (typeof x.setUp === 'boolean') o.setUp = x.setUp; if (typeof x.instrument === 'string') o.instrument = x.instrument.slice(0, 80); if (Array.isArray(x.days)) o.days = x.days.filter((d: any) => Number.isInteger(d) && d >= 0 && d < 7); if (x.maqOwn && typeof x.maqOwn === 'object' && !Array.isArray(x.maqOwn)) o.maqOwn = Object.fromEntries(Object.entries(x.maqOwn).filter(([, v]) => Array.isArray(v) && v.every((n: any) => typeof n === 'number' && Math.abs(n) <= 60)));
+  const one = (k: string, v: string[]) => { if (v.includes(x[k])) o[k] = x[k]; }; one('tuning', TUNINGS.map((t) => t.id)); one('tunerMode', ['strings', 'free']); one('accomp', ['rhythm', 'metro', 'none']); one('view', ['notes', 'sheet']); one('keepVideo', ['all', 'analysis']); one('level', ['new', 'mid', 'adv']); one('theme', ['auto', 'night', 'day']); one('sys', ['q24', 'mashriq', 'mw', 'zalzal', 'turk']); one('oud', OUDS.map((o) => o.id)); if ([0, 1, 2].includes(x.manner)) o.manner = x.manner; num('click', 1, 4); if (typeof x.setUp === 'boolean') o.setUp = x.setUp; if (typeof x.instrument === 'string') o.instrument = x.instrument.slice(0, 80); if (Array.isArray(x.days)) o.days = x.days.filter((d: any) => Number.isInteger(d) && d >= 0 && d < 7); if (x.maqOwn && typeof x.maqOwn === 'object' && !Array.isArray(x.maqOwn)) o.maqOwn = Object.fromEntries(Object.entries(x.maqOwn).filter(([, v]) => Array.isArray(v) && v.every((n: any) => typeof n === 'number' && Math.abs(n) <= 60)));
   for (const k of ['custom', 'kits', 'tempos']) if (x[k] && typeof x[k] === 'object' && !Array.isArray(x[k])) o[k] = x[k]; if (Array.isArray(x.regions)) o.regions = x.regions.filter((r: any) => typeof r === 'string');
   if (x.metro && typeof x.metro.bpm === 'number' && Array.isArray(x.metro.accents)) o.metro = { ...defaultMetro(), ...x.metro, ramp: { ...defaultMetro().ramp, ...(x.metro.ramp || {}) } };
   // names used by version 2
@@ -82,8 +87,8 @@ export function cleanSettings(x: any): Partial<Settings> {
 }
 
 const by = (a: { ts: number }, b: { ts: number }) => b.ts - a.ts;
-export async function reload(which: Store[] = ['pieces', 'psrc', 'vmeta', 'analyses', 'sessions', 'drills', 'rhythms', 'kv']) {
-  const L = async (s: Store) => (which.includes(s) ? await db.all(s) : null); const [p, q, v, a, s, d, r, k] = await Promise.all((['pieces', 'psrc', 'vmeta', 'analyses', 'sessions', 'drills', 'rhythms', 'kv'] as Store[]).map(L));
+export async function reload(which: Store[] = ['pieces', 'psrc', 'vmeta', 'analyses', 'sessions', 'drills', 'rhythms', 'kv', 'hears']) {
+  const L = async (s: Store) => (which.includes(s) ? await db.all(s) : null); const [p, q, v, a, s, d, r, k, h] = await Promise.all((['pieces', 'psrc', 'vmeta', 'analyses', 'sessions', 'drills', 'rhythms', 'kv', 'hears'] as Store[]).map(L)); if (h) hears.value = h.filter((x: any) => Array.isArray(x.T)).sort(by);
   if (p) pieces.value = p.sort(by); if (q) sources.value = q.sort(by); if (v) videos.value = v.sort(by); if (a) takes.value = a.filter((t: any) => Array.isArray(t.n) && t.sm).sort(by); if (s) sessions.value = s.sort(by); if (d) drills.value = d.sort(by); if (r) { rhythms.value = r.sort(by); setOwnRhythms(rhythms.value); }
   if (k) { const g = (id: string) => k.find((x: any) => x.id === id)?.v; const st = g('settings'); if (st) { settings.value = { ...DEFAULTS, ...cleanSettings(st) }; applySettings(); } plan.value = g('plan') || null; week.value = g('week') || null; goals.value = Array.isArray(g('goals')) ? g('goals') : []; lists.value = Array.isArray(g('lists')) ? g('lists') : []; ear.value = Array.isArray(g('ear')) ? g('ear') : []; chat.value = g('chat') || []; curPiece.value = g('cur') || null; }
 }
@@ -97,7 +102,7 @@ export async function boot() {
   paint(); ready.value = true; db.persist();
 }
 /** Nothing of one person stays on the screen or in memory for the next. */
-export function forget() { clearTimeout(saveT); ready.value = false; settings.value = DEFAULTS; applySettings(); cache.clear(); pieces.value = []; sources.value = []; videos.value = []; takes.value = []; drills.value = []; sessions.value = []; rhythms.value = []; setOwnRhythms([]); plan.value = null; week.value = null; goals.value = []; lists.value = []; ear.value = []; chat.value = []; curPiece.value = null; remote.fetchFile = null; }
+export function forget() { clearTimeout(saveT); ready.value = false; settings.value = DEFAULTS; applySettings(); cache.clear(); pieces.value = []; sources.value = []; videos.value = []; takes.value = []; drills.value = []; hears.value = []; sessions.value = []; rhythms.value = []; setOwnRhythms([]); plan.value = null; week.value = null; goals.value = []; lists.value = []; ear.value = []; chat.value = []; curPiece.value = null; remote.fetchFile = null; }
 
 /* ---------- changes ---------- */
 const swap = <T extends { id: string }>(a: T[], r: T): T[] => (a.some((x) => x.id === r.id) ? a.map((x) => (x.id === r.id ? r : x)) : [r, ...a]);
@@ -113,7 +118,11 @@ export const saveSource = (s: SourceRec) => saveAs('psrc', sources, s);
 export async function patchSource(id: string, p: Partial<SourceRec>) { const r = await db.patch('psrc', id, p); if (r) sources.value = swap(sources.value, r); return r as SourceRec | null; }
 export async function removeSource(id: string) { await db.del('psrc', id); sources.value = sources.value.filter((s) => s.id !== id); }
 export async function saveTake(t: TakeRec) { await db.put('analyses', t); takes.value = swap(takes.value, { ...t }).sort(by); }
-export async function removeTake(id: string) { const t = takes.value.find((x) => x.id === id); await db.del('analyses', id); takes.value = takes.value.filter((x) => x.id !== id); if (t?.vid && !takes.value.some((x) => x.vid === t.vid)) await removeVideo(t.vid); }
+export async function removeTake(id: string) { const t = takes.value.find((x) => x.id === id); await db.del('analyses', id); takes.value = takes.value.filter((x) => x.id !== id); if (t?.vid) await spare(t.vid); }
+/** A film is let go when nothing refers to it any more. */
+const spare = async (vid: string) => { if (!takes.value.some((x) => x.vid === vid) && !hears.value.some((x) => x.vid === vid)) await removeVideo(vid); };
+export const saveHear = (h: HearRec) => saveAs('hears', hears, h), hearById = (id: string | null | undefined) => hears.value.find((h) => h.id === id) || null;
+export async function removeHear(id: string) { const h = hearById(id); await db.del('hears', id); hears.value = hears.value.filter((x) => x.id !== id); if (h?.vid) await spare(h.vid); }
 export async function saveVideo(file: Blob & { name?: string; lastModified?: number }, info: { duration: number; poster: string; name?: string }): Promise<string> {
   const sig = [file.name || info.name || 'rec', file.size, file.lastModified || 0].join('|'), known = videos.value.find((v) => v.sig === sig); if (known) return known.id; const id = newId('v');
   const blob = typed(file); await db.put('vblob', { id, blob }, true); const m: VideoRec = { id, sig, name: file.name || info.name || 'تسجيل', size: file.size, type: blob.type, duration: info.duration, poster: info.poster, ts: Date.now() }; try { await db.put('vmeta', m); } catch (e) { await db.del('vblob', id, true).catch(() => {}); throw e; } videos.value = [m, ...videos.value]; return id;

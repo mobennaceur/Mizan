@@ -3,8 +3,8 @@
    from what was measured; what a recording cannot show is listed as such and never judged. */
 import { mean, median, std } from './dsp.ts';
 import { type Piece, performance } from './score.ts';
-import { type MaqamInfo, type Tonic, degreesOn, infoOfGuess, maqamByName, maqamInfo, tonicKey } from './maqam.ts';
-import { detectMaqam, maqamConfidence } from './theory.ts';
+import { type MaqamInfo, type Tonic, degreesOn, maqamByName, maqamInfo, tonicKey } from './maqam.ts';
+import { judgePiece } from './verdict.ts';
 import { type TakeRec, SKILLS, barStats, causeText, faults, ladder, partsOfTake, rangeStat, spots, standing } from './progress.ts';
 import { phrases } from './phrases.ts';
 import { parse } from './score.ts';
@@ -12,14 +12,17 @@ import { parse } from './score.ts';
 export interface DegStat { i: number; ar: string; n: number; dev: number; off: number; colour: boolean }
 export interface MaqTake { id: string; ar: string; tonic: string; tonicAr: string; score: number; degs: DegStat[]; outside: number; weak: string; sure: boolean }
 const pts = (c: number) => { const a = Math.abs(c); return a <= 12 ? 100 : a <= 25 ? 88 : a <= 40 ? 62 : a <= 60 ? 30 : 0; };
-/** The maqam of a piece and its tonic: what the sheet says, else what its notes say. */
-export function maqamOfPiece(p: Piece, chosen?: string | null): { m: MaqamInfo; t: Tonic; sure: boolean } | null {
-  const said = maqamInfo(chosen || '') || maqamByName(p.maqam || ''), g = detectMaqam(p), same = said ? g.find((x) => infoOfGuess(x.maqam.id)?.id === said.id) : g[0]; if (said) return { m: said, t: same ? { step: same.tonic.step, acc: same.tonic.acc, oct: 4 } : said.home, sure: true }; if (!same) return null; const m = infoOfGuess(same.maqam.id); return m ? { m, t: { step: same.tonic.step, acc: same.tonic.acc, oct: 4 }, sure: maqamConfidence(g) >= 0.35 } : null;
+/** What the player decided about the maqam of a piece, asked from the app that keeps it. */
+export interface Decided { id?: string | null; tau?: number | null }
+export const decided = { of: (_pid: string): Decided | null => null };
+/** The maqam of a piece and its tonic: what the player decided, else what the sheet says, else what its notes say. */
+export function maqamOfPiece(p: Piece, own?: Decided | null): { m: MaqamInfo; t: Tonic; sure: boolean } | null {
+  const said = maqamInfo(own?.id || '') || maqamByName(p.maqam || ''), tau = own?.tau ?? undefined, g = (said && judgePiece(p, { id: said.id, tau })) || judgePiece(p, { tau }); if (said) return { m: said, t: g ? { ...g.tonic, oct: 4 } : said.home, sure: true }; const m = g && maqamInfo(g.id); return m ? { m, t: { ...g!.tonic, oct: 4 }, sure: g!.level === 'sure' || g!.level === 'likely' } : null;
 }
 const played = (t: TakeRec) => { const { piece } = parse(t.text), perf = performance(piece, t.plan || { mode: 'full' }); return { piece, perf, ok: perf.events.length === t.n.length }; };
 /** How well the degrees of the maqam were placed. The degrees that carry its colour count twice. */
-export function maqamOfTake(t: TakeRec, chosen?: string | null): MaqTake | null {
-  const { piece, perf, ok } = played(t); if (!ok) return null; const q = maqamOfPiece(piece, chosen); if (!q) return null; const up = degreesOn(q.m, 'up', q.t), dn = degreesOn(q.m, 'down', q.t), at = new Map<number, number>(); [...up, ...dn].forEach((d) => at.set(((d.q % 24) + 24) % 24, d.i % 7)); const ST: Record<string, number> = { C: 0, D: 4, E: 8, F: 10, G: 14, A: 18, B: 22 };
+export function maqamOfTake(t: TakeRec, own: Decided | null = decided.of(t.pid)): MaqTake | null {
+  const { piece, perf, ok } = played(t); if (!ok) return null; const q = maqamOfPiece(piece, own); if (!q) return null; const up = degreesOn(q.m, 'up', q.t), dn = degreesOn(q.m, 'down', q.t), at = new Map<number, number>(); [...up, ...dn].forEach((d) => at.set(((d.q % 24) + 24) % 24, d.i % 7)); const ST: Record<string, number> = { C: 0, D: 4, E: 8, F: 10, G: 14, A: 18, B: 22 };
   const G = new Map<number, number[]>(), bad = new Map<number, number>(); let outside = 0, w = 0, sc = 0; const colour = new Set<number>(); for (let i = 1; i < q.m.ghammaz - 1; i++) colour.add(i); up.slice(0, 7).forEach((d) => { if (Math.abs(d.acc) === 1) colour.add(d.i); });
   perf.events.forEach((e, i) => { const r = t.n[i]; if (!r || r[8] & 16 || r[8] & 1) return; const d = at.get((((ST[e.step] + e.acc) % 24) + 24) % 24); if (d === undefined) { outside++; return; } const k = colour.has(d) ? 2 : 1; if (r[8] & 2) { w += k; bad.set(d, (bad.get(d) || 0) + 1); return; } if (r[6] == null) return; w += k; sc += k * pts(r[6]); G.set(d, [...(G.get(d) || []), r[6]]); });
   if (w < 4) return null; const degs = [...new Set([...G.keys(), ...bad.keys()])].sort((a, b) => a - b).map((d) => { const v = G.get(d) || []; return { i: d, ar: up[d].ar, n: v.length + (bad.get(d) || 0), dev: v.length ? Math.round(mean(v.map(Math.abs))) : 99, off: v.length ? Math.round(median(v)) : 0, colour: colour.has(d) }; }), weak = degs.filter((d) => d.n >= 2 && d.dev > 18).sort((a, b) => b.dev - a.dev)[0];
@@ -33,7 +36,7 @@ export function maqamLevels(takes: TakeRec[], tests: { ts: number; maqam: string
   takes.forEach((t) => { const m = memo(t); if (m) put(m.id, { ts: t.ts, v: m.score, weak: m.weak }); }); tests.forEach((t) => { const m = maqamInfo(t.maqam); if (!m) return; const D = degreesOn(m, 'up'), k = t.dev.map((v, i) => ({ v: v ?? 0, i })).sort((a, b) => Math.abs(b.v) - Math.abs(a.v))[0]; put(m.id, { ts: t.ts, v: earScore(t.dev), weak: k && Math.abs(k.v) > 18 ? D[k.i].ar : '' }); });
   return [...by].map(([id, a]) => { a.sort((x, y) => x.ts - y.ts); let w = 0, s = 0; a.slice(-6).forEach((x, i) => { w += i + 1; s += (i + 1) * x.v; }); return { id, score: Math.round(s / w), n: a.length, last: a[a.length - 1].ts, weak: a.slice().reverse().find((x) => x.weak)?.weak || '', trail: a.map((x) => ({ ts: x.ts, v: x.v })) }; }).sort((a, b) => b.last - a.last);
 }
-const kept = new Map<string, { n: any; m: MaqTake | null }>(); const memo = (t: TakeRec) => { const c = kept.get(t.id); if (c && c.n === t.n) return c.m; let m: MaqTake | null = null; try { m = maqamOfTake(t); } catch { /* an old record of another shape */ } kept.set(t.id, { n: t.n, m }); return m; };
+const kept = new Map<string, { n: any; o: string; m: MaqTake | null }>(); const memo = (t: TakeRec) => { const c = kept.get(t.id), o = JSON.stringify(decided.of(t.pid)); if (c && c.n === t.n && c.o === o) return c.m; let m: MaqTake | null = null; try { m = maqamOfTake(t); } catch { /* an old record of another shape */ } kept.set(t.id, { n: t.n, o, m }); return m; };
 
 /* ---------- did it keep going, how loud, how joined ---------- */
 export interface Flow { stops: { mi: number; sec: number }[]; score: number }
@@ -51,8 +54,8 @@ export function phrasesOf(t: TakeRec, piece: Piece): PhraseRes[] {
 }
 const LOUD: Record<string, number> = { pp: 1, p: 2, mp: 3, mf: 4, f: 5, ff: 6 };
 
-export function review(t: TakeRec, all: TakeRec[], drills: { id: string; from: string; bars: number[]; aid: string | null; status: string; title: string }[], chosen?: string | null): Review {
-  const { piece, perf, ok } = played(t), R = t.n, E = perf.events, P = partsOfTake(t), spt = 60 / t.bpm / 48, out: Review = { flow: null, dyn: null, moves: null, orn: null, maqam: null, strong: [], weak: [], todo: [], unseen: [], again: [], phrases: phrasesOf(t, piece) }; out.maqam = ok ? maqamOfTake(t, chosen) : null;
+export function review(t: TakeRec, all: TakeRec[], drills: { id: string; from: string; bars: number[]; aid: string | null; status: string; title: string }[]): Review {
+  const { piece, perf, ok } = played(t), R = t.n, E = perf.events, P = partsOfTake(t), spt = 60 / t.bpm / 48, out: Review = { flow: null, dyn: null, moves: null, orn: null, maqam: null, strong: [], weak: [], todo: [], unseen: [], again: [], phrases: phrasesOf(t, piece) }; out.maqam = ok ? maqamOfTake(t) : null;
   const heard = ok ? E.map((e, i) => ({ e, r: R[i], i })).filter((x) => x.r[9] != null && !(x.r[8] & 17)) : [];
   if (heard.length > 5) {
     // a stop: far more time between two neighbours than the notes ask for, beyond any slowing down
