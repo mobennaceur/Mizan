@@ -95,8 +95,8 @@ export function useBlobUrl(b: Page | Blob | null | undefined): string { const [u
 /** The address of a film that is shown. Safari sometimes leaves a film from the device unopened without a word, or refuses it although it is whole.
     It then gets a new address and is asked for again; a film that is still refused after that is said to be so, with a button to try once more. */
 export function useFilm(v: { current: HTMLVideoElement | null }, b: Page | Blob | null | undefined): { url: string; bad: boolean; again: () => void } {
-  const [k, setK] = useState(0), [url, setUrl] = useState(''), [bad, setBad] = useState(false), WAIT = [300, 1200, 3000, 6000], turn = k % 5;
-  useEffect(() => { let x = '', live = true; setUrl(''); if (b) blobOf(b as Page).then((f) => { if (live) setUrl((x = URL.createObjectURL(f))); }).catch(() => { if (live) setBad(true); }); return () => { live = false; if (x) URL.revokeObjectURL(x); }; }, [b, k]);
+  const [k, setK] = useState(0), [url, setUrl] = useState(''), [bad, setBad] = useState(false), WAIT = [300, 1500, 4000, 8000], turn = k % 5;
+  useEffect(() => { let x = '', live = true; setUrl(''); if (b) blobOf(b as Page).then((f) => { if (live) setUrl((x = URL.createObjectURL(turn ? f.slice(0, f.size, f.type) : f))); }).catch(() => { if (live) setBad(true); }); return () => { live = false; if (x) URL.revokeObjectURL(x); }; }, [b, k]);
   useEffect(() => {
     const e = v.current; if (!e || !url) return; let t: any = 0; const next = () => { if (turn < 4) { clearTimeout(t); t = setTimeout(() => setK(k + 1), WAIT[turn]); } }, no = () => { if (turn < 4) next(); else setBad(true); }, open = () => { clearTimeout(t); clearTimeout(still); setBad(false); }, still = setTimeout(() => { if (e.readyState === 0 && !e.error && e.paused) next(); }, 4500);
     if (e.error) no(); e.addEventListener('error', no); e.addEventListener('loadedmetadata', open); return () => { clearTimeout(t); clearTimeout(still); e.removeEventListener('error', no); e.removeEventListener('loadedmetadata', open); };

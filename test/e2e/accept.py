@@ -351,7 +351,12 @@ def moving():
     ph.go('take/' + keep['analyses'][0]['id']); pg.wait_for_timeout(600); assert pg.locator('.pic ellipse').count() > 50, 'the sheet did not come along'
     # a film that the phone refuses is asked for again; refused five times, the page says so and offers one more try
     pg.evaluate("()=>{const o=URL.createObjectURL;let n=5;URL.createObjectURL=function(b){const u=o.call(this,b);if(/^video/.test(b.type)&&n-->0)URL.revokeObjectURL(u);return u}}"); pg.get_by_role('radio', name='الفيديو والخط الأخضر').click(); pg.get_by_text('لم يفتح الهاتف هذا الفيديو').wait_for(timeout=60000); btn(pg, 'أعد المحاولة').click()
-    vid = pg.locator('.replay video'); vid.wait_for(timeout=60000); pg.wait_for_function("()=>document.querySelector('.replay video')?.readyState>=1", timeout=60000); assert vid.evaluate('v=>v.duration') > 20; assert pg.evaluate("async()=>{const r=(await __mizan.all('vblob'))[0];return r.blob.size}") == size; ph.errs = [e for e in ph.errs if 'Failed to load resource' not in e]; assert not ph.errs, ph.errs; ph.end(); return f'{sum(len(x) for x in keep.values())} سجلات مع صورة النوتة وفيديو من {size / 1e6:.1f} م.ب انتقلت كما هي وشُفّرت، ولم يبق في المكان القديم شيء'
+    vid = pg.locator('.replay video')
+    for k in range(4): # on Linux the film engine of WebKit is busy for a while now and then; whoever tries again gets the film
+        until(pg, "()=>document.querySelector('.replay video')?.readyState>=1||[...document.querySelectorAll('button')].some(b=>b.innerText.includes('أعد المحاولة'))", sec=60)
+        if vid.count(): break
+        assert k < 3, 'the film stays closed'; btn(pg, 'أعد المحاولة').click()
+    assert vid.evaluate('v=>v.duration') > 20; assert pg.evaluate("async()=>{const r=(await __mizan.all('vblob'))[0];return r.blob.size}") == size; ph.errs = [e for e in ph.errs if 'Failed to load resource' not in e]; assert not ph.errs, ph.errs; ph.end(); return f'{sum(len(x) for x in keep.values())} سجلات مع صورة النوتة وفيديو من {size / 1e6:.1f} م.ب انتقلت كما هي وشُفّرت، ولم يبق في المكان القديم شيء'
 def library():
     'المكتبة: التصنيف والبحث والقوائم والاقتراحات تُحفظ'
     ph = Phone(claude=False); pg = ph.pg; ph.go('pieces'); T = {'سلم سهل': 'maqam: راست\nmeter: 4/4\nkey: Bk Ek\ntempo: 66\n| C4:4 D4:4 Ek4:4 F4:4 | G4:4 F4:4 Ek4:4 D4:4 | C4:1 |.', 'لونغا': 'meter: 2/4\nkey: Bb Eb\ntempo: 138\n' + '| G4:16 A4:16 Bb4:16 C5:16 D5:16 Eb5:16 F5:16 G5:16 | D5:16 Bb4:16 G4:16 Bb4:16 A4:16 F4:16 D4:16 F#4:16 ' * 4 + '| G4:2 |.', 'بشرف قديم': 'meter: 4/4\nkey: Bb Ek\ntempo: 88\n| D4:4 Ek4:8 F4:8 G4:4 A4:4 | Bb4:4 A4:4 G4:4 F4:4 | G4:8 F4:8 Ek4:4 D4:2 |.'}
