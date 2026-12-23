@@ -19,6 +19,8 @@ import type { Manner } from '../engine/voice.ts';
 import { type Level } from '../engine/verdict.ts';
 import { decided } from '../engine/mastery.ts';
 import { type OudId, OUDS } from '../engine/oud.ts';
+import type { OudFacts } from '../engine/luthier.ts';
+import type { Marks } from '../engine/outline.ts';
 
 /** What sounds beside the melody: the click alone, the rhythm alone, the two together, or nothing. */
 export type Mode = 'metro' | 'rhythm' | 'both' | 'none';
@@ -36,6 +38,9 @@ export interface SourceRec { id: string; sig: string; name: string; size: number
 export interface VideoRec { id: string; sig: string; name: string; size: number; type: string; duration: number; poster: string; ts: number; upd?: number; cloud?: { asset?: string; poster?: string } }
 /** A recording examined for its maqam and its strokes, without a score. T: the held notes, each as start, length, cents above MIDI note 0, silence after it. */
 export interface HearRec { id: string; ts: number; upd?: number; title: string; vid: string | null; film: boolean; dur: number; pid?: string | null; T: number[][]; /** the strokes: moment, pitch in cents or -1, loudness; what the film showed at each: number, speed of the hand, how far it came back; a word about the film; the player's own word on a stroke */ H?: number[][]; G?: (number | null)[][]; hs?: string; fix?: Record<string, 'd' | 'u' | 'n'>; /** what the player set by hand about the maqam */ own?: { tau?: number; id?: string } | null; sm: { ar: string; on: string; p: number; level: Level } }
+/** An instrument that is examined. Its pictures are kept as text inside the sealed record; the points are shares of the front picture. */
+export interface OudRec extends OudFacts { id: string; ts: number; upd?: number; v: 1; name: string; pics: { k: PicSide; src: string; w: number; h: number }[]; marks?: Marks | null; /** the player has looked at the line that was drawn on the picture: it runs along the edge, or it does not */ agreed?: boolean; /** what kept the picture from being measured */ why?: string }
+export type PicSide = 'front' | 'back' | 'side';
 export interface ChatMsg { role: 'user' | 'assistant'; text: string; ts: number; acts?: any[] }
 export interface Settings {
   a4: number; kor: number; tuning: string; custom: Record<string, (number | null)[]>; tunerMode: 'strings' | 'free';
@@ -51,7 +56,7 @@ export const DEFAULTS: Settings = {
 };
 /** `failed` says why the saved data could not be read at the start; the app then stays closed rather than look empty. */
 export const failed = signal('');
-export const ready = signal(false), settings = signal<Settings>(DEFAULTS), pieces = signal<PieceRec[]>([]), sources = signal<SourceRec[]>([]), videos = signal<VideoRec[]>([]), takes = signal<TakeRec[]>([]), drills = signal<Drill[]>([]), sessions = signal<Session[]>([]), rhythms = signal<Iqa[]>([]), hears = signal<HearRec[]>([]), plan = signal<DayPlan | null>(null), week = signal<WeekPlan | null>(null), goals = signal<Goal[]>([]), lists = signal<List[]>([]), ear = signal<EarTest[]>([]), chat = signal<ChatMsg[]>([]), curPiece = signal<string | null>(null);
+export const ready = signal(false), settings = signal<Settings>(DEFAULTS), pieces = signal<PieceRec[]>([]), sources = signal<SourceRec[]>([]), videos = signal<VideoRec[]>([]), takes = signal<TakeRec[]>([]), drills = signal<Drill[]>([]), sessions = signal<Session[]>([]), rhythms = signal<Iqa[]>([]), hears = signal<HearRec[]>([]), ouds = signal<OudRec[]>([]), plan = signal<DayPlan | null>(null), week = signal<WeekPlan | null>(null), goals = signal<Goal[]>([]), lists = signal<List[]>([]), ear = signal<EarTest[]>([]), chat = signal<ChatMsg[]>([]), curPiece = signal<string | null>(null);
 export interface List { id: string; name: string; ts: number }
 /** One run through a maqam with the microphone: how far each degree was from its place, in cents. */
 export interface EarTest { ts: number; maqam: string; tonic: string; sys: SysId; dir: 'up' | 'down'; dev: (number | null)[] }
@@ -87,8 +92,8 @@ export function cleanSettings(x: any): Partial<Settings> {
 }
 
 const by = (a: { ts: number }, b: { ts: number }) => b.ts - a.ts;
-export async function reload(which: Store[] = ['pieces', 'psrc', 'vmeta', 'analyses', 'sessions', 'drills', 'rhythms', 'kv', 'hears']) {
-  const L = async (s: Store) => (which.includes(s) ? await db.all(s) : null); const [p, q, v, a, s, d, r, k, h] = await Promise.all((['pieces', 'psrc', 'vmeta', 'analyses', 'sessions', 'drills', 'rhythms', 'kv', 'hears'] as Store[]).map(L)); if (h) hears.value = h.filter((x: any) => Array.isArray(x.T)).sort(by);
+export async function reload(which: Store[] = ['pieces', 'psrc', 'vmeta', 'analyses', 'sessions', 'drills', 'rhythms', 'kv', 'hears', 'ouds']) {
+  const L = async (s: Store) => (which.includes(s) ? await db.all(s) : null); const [p, q, v, a, s, d, r, k, h, i] = await Promise.all((['pieces', 'psrc', 'vmeta', 'analyses', 'sessions', 'drills', 'rhythms', 'kv', 'hears', 'ouds'] as Store[]).map(L)); if (i) ouds.value = i.map((x: any) => ({ ...x, pics: x.pics || [] })).sort(by); if (h) hears.value = h.filter((x: any) => Array.isArray(x.T)).sort(by);
   if (p) pieces.value = p.sort(by); if (q) sources.value = q.sort(by); if (v) videos.value = v.sort(by); if (a) takes.value = a.filter((t: any) => Array.isArray(t.n) && t.sm).sort(by); if (s) sessions.value = s.sort(by); if (d) drills.value = d.sort(by); if (r) { rhythms.value = r.sort(by); setOwnRhythms(rhythms.value); }
   if (k) { const g = (id: string) => k.find((x: any) => x.id === id)?.v; const st = g('settings'); if (st) { settings.value = { ...DEFAULTS, ...cleanSettings(st) }; applySettings(); } plan.value = g('plan') || null; week.value = g('week') || null; goals.value = Array.isArray(g('goals')) ? g('goals') : []; lists.value = Array.isArray(g('lists')) ? g('lists') : []; ear.value = Array.isArray(g('ear')) ? g('ear') : []; chat.value = g('chat') || []; curPiece.value = g('cur') || null; }
 }
@@ -102,7 +107,7 @@ export async function boot() {
   paint(); ready.value = true; db.persist();
 }
 /** Nothing of one person stays on the screen or in memory for the next. */
-export function forget() { clearTimeout(saveT); ready.value = false; settings.value = DEFAULTS; applySettings(); cache.clear(); pieces.value = []; sources.value = []; videos.value = []; takes.value = []; drills.value = []; hears.value = []; sessions.value = []; rhythms.value = []; setOwnRhythms([]); plan.value = null; week.value = null; goals.value = []; lists.value = []; ear.value = []; chat.value = []; curPiece.value = null; remote.fetchFile = null; }
+export function forget() { clearTimeout(saveT); ready.value = false; settings.value = DEFAULTS; applySettings(); cache.clear(); pieces.value = []; sources.value = []; videos.value = []; takes.value = []; drills.value = []; hears.value = []; ouds.value = []; sessions.value = []; rhythms.value = []; setOwnRhythms([]); plan.value = null; week.value = null; goals.value = []; lists.value = []; ear.value = []; chat.value = []; curPiece.value = null; remote.fetchFile = null; }
 
 /* ---------- changes ---------- */
 const swap = <T extends { id: string }>(a: T[], r: T): T[] => (a.some((x) => x.id === r.id) ? a.map((x) => (x.id === r.id ? r : x)) : [r, ...a]);
@@ -122,6 +127,8 @@ export async function removeTake(id: string) { const t = takes.value.find((x) =>
 /** A film is let go when nothing refers to it any more. */
 const spare = async (vid: string) => { if (!takes.value.some((x) => x.vid === vid) && !hears.value.some((x) => x.vid === vid)) await removeVideo(vid); };
 export const saveHear = (h: HearRec) => saveAs('hears', hears, h), hearById = (id: string | null | undefined) => hears.value.find((h) => h.id === id) || null;
+export const saveOud = (o: OudRec) => saveAs('ouds', ouds, o), oudById = (id: string | null | undefined) => ouds.value.find((o) => o.id === id) || null;
+export async function removeOud(id: string) { await db.del('ouds', id); ouds.value = ouds.value.filter((x) => x.id !== id); }
 export async function removeHear(id: string) { const h = hearById(id); await db.del('hears', id); hears.value = hears.value.filter((x) => x.id !== id); if (h?.vid) await spare(h.vid); }
 export async function saveVideo(file: Blob & { name?: string; lastModified?: number }, info: { duration: number; poster: string; name?: string }): Promise<string> {
   const sig = [file.name || info.name || 'rec', file.size, file.lastModified || 0].join('|'), known = videos.value.find((v) => v.sig === sig); if (known) return known.id; const id = newId('v');

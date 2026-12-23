@@ -11,7 +11,7 @@ import type { Need } from '../jobs.ts';
 
 export interface Score { perf: Performance | null; bpm: number; rhythm: Iqa | null; kit?: Partial<Record<InstId, KitSetting>>; fill?: boolean; click: boolean; clickVoice?: ClickVoice; countIn: boolean; loop: boolean; oud: number; beats?: [number, number]; factor?: (bar: number) => number; rest?: number; /** clicks between two beats: 1 none, 2, 3 or 4 parts */ sub?: number; /** bars counted before the start */ countBars?: number; /** where the melody breathes, and how freely it is played */ phr?: Phrase[]; manner?: Manner; /** every second round is left to the player: the accompaniment goes on without the melody */ turns?: boolean; /** the tempo goes up or down by itself */ ramp?: Ramp | null }
 export interface Beat { t: number; tick: number; spt: number }
-const STEP = 6, AHEAD = 0.18;
+const STEP = 6, AHEAD = 0.4; // seconds that are handed to the clock of the sound in advance: a page that stands still for a third of a second makes no note late
 export class Transport {
   s: Score; playing = signal(false); lap = signal(0); onEnd: (() => void) | null = null; onLap: ((n: number) => void) | null = null; /** the tempo has moved by itself */ onTempo: ((bpm: number) => void) | null = null;
   private tick = 0; private t = 0; private marks: Beat[] = []; private timer: any = 0; private live: { src: AudioBufferSourceNode; g: GainNode; end: number }[] = []; private ei = 0; private next: Iqa | null | undefined; private r0 = 0; private wait = 0; private began = 0; private bars = 0; private bar = -1; seconds = 0;

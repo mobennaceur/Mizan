@@ -17,6 +17,8 @@ import { heldOf, melodyOf } from '../engine/melody.ts';
 import { listen } from '../engine/listen.ts';
 import { hitsOf } from '../engine/plectrum.ts';
 import { resample } from '../engine/dsp.ts';
+import { grainOf, shapeOf } from '../engine/outline.ts';
+import { ringsOf } from '../engine/ring.ts';
 type Say = (label: string, p: number) => void; let net: Net | null = null;
 const tune = (d: any) => { if (d.a4) pitchSettings.a4 = d.a4; if (d.kor) pitchSettings.kor = d.kor; };
 /** Melody, rhythm and click of a piece mixed to one track. */
@@ -39,6 +41,10 @@ export const JOBS: Record<string, (d: any, say: Say) => any> = {
       const y = x.slice(a, b), L = await melodyOf(y, d.a4 || 440, (p) => say('الاستماع إلى اللحن', (a + 0.5 * p * (b - a)) / x.length)); const { hits } = hitsOf((await listen(y, 3500, 8400, d.a4 || 440, (p) => say('عدّ ضربات الريشة', (a + (0.5 + 0.5 * p) * (b - a)) / x.length))).plucks); for (const h of hits) H.push([+(h.t + a / F).toFixed(3), h.c ?? -1, h.lv]); for (const h of heldOf(L)) T.push([+(h.t + a / F).toFixed(3), +h.d.toFixed(3), Math.round(h.c * 10) / 10, +h.rest.toFixed(3)]); a = b;
     } return { T, H, dur: x.length / F };
   },
+  /** The face of an oud in a picture: its outline, how straight it stands, and its grain. */
+  face: (d) => { const shape = shapeOf(d.pic, d.marks); return { shape, grain: shape.oblique ? null : grainOf(d.pic, d.marks, shape) }; },
+  /** How the plucked notes of an oud die away. */
+  ring: async (d, say) => { const x = resample(d.pcm, d.sr, 16000), P = (await listen(x, 3500, 8400, d.a4 || 440, (p) => say('الاستماع إلى النغمات', p))).plucks; return ringsOf(x, P, d.a4 || 440); },
   read: (d, say) => { net ??= openNet(d.net); return readScore(net, d.pages, { title: d.title, onP: (p) => say('', p) }); },
   sheet: (d) => { tune(d); return mapSheet(d.gray, d.w, d.h, parse(d.text).piece, d.from, d.to); },
   track: (d) => { tune(d); const { piece } = parse(d.text), y = mixdown(perform(piece, d.plan), { ...d, phr: phrases(piece), fs: 32000 }); const reps = Math.max(1, Math.min(d.laps || 1, Math.floor((14 * 60 * 32000) / y.length))), z = new Float32Array(y.length * reps); for (let i = 0; i < reps; i++) z.set(y, i * y.length); return toWav(z, 32000); },
