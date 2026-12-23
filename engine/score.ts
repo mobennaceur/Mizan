@@ -236,6 +236,7 @@ export function parse(text: string): ParseResult {
   }
   if (cur.notes.length) closeMeasure('|');
   if (!piece.measures.length) errors.push('لا توجد نوتات في النص');
+  upbeats(piece.measures).forEach((i) => { piece.measures[i].warn = null; });
 
   let segs: [number, number][] | null = null;
   if (formText) {
@@ -249,6 +250,14 @@ export function parse(text: string): ParseResult {
   return { piece, errors, warnings };
 }
 
+/** Bars that are short by right: the upbeat that opens a part of the piece, and the bar that closes a part and leaves room for it. The two together make a whole bar. */
+export function upbeats(ms: Measure[]): Set<number> {
+  const out = new Set<number>(), n = ms.length, T = (i: number) => barTicksOf(ms[i].meter), len = (i: number) => ms[i].notes.reduce((a, x) => a + x.ticks, 0), short = (i: number) => i >= 0 && i < n && len(i) < T(i) - 1, opens = (i: number) => i === 0 || ms[i].rs || ms[i - 1].re || ms[i - 1].dbl || ms[i - 1].fin, closes = (i: number) => i === n - 1 || ms[i].re || ms[i].dbl || ms[i].fin || ms[i + 1].rs, pair = (a: number, b: number) => a !== b && short(a) && short(b) && Math.abs(len(a) + len(b) - T(a)) <= 1;
+  for (let i = 0; i < n; i++) { if (!short(i) || !opens(i)) continue; const Z: number[] = [i - 1]; for (let k = i; k < n; k++) if (closes(k)) { Z.push(k); if (ms[k].re || ms[k].fin) break; } for (const z of Z) if (pair(i, z) && (z < i ? closes(z) : true)) { out.add(i); out.add(z); } }
+  // what the last bar of a part lacks may also stand at the very beginning, when every part goes back to it
+  if (short(0)) for (let k = 1; k < n; k++) if (closes(k) && pair(0, k)) { out.add(0); out.add(k); } return out;
+}
+
 export function autoForm(measures: Measure[]): number[] {
   const order: number[] = [], used = new Set<number>();
   let i = 0, repStart = 0, guard = 0;
@@ -256,6 +265,7 @@ export function autoForm(measures: Measure[]): number[] {
     if (measures[i].rs) repStart = i;
     order.push(i);
     if (measures[i].re && !used.has(i)) { used.add(i); i = repStart; continue; }
+    if (measures[i].re) repStart = i + 1; // the next repeat, when nothing opens it, goes back to where this one closed
     i++;
   }
   return order;

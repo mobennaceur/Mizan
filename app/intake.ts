@@ -6,9 +6,10 @@ import { blobOf } from './data/vault.ts';
 import { images, maxImageBytes, readSheet } from './ai/provider.ts';
 import { work } from './work.ts';
 import { type FileKind, kindOf, openScore } from '../engine/import/index.ts';
-import { parse } from '../engine/score.ts';
+import { type Piece, parse } from '../engine/score.ts';
 import type { SheetMap } from '../engine/sheetmap.ts';
 import { type PageReading, rekey } from '../engine/reader.ts';
+import type { Unsure } from '../engine/unsure.ts';
 import { newer } from '../engine/look.ts';
 import { ACC_OUT, AR_ACC, AR_STEP } from '../engine/score.ts';
 export interface PageMap { from: number; to: number; map: SheetMap }
@@ -90,7 +91,11 @@ export async function remap(p: PieceRec): Promise<PieceRec> { const s = sources.
 /** Pieces kept by version 2, or restored from a copy, get their marks on the sheet once. */
 export async function fillMaps() { for (const p of pieces.value.slice()) { const c = pieces.value.find((x) => x.id === p.id), s = c && sources.value.find((x) => x.id === c.src); if (c && c.map === undefined && s?.pages.length) { try { await remap(c); } catch { await savePiece({ ...c, map: [] }); } await new Promise((r) => setTimeout(r, 200)); } } }
 /** The reader of this version. A picture read by an older one, or by Claude, is looked at once more: a half-flat is easily taken for a flat, and then every such note is judged wrong; and older readers left out triplets and most signs. */
-const READER = 2;
+const READER = 3;
+/** What the old doubts come to after another look. Where both readings write the same notes, the newer reader knows better what is sure; it raises none in a bar that the player has already looked at. */
+function eased(was: Unsure[], a: Piece, b: Piece, now: Unsure[]): Unsure[] {
+  if (a.measures.length !== b.measures.length) return was; const of = (p: Piece, i: number) => p.measures[i]?.notes.map((n) => [n.kind, n.step, n.oct, n.acc ?? 0, n.ticks].join()).join(' '), same = (i: number) => of(a, i) === of(b, i), open = new Set(was.map((d) => d.bar)); return [...was.filter((d) => !same(d.bar)), ...now.filter((d) => open.has(d.bar) && same(d.bar))].sort((x, y) => x.bar - y.bar);
+}
 /** What the text in use says about the whole piece stays: a new reading knows only what stands on the staves. */
 const carry = (was: string, now: string) => ['tempo', 'maqam', 'composer'].reduce((t, k) => { const r = new RegExp('^' + k + ':.*$', 'im'), o = was.match(r)?.[0]; return !o ? t : r.test(t) ? t.replace(r, () => o) : t.replace(/^title:.*$/im, (x) => x + '\n' + o); }, now);
 export async function lookAgain() {
@@ -100,7 +105,8 @@ export async function lookAgain() {
       await savePiece({ ...c, keySeen: READER }); // before the work: a phone that closes the page in the middle of it must not begin again at every start
       const r = await phoneRead(await pagesOf(s), c.title), now = find(); if (!now) continue; const d = keyDiff(now.text, r), key = Object.keys(d).length > 0, text = r ? carry(now.text, named(r.text, now.title)) : '', bad = (t: string) => parse(t).piece.measures.filter((m) => m.warn).length;
       const diff = r && bad(text) <= bad(now.text) ? newer(parse(key ? rekey(now.text, d) : now.text).piece, parse(text).piece) : null, worth = diff && (diff.bars.length > 0 || diff.more.length > 0);
-      await savePiece({ ...now, keySeen: READER, keyHint: key ? d : now.keyHint || null, fresh: worth ? { text, map: r!.maps, doubts: r!.doubts, diff } : null });
+      const P = parse(now.text).piece, Q = r && parse(text).piece, whole = Q && P.measures.length === Q.measures.length && !newer(P, Q)?.bars.length; // the same notes: their places on the picture are taken from the newer look
+      await savePiece({ ...now, keySeen: READER, keyHint: key ? d : now.keyHint || null, ...(whole ? { map: r!.maps } : {}), ...(Q && now.doubts?.length ? { doubts: eased(now.doubts, P, Q, r!.doubts) } : {}), fresh: worth ? { text, map: r!.maps, doubts: r!.doubts, diff } : null });
     } catch { return; } await new Promise((q) => setTimeout(q, 400));
   }
 }
