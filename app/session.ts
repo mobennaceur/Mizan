@@ -7,11 +7,20 @@ import { join, unjoin } from './data/sync.ts';
 import { probeDrive } from './data/backup.ts';
 import { checkServer, dropServer, loadServer } from './data/server.ts';
 import { fillMaps, lookAgain } from './intake.ts';
-import { freshNav } from './nav.ts';
+import { freshNav, go } from './nav.ts';
+import { mend } from './analyze.ts';
+import { toast } from './ui/kit.tsx';
 
+/** An evaluation that was cut off is completed as far as it had come, and the person is told what became of it. */
+async function told() {
+  const m = await mend(); if (!m) return; const off = m.off ? ' تكرر ذلك، فأطفأ ميزان فحص اليدين على هذا الهاتف. تشغّله من صفحة التقييم.' : '';
+  if (m.take) toast('اكتمل تقييم «' + m.title + '» من الصوت وحده، لأن التطبيق توقف أثناء فحص اليدين.' + off, 16000, { ar: 'افتحه', go: () => go('take/' + m.take!.id) });
+  else if (m.again) toast('توقف التطبيق أثناء إعادة تقييم «' + m.title + '». التقييم السابق باقٍ كما كان.' + off, 16000, { ar: 'افتحه', go: () => go('take/' + m.again) });
+  else toast('توقف التطبيق قبل أن يكتمل تقييم «' + m.title + '». أضف الفيديو مرة أخرى.', 16000, { ar: 'التقييم', go: () => go('studio') });
+}
 /** Opens the archive that is now chosen, shows the app, then does what can wait. */
 export async function openApp() {
-  try { await boot(); db.onGone = () => location.reload(); gate.value = 'open'; await loadServer(); await probeAi(); await checkServer(); await probeAi(); probeDrive(); await join(); await fillMaps(); await db.tidy(); lookAgain(); } catch (e: any) { console.error(e); if (gate.value !== 'open') { failed.value = String(e?.message || e).slice(0, 160); gate.value = 'open'; } }
+  try { await boot(); db.onGone = () => location.reload(); gate.value = 'open'; await told().catch((e) => console.error(e)); await loadServer(); await probeAi(); await checkServer(); await probeAi(); probeDrive(); await join(); await fillMaps(); await db.tidy(); lookAgain(); } catch (e: any) { console.error(e); if (gate.value !== 'open') { failed.value = String(e?.message || e).slice(0, 160); gate.value = 'open'; } }
 }
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!document.hidden) db.wake(); });
 export async function start() {

@@ -43,19 +43,25 @@ final class Install: XCTestCase {
   func openIcon() -> Bool { let i = home.icons["ميزان"].firstMatch; for k in 0..<6 { XCUIDevice.shared.press(.home); rest(1.5); if k > 1 { home.swipeLeft(); rest(1.5) }; if i.exists && i.isHittable { i.tap(); return true } }; tree(home, "no-icon"); return false }
   /// Touches a button of the page until what it leads to is there.
   func reach(_ app: XCUIApplication, _ button: String, _ goal: XCUIElement) -> Bool { for _ in 0..<5 { touch(app, app.webViews.buttons[button].firstMatch, 6); if goal.waitForExistence(timeout: 8) { return true }; if app == safari { closeTip() } }; return goal.exists }
-  /// Follows the steps up to the last button.
-  func follow(_ words: [String], _ tag: String, again: String? = nil) -> XCUIElement? {
+  /// Follows the steps up to the last button. On a busy machine Safari sometimes opens its own sheets empty: it is then closed, and the steps are followed once more.
+  func follow(_ words: [String], _ tag: String, _ hash: String) -> XCUIElement? {
     guard words.count >= 3 else { XCTFail("\(tag): the page shows no steps, only \(words)"); return nil }
-    guard let d = dots() else { tree(safari, "no-dots-" + tag); XCTFail("\(tag): no three dots"); return nil }
-    d.tap(); rest(1.5); shot(tag + "-dots"); let share = safari.buttons[words[0]].firstMatch; guard share.waitForExistence(timeout: 8) else { tree(safari, "no-share-" + tag); XCTFail("\(tag): no «\(words[0])» in the menu"); return nil }
-    share.tap(); rest(4); shot(tag + "-share"); let row = safari.cells[words[1]].firstMatch
-    for _ in 0..<8 where !(row.exists && row.isHittable) { safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).press(forDuration: 0.05, thenDragTo: safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))); rest(1.5) }
-    shot(tag + "-list"); guard row.exists && row.isHittable else { tree(safari, "no-home-" + tag); XCTFail("\(tag): no «\(words[1])» in the list"); return nil }
-    row.tap(); let add = safari.buttons[words[2]].firstMatch; guard within(90, { add.exists && add.isEnabled }) else {
-      tree(safari, "no-add-" + tag); shot(tag + "-no-add"); guard let hash = again else { XCTFail("\(tag): no «\(words[2])»"); return nil }
-      say("\(tag): Safari left its sheet empty; closed and opened once more"); safari.terminate(); open(hash); guard safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 90) else { XCTFail("\(tag): the page does not open again"); return nil }; rest(2); closeTip(); return follow(words, tag)
+    for k in 0..<3 {
+      let (add, why) = steps(words, tag); if let add { say("\(tag): the phone has the words of the steps: \(words.prefix(3).joined(separator: ", "))"); return add }
+      tree(safari, "stopped-\(tag)-\(k)"); shot("\(tag)-stopped-\(k)"); if k == 2 { XCTFail("\(tag): \(why)"); return nil }
+      say("\(tag): \(why). Safari is closed and opened once more"); safari.terminate(); rest(3); open(hash)
+      guard safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 120) else { XCTFail("\(tag): the page does not open again"); return nil }; rest(2); closeTip()
     }
-    rest(1); shot(tag + "-add"); say("\(tag): the phone has the words of the steps: \(words.prefix(3).joined(separator: ", "))"); return add
+    return nil
+  }
+  func steps(_ words: [String], _ tag: String) -> (XCUIElement?, String) {
+    guard let d = dots() else { return (nil, "no three dots") }
+    d.tap(); rest(1.5); shot(tag + "-dots"); guard touch(safari, safari.buttons[words[0]].firstMatch, 10) else { return (nil, "no «\(words[0])» in the menu") }
+    rest(4); shot(tag + "-share"); let row = safari.cells[words[1]].firstMatch; _ = row.waitForExistence(timeout: 45)
+    for _ in 0..<8 where !(row.exists && row.isHittable) { safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).press(forDuration: 0.05, thenDragTo: safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))); rest(1.5) }
+    shot(tag + "-list"); guard touch(safari, row, 3) else { return (nil, "no «\(words[1])» in the list") }
+    let add = safari.buttons[words[2]].firstMatch; guard within(90, { add.exists && add.isEnabled }) else { return (nil, "no «\(words[2])»") }
+    rest(1); shot(tag + "-add"); return (add, "")
   }
   func open(_ hash: String) { safari.launch(); safari.open(URL(string: page + hash)!) }
   func closeTip() { if let x = find(safari, ["xmark.circle.fill"], 4) { x.tap(); rest(1) } }
@@ -63,7 +69,7 @@ final class Install: XCTestCase {
   func testInstall() throws {
     continueAfterFailure = true
     open(""); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 150), "the steps are not on the first page"); rest(2); closeTip(); shot("safari"); let words = quoted()
-    guard let add = follow(words, "en", again: "") else { return }; add.tap(); rest(4)
+    guard let add = follow(words, "en", "") else { return }; touch(safari, add, 5); rest(4)
     let icon = home.icons["ميزان"]; if !icon.waitForExistence(timeout: 6) { XCUIDevice.shared.press(.home); rest(2); home.swipeLeft(); rest(1) }
     guard icon.waitForExistence(timeout: 8) else { shot("no-icon"); XCTFail("no icon on the Home Screen"); return }
     shot("icon"); icon.tap(); XCTAssertTrue(web.webViews.staticTexts["أنشئ حسابك"].waitForExistence(timeout: 90), "the installed copy did not open at its entrance"); rest(2); shot("installed"); account(web); rest(2); shot("home"); XCTAssertFalse(web.webViews.staticTexts["ثبّت ميزان أولاً"].exists, "the installed copy still asks to be installed"); say("opened from its icon, frame \(web.webViews.firstMatch.frame)")
@@ -100,6 +106,6 @@ final class Install: XCTestCase {
   /// The steps name the phone's own words, so they are read against the menus of the same phone in another language.
   func testWords() throws {
     let tag = ProcessInfo.processInfo.environment["TAG"] ?? "xx"
-    open("?words"); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 150), "the steps are not on the first page"); rest(2); closeTip(); shot(tag + "-steps"); _ = follow(quoted(), tag, again: "?words")
+    open("?words"); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 150), "the steps are not on the first page"); rest(2); closeTip(); shot(tag + "-steps"); _ = follow(quoted(), tag, "?words")
   }
 }

@@ -11,6 +11,7 @@ export interface TakeRec {
   id: string; ts: number; pid: string; title: string; text: string; plan: any; nm: number; bpm: number; bpmGiven: number; clicksFound: boolean; tuning: number; duration: number;
   file: string; vid: string | null; acc: string; sm: any; sk: Parts | null; n: Row[]; heard: Record<string, string>; upd?: number;
   v?: number; ex?: Extra[]; tp?: TempoPoint[]; fd?: Finding[]; q?: Assessment['quality']; shift?: number; hands?: any; drill?: string | null; coach?: any; review?: any; off?: number; spt?: number; kor?: number; ho?: Record<string, number>;
+  /** measured from the sound; the hands were still being looked at when this was written */ half?: number;
 }
 export interface Parts { acc: number | null; pitch: number | null; timing: number | null; hold: number | null; done: number | null; steady?: number | null }
 export const SKILLS: { key: keyof Parts; ar: string; hint: string }[] = [
