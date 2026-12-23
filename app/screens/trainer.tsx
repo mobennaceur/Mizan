@@ -4,7 +4,7 @@ import { Bar, Btn, Empty, Head, Icon, Note, Sec, Seg, Stepper, Toggle, cx, toast
 import { type Cur, LEVEL, ScoreView } from '../ui/views.tsx';
 import { type Mode, type PieceRec, counted, courses, drills, logSession, pieceById, saveDrill, scoreOf, settings, takes } from '../store.ts';
 import { newId } from '../data/db.ts';
-import { factsOf } from '../look.ts';
+import { factsOf, linesOf } from '../look.ts';
 import { Transport } from '../audio/transport.ts';
 import { Mic } from '../audio/mic.ts';
 import { Live } from '../audio/live.ts';
@@ -36,7 +36,7 @@ function begin(p: PieceRec | null, P: Phrase[]): { a: number; b: number; why: st
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function Trainer() {
-  const q = route.value.q, rec = pieceById(route.value.id), given = q.drill ? drills.value.find((d) => d.id === q.drill) || null : null, N = scoreOf(rec)?.measures.length || 0, P = useMemo(() => { const x = scoreOf(rec); return x ? phrases(x) : []; }, [rec?.text]), pick = useMemo(() => begin(rec, P), []), lim = (v: number) => Math.max(1, Math.min(N || 1, v)), [a, setA] = useState(lim(+q.a || pick.a)), [b, setB] = useState(lim(+q.b || +q.a || pick.b)), mk = () => given || (rec && N ? passage(rec, Math.min(a, b), Math.max(a, b), +q.bpm || factsOf(rec).start) : null), [d, setD] = useState<Drill | null>(mk);
+  const q = route.value.q, rec = pieceById(route.value.id), given = q.drill ? drills.value.find((d) => d.id === q.drill) || null : null, N = scoreOf(rec)?.measures.length || 0, P = rec ? linesOf(rec, scoreOf(rec)) : [], pick = useMemo(() => begin(rec, P), []), lim = (v: number) => Math.max(1, Math.min(N || 1, v)), [a, setA] = useState(lim(+q.a || pick.a)), [b, setB] = useState(lim(+q.b || +q.a || pick.b)), mk = () => given || (rec && N ? passage(rec, Math.min(a, b), Math.max(a, b), +q.bpm || factsOf(rec).start) : null), [d, setD] = useState<Drill | null>(mk);
   const piece = useMemo(() => (d ? parse(d.text).piece : null), [d?.text]), perf = useMemo(() => (piece ? perform(piece, { mode: 'full' }) : null), [piece]), [bpm, setBpm] = useState(d?.bpm || 60), [step, setStep] = useState<Step>('idle'), [R, setR] = useState<Round[]>([]), [err, setErr] = useState(''), [show, setShow] = useState(true), [mode, setMode] = useState<Mode>((['rhythm', 'both', 'none'].includes(q.m) ? q.m : 'metro') as Mode), beat = useMemo(() => (piece ? besideOf(rec?.id, piece) : null), [piece]), [auto, setAuto] = useState(true), [say, setSay] = useState(''), run = useRef(0), mic = useRef<Mic | null>(null), live = useRef<Live | null>(null), tr = useRef<Transport | null>(null), used = useRef(0), off = useRef<() => void>(() => {}), O = useRef({ show, mode, auto }); O.current = { show, mode, auto };
   if (!tr.current) tr.current = new Transport({ perf: null, bpm: 60, rhythm: null, click: true, countIn: true, loop: false, oud: 1 }); const T = tr.current, busy = step !== 'idle', last = R[R.length - 1];
   const halt = () => { run.current++; T.stop(); mic.current?.close(); mic.current = null; live.current = null; off.current(); if (used.current) { const s = (Date.now() - used.current) / 1000; used.current = 0; if (d) logSession('train', s, d.title + (rec ? '، ' + rec.title : ''), { pid: d.pid, bpm, ref: d.id }); } setStep('idle'); setSay(''); };

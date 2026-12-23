@@ -6,14 +6,14 @@ import { signal } from '@preact/signals';
 import { work } from './work.ts';
 import { type Verdict, judge } from '../engine/verdict.ts';
 import { type Sayr, sayrOf } from '../engine/sayr.ts';
-import { mend, plucked, struck } from '../engine/melody.ts';
+import { fold, mend, plucked, struck } from '../engine/melody.ts';
 import type { Tone } from '../engine/mode.ts';
 
 export class HearError extends Error {}
 export const isFilm = (f: Blob & { name?: string }) => /^video\//.test(f.type) || (!/^audio\//.test(f.type) && /\.(mov|mp4|m4v|webm)$/i.test(f.name || ''));
 const lists = new WeakMap<number[][], { H: any; R: number[][]; T: Tone[] }>();
-/** The notes of a recording. Where one plucked instrument plays alone, its strokes mend the held notes and divide them; otherwise the held notes stand as they were heard. */
-export function notesOf(h: Pick<HearRec, 'T' | 'H'>): { R: number[][]; T: Tone[] } { const c = lists.get(h.T); if (c && c.H === h.H) return c; const R = h.H && plucked(h.T, h.H) ? struck(mend(h.T, h.H), h.H) : h.T, x = { H: h.H, R, T: R.map(([t, d, c, rest]) => ({ t, d, c, rest })) }; lists.set(h.T, x); return x; }
+/** The notes of a recording. Where one plucked instrument plays alone, its strokes mend the held notes and divide them; otherwise the held notes stand as they were heard, but for single slips of an octave. */
+export function notesOf(h: Pick<HearRec, 'T' | 'H'>): { R: number[][]; T: Tone[] } { const c = lists.get(h.T); if (c && c.H === h.H) return c; const R = h.H && plucked(h.T, h.H) ? struck(mend(h.T, h.H), h.H) : fold(h.T), x = { H: h.H, R, T: R.map(([t, d, c, rest]) => ({ t, d, c, rest })) }; lists.set(h.T, x); return x; }
 export const tonesOf = (h: Pick<HearRec, 'T' | 'H'>): Tone[] => notesOf(h).T;
 const seen = new Map<string, { T: any; k: string; v: Verdict | null }>(), said = new Map<string, { T: any; v: Verdict; e: any; s: Sayr | null }>();
 /** The verdict of a recording, worked out once for what the player has set. */

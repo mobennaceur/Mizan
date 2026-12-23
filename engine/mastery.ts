@@ -6,7 +6,7 @@ import { type Piece, performance } from './score.ts';
 import { type MaqamInfo, type Tonic, degreesOn, maqamByName, maqamInfo, tonicKey } from './maqam.ts';
 import { judgePiece } from './verdict.ts';
 import { type TakeRec, SKILLS, barStats, causeText, faults, ladder, partsOfTake, rangeStat, spots, standing } from './progress.ts';
-import { phrases } from './phrases.ts';
+import { type Phrase, phrases } from './phrases.ts';
 import { parse } from './score.ts';
 
 export interface DegStat { i: number; ar: string; n: number; dev: number; off: number; colour: boolean }
@@ -49,13 +49,13 @@ export interface Review { phrases: PhraseRes[]; flow: Flow | null; dyn: Dyn | nu
 export interface Todo { text: string; go?: { to: 'loop' | 'drill' | 'maqam' | 'tuner' | 'metro' | 'studio' | 'read'; id?: string; a?: number; b?: number; bpm?: number } }
 const few = (n: number, one: string, two: string, some: string, many: string) => (n === 1 ? one : n === 2 ? two : n + ' ' + (n <= 10 ? some : many));
 /** Each phrase that was played, and what weighed most in it. */
-export function phrasesOf(t: TakeRec, piece: Piece): PhraseRes[] {
-  return phrases(piece).flatMap(({ from, to }) => { const b = rangeStat(t, from, to); if (!b) return []; const L = b.max < 2 ? [] : [b.wrong ? few(b.wrong, 'نغمة تخالف المكتوب', 'نغمتان تخالفان المكتوب', 'نغمات تخالف المكتوب', 'نغمة تخالف المكتوب') : '', b.miss ? few(b.miss, 'نغمة لم تُسمع', 'نغمتان لم تُسمعا', 'نغمات لم تُسمع', 'نغمة لم تُسمع') : '', Math.max(b.lt, b.lp, b.lh) >= 0.8 ? causeText({ ...b, wrong: 0, miss: 0 }) : ''].filter(Boolean); return [{ from, to, score: Math.round(100 * (1 - b.mean / 4)), miss: b.miss, wrong: b.wrong, why: L.length ? L.join('، ') : b.max < 2 ? '' : 'أخطاء متفرقة' }]; });
+export function phrasesOf(t: TakeRec, piece: Piece, P: Phrase[] = phrases(piece)): PhraseRes[] {
+  return P.flatMap(({ from, to }) => { const b = rangeStat(t, from, to); if (!b) return []; const L = b.max < 2 ? [] : [b.wrong ? few(b.wrong, 'نغمة تخالف المكتوب', 'نغمتان تخالفان المكتوب', 'نغمات تخالف المكتوب', 'نغمة تخالف المكتوب') : '', b.miss ? few(b.miss, 'نغمة لم تُسمع', 'نغمتان لم تُسمعا', 'نغمات لم تُسمع', 'نغمة لم تُسمع') : '', Math.max(b.lt, b.lp, b.lh) >= 0.8 ? causeText({ ...b, wrong: 0, miss: 0 }) : ''].filter(Boolean); return [{ from, to, score: Math.round(100 * (1 - b.mean / 4)), miss: b.miss, wrong: b.wrong, why: L.length ? L.join('، ') : b.max < 2 ? '' : 'أخطاء متفرقة' }]; });
 }
 const LOUD: Record<string, number> = { pp: 1, p: 2, mp: 3, mf: 4, f: 5, ff: 6 };
 
-export function review(t: TakeRec, all: TakeRec[], drills: { id: string; from: string; bars: number[]; aid: string | null; status: string; title: string }[]): Review {
-  const { piece, perf, ok } = played(t), R = t.n, E = perf.events, P = partsOfTake(t), spt = 60 / t.bpm / 48, out: Review = { flow: null, dyn: null, moves: null, orn: null, maqam: null, strong: [], weak: [], todo: [], unseen: [], again: [], phrases: phrasesOf(t, piece) }; out.maqam = ok ? maqamOfTake(t) : null;
+export function review(t: TakeRec, all: TakeRec[], drills: { id: string; from: string; bars: number[]; aid: string | null; status: string; title: string }[], /** the phrases of the piece, as the rest of the app shows them */ lines?: Phrase[]): Review {
+  const { piece, perf, ok } = played(t), R = t.n, E = perf.events, P = partsOfTake(t), spt = 60 / t.bpm / 48, out: Review = { flow: null, dyn: null, moves: null, orn: null, maqam: null, strong: [], weak: [], todo: [], unseen: [], again: [], phrases: phrasesOf(t, piece, lines) }; out.maqam = ok ? maqamOfTake(t) : null;
   const heard = ok ? E.map((e, i) => ({ e, r: R[i], i })).filter((x) => x.r[9] != null && !(x.r[8] & 17)) : [];
   if (heard.length > 5) {
     // a stop: far more time between two neighbours than the notes ask for, beyond any slowing down
@@ -71,7 +71,7 @@ export function review(t: TakeRec, all: TakeRec[], drills: { id: string; from: s
   const S = (k: string) => SKILLS.find((x) => x.key === k)!.ar, sc: { ar: string; v: number }[] = P ? SKILLS.filter((k) => P[k.key] != null).map((k) => ({ ar: k.ar, v: P[k.key]! })) : []; void S;
   const q = out; if (P) { if ((P.pitch ?? 0) >= 92) q.strong.push('دقة الطبقة: ' + (t.sm.pitchOk ?? 0) + '% من النغمات على أقل من ربع نصف صوت من موضعها.'); if ((P.timing ?? 0) >= 92) q.strong.push('التوقيت: ' + (t.sm.within40 ?? 0) + '% من النقرات في حدود 40 جزءاً من الألف من وقتها.'); if ((P.steady ?? 0) >= 92) q.strong.push('السرعة ثابتة من أول العزف إلى آخره.'); if ((P.done ?? 0) >= 98 && (P.acc ?? 0) >= 97) q.strong.push('عزفت النغمات المكتوبة كلها تقريباً، بلا نقص ولا إبدال.'); if ((P.hold ?? 0) >= 94) q.strong.push('أخذت كل نغمة مدتها قبل التي بعدها.'); }
   if (q.maqam && q.maqam.score >= 90) q.strong.push('درجات مقام ' + q.maqam.ar + ' في مواضعها، ومنها ما يحمل لونه.'); if (q.flow && !q.flow.stops.length && heard.length > 12) q.strong.push('عزفت بلا توقف.'); if (q.dyn && q.dyn.range >= 9 && (q.dyn.accent ?? 0) > 0.8) q.strong.push('في عزفك تدرج بين القوي والخافت، وأول المازورة أوضح.');
-  const st = standing(all.filter((x) => x.pid === t.pid && !x.drill), t.id); if (st && st.vsPrev != null && st.vsPrev >= 4) q.strong.push('أعلى من المرة السابقة بـ ' + st.vsPrev + ' نقطة' + (st.prev && t.bpm > st.prev.bpm + 2 ? '، وعلى سرعة أكبر.' : '.'));
+  const st = standing(all.filter((x) => x.pid === t.pid && !x.drill), t.id); if (st && st.vsPrev != null && st.vsPrev >= 4) q.strong.push('أعلى من المرة السابقة بـ ' + few(st.vsPrev, 'نقطة واحدة', 'نقطتين', 'نقاط', 'نقطة') + (st.prev && t.bpm > st.prev.bpm + 2 ? '، وعلى سرعة أكبر.' : '.'));
   if (!q.strong.length) { const b = sc.slice().sort((x, y) => y.v - x.v)[0]; if (b) q.strong.push('أفضل جانب في هذا التسجيل: ' + b.ar + '، ' + Math.round(b.v) + ' من 100.'); }
   const F = t.fd || []; F.slice(0, 4).forEach((f) => q.weak.push(f.title + '. ' + f.detail)); if (q.flow?.stops.length) q.weak.push((q.flow.stops.length === 1 ? 'توقف واحد' : q.flow.stops.length === 2 ? 'توقفان' : q.flow.stops.length + ' توقفات') + ' عند المازورة ' + [...new Set(q.flow.stops.map((x) => x.mi + 1))].slice(0, 4).join('، ') + '.'); if (q.maqam && q.maqam.weak && q.maqam.score < 88) q.weak.push('في مقام ' + q.maqam.ar + ': ' + q.maqam.weak + '.'); if (q.moves && q.moves.score < 78) q.weak.push('الانتقال بين النغمات: ' + q.moves.good + ' من ' + q.moves.of + ' وصلت في وقتها وبلا انقطاع.'); if (q.dyn && q.dyn.even != null && q.dyn.even > 4) q.weak.push('نقرات متفاوتة القوة عند تكرار النغمة: فرق ' + q.dyn.even + ' ديسيبل في المتوسط.'); if (q.dyn && q.dyn.range < 5) q.weak.push('القوة واحدة تقريباً من الأول إلى الآخر.'); q.dyn?.marks.filter((m) => !m.ok).slice(0, 2).forEach((m) => q.weak.push('علامة ' + m.what + ' في المازورة ' + (m.mi + 1) + ' لم يُسمع أثرها.')); if (q.orn && q.orn.heard < q.orn.asked) q.weak.push('زخارف لم تُسمع: ' + (q.orn.asked - q.orn.heard) + ' من ' + q.orn.asked + '.');
   // ---- passages to go back to: weak bars joined into runs of two to four

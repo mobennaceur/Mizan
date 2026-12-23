@@ -4,7 +4,7 @@ import type { TakeRec } from '../engine/progress.ts';
 import { type Course } from '../engine/tuner.ts';
 import { placeOf } from '../engine/errors.ts';
 import { parse, performance as perform, writtenCents } from '../engine/score.ts';
-import { phrases } from '../engine/phrases.ts';
+import { linesOfTake } from './look.ts';
 import { type StrokeNote, fewer, instants, readHands } from '../engine/hands.ts';
 import { type Glimpse, type Habit, type Hit, type Passage, type Slur, type Stroke, type Way, decide, habitOf, passages, pulseOf, quiet, slursOf } from '../engine/plectrum.ts';
 import { nearest } from '../engine/verdict.ts';
@@ -33,8 +33,8 @@ export function strokesOfHear(h: HearRec): Played | null {
 }
 /** The strokes of an evaluated take: the notes of the sheet that were heard, and what was struck besides them. */
 export function strokesOfTake(t: TakeRec): Played | null {
-  if (!t.n?.some((r) => r[9] != null)) return null; return once(t.id, [t.n.length, t.hands?.look?.length ?? t.hands?.strokes?.length ?? 0, JSON.stringify(t.fix || 0), settings.value.tuning].join('|'), () => {
-    const { piece } = parse(t.text), E = perform(piece, t.plan || { mode: 'full' }).events, beat = piece.meter[1] === 8 ? (piece.meter[0] % 3 === 0 && piece.meter[0] > 3 ? 72 : 0) : 192 / piece.meter[1], ends = phrases(piece), of = (mi: number) => ends.findIndex((p) => mi >= p.from && mi <= p.to), L: (Hit & { e: number | null })[] = [];
+  if (!t.n?.some((r) => r[9] != null)) return null; return once(t.id, [t.n.length, t.hands?.look?.length ?? t.hands?.strokes?.length ?? 0, JSON.stringify([t.fix || 0, linesOfTake(t).map((x) => x.from)]), settings.value.tuning].join('|'), () => {
+    const { piece } = parse(t.text), E = perform(piece, t.plan || { mode: 'full' }).events, beat = piece.meter[1] === 8 ? (piece.meter[0] % 3 === 0 && piece.meter[0] > 3 ? 72 : 0) : 192 / piece.meter[1], ends = linesOfTake(t), of = (mi: number) => ends.findIndex((p) => mi >= p.from && mi <= p.to), L: (Hit & { e: number | null })[] = [];
     t.n.forEach((r, i) => { const e = E[i]; if (!e || r[9] == null || r[8] & 17) return; const c = writtenCents(e) + (piece.transpose ?? -12) * 100; L.push({ e: i, t: r[9], c, lv: r[10] ?? 0, course: placeOf(c, courses.value, settings.value.a4)?.course ?? null, beat: beat ? Math.round(((e.tick % beat) / beat) * 100) / 100 : null, at: { mi: e.mi, ni: e.ni }, mark: e.pick }); });
     (t.ex || []).forEach((x) => { if (!L.some((h) => Math.abs(h.t - x.t) < 0.06)) L.push({ e: null, t: x.t, c: x.cents, lv: 0, course: placeOf(x.cents, courses.value, settings.value.a4)?.course ?? null, beat: null }); }); L.sort((a, b) => a.t - b.t);
     const at = new Map<number, number>(); L.forEach((h, k) => { if (h.e != null) at.set(h.e, k); }); const film: Glimpse[] = (t.hands?.look || (t.hands?.strokes || []).map(([i, d]: [number, Way]) => [i, d === 'd' ? 1 : -1, null])).filter((g: any[]) => at.has(g[0])).map(([i, v, lift]: [number, number, number | null]) => ({ i: at.get(i)!, v, lift }));

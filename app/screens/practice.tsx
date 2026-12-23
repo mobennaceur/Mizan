@@ -6,7 +6,7 @@ import { signal } from '@preact/signals';
 import { Btn, Empty, Find, Head, Icon, Note, Row, Sec, Seg, Slider, Stepper, Tap, Toggle, arrows, closeSheet, count, cx, openSheet } from '../ui/kit.tsx';
 import { Strip } from '../ui/views.tsx';
 import { type Mode, type PieceRec, type Ramp, type Who, editPiece, editPractice, pieceById, rhythms, scoreOf, setCur, setSettings, settings } from '../store.ts';
-import { factsOf } from '../look.ts';
+import { factsOf, linesOf } from '../look.ts';
 import { unlock } from '../audio/core.ts';
 import { Transport } from '../audio/transport.ts';
 import { playRhythm, playing, stopRhythm } from './rhythms.tsx';
@@ -97,7 +97,7 @@ export function TempoSet({ id }: Part) {
 }
 /** The bars that are practised: all of them, a phrase, or any passage. */
 export function LoopSet({ id, loop, set, touch }: Part & { loop: [number, number] | null; set: (l: [number, number] | null) => void; /** choosing the bars on the sheet itself */ touch?: () => void }) {
-  const p = pieceById(id)!, s = scoreOf(p)!, N = s.measures.length, P: Phrase[] = useMemo(() => phrases(s), [p.text]), now = practiceOf(p), [a, b] = loop || [0, 0];
+  const p = pieceById(id)!, s = scoreOf(p)!, N = s.measures.length, P: Phrase[] = linesOf(p, s), now = practiceOf(p), [a, b] = loop || [0, 0];
   return <div class="stack"><Seg label="ما الذي تتدرب عليه؟" value={loop ? 'part' : 'all'} options={[{ id: 'all', ar: 'المقطوعة كلها' }, { id: 'part', ar: 'مقطع منها' }]} onChange={(v) => set(v === 'all' ? null : [P[0]?.from ?? 0, P[0]?.to ?? 0])} />
     {loop ? <>{P.length > 1 && <div><p class="small dimt" style={{ marginBottom: '8px' }}>جملها الموسيقية:</p><div class="tags" role="group" aria-label="جمل المقطوعة">{P.slice(0, 30).map((x) => { const on = a === x.from && b === x.to; return <button type="button" class={cx('chip', on && 'on')} aria-pressed={on} aria-label={barsAr([x.from, x.to])} onClick={() => set([x.from, x.to])}><span dir="ltr">{x.from === x.to ? x.from + 1 : x.from + 1 + '-' + (x.to + 1)}</span></button>; })}</div></div>}<div class="cols"><Stepper label="من المازورة" value={a + 1} min={1} max={N} unit="من" onChange={(v) => set([v - 1, Math.max(b, v - 1)])} /><Stepper label="إلى المازورة" value={b + 1} min={1} max={N} unit="إلى" onChange={(v) => set([Math.min(a, v - 1), v - 1])} /></div><p class="small dimt">يتكرر المقطع حتى توقفه.</p></> : <Toggle on={now.again} label="تتكرر بلا توقف" sub="تعود إلى أولها كلما انتهت" onChange={(again) => editPractice(id, { again })} />}
     {touch && <Btn icon="hand" onClick={touch}>اختر المازورات باللمس على النوتة</Btn>}</div>;

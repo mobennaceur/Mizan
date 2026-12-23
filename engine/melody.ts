@@ -82,6 +82,11 @@ export function mend(T: number[][], H: number[][]): number[][] {
   }
   return out.length >= 6 ? out : T;
 }
+/** A voice or a band: the held pitch now and then slips by an octave and comes back at once. A note that stands alone most of an octave away from both its neighbours, on the same side of them, is put back beside them.
+    A lone oud is not treated so: there a low open string between two notes of the melody is really struck. */
+export function fold(T: number[][]): number[][] {
+  let out = T; for (let i = 1; i + 1 < T.length; i++) { const c = T[i][2], a = c - T[i - 1][2], b = c - T[i + 1][2]; if (T[i][1] >= 0.5 || Math.min(Math.abs(a), Math.abs(b)) < 950 || a > 0 !== b > 0) continue; const z = a > 0 ? -1200 : 1200; if (Math.abs(a + z) > 700 || Math.abs(b + z) > 700) continue; if (out === T) out = T.slice(); out[i] = [T[i][0], T[i][1], c + z, T[i][3]]; } return out;
+}
 /** The same notes with every stroke counted: a note struck twice is two notes, and a short note that the line has passed over comes back. A tremolo stays one. */
 export function struck(T: number[][], H: number[][]): number[][] {
   const { S } = strong(H), P = T.map((x) => x[2]).sort((a, b) => a - b), out: number[][] = [], own: boolean[] = []; let k = 0;

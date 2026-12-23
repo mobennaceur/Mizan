@@ -8,6 +8,7 @@ import { compare } from '../../engine/progress.ts';
 import { counted, drills, pieceById, removeTake, saveTake, settings, sources, takes, videoBlob } from '../store.ts';
 import { form, job, run } from './studio.tsx';
 import { strokesAr } from '../analyze.ts';
+import { linesOfTake } from '../look.ts';
 import type { PageMap } from '../intake.ts';
 import { Film, hearMine, hearRight } from './clip.tsx';
 import { Answer, askCoach } from './coach.tsx';
@@ -35,7 +36,7 @@ export const verdict = (v: number) => (v >= 90 ? 'متقن' : v >= 80 ? 'جيد 
 
 export function Report() {
   const t = takes.value.find((x) => x.id === route.value.id) || null, D = useTake(t), rec = pieceById(t?.pid), src = sources.value.find((s) => s.id === rec?.src), maps: PageMap[] = Array.isArray(rec?.map) ? rec!.map : [], [sel, setSel] = useState<Spot | null>(null), [pass, setPass] = useState('all'), [page, setPage] = useState(0), [zoom, setZoom] = useState(1), [all, setAll] = useState(false), [busy, setBusy] = useState(false), [live, setLive] = useState(''), [pv0, setPv] = useState<'sheet' | 'notes' | null>(null), [mode, setMode] = useState<'marks' | 'film'>('marks'), [from, setFrom] = useState<number | null>(null), [asIs, setAsIs] = useState('');
-  const R: Review | null = useMemo(() => { if (!t) return null; try { return review(t, alien(t) ? takes.value : counted.value, drills.value); } catch (e) { console.warn('review', e); return null; } }, [t, takes.value, drills.value, rec?.maq]);
+  const R: Review | null = useMemo(() => { if (!t) return null; try { return review(t, alien(t) ? takes.value : counted.value, drills.value, linesOfTake(t)); } catch (e) { console.warn('review', e); return null; } }, [t, takes.value, drills.value, rec?.maq, rec?.cuts]);
   if (!t || !D) return <><Head title="التقييم" to="progress" /><Empty title="هذا التقييم غير موجود" act={<Btn onClick={() => go('progress', { replace: true })}>التطور</Btn>} /></>;
   const { piece, perf, rows, by } = D, sm = t.sm, F: Finding[] = t.fd || [], shown = all ? F : F.slice(0, 5), P = partsOfTake(t) || t.sk, off = alien(t), st = standing((off ? takes.value : counted.value).filter((x) => x.pid === t.pid && !x.drill), t.id), prev = st?.prev && st.prev.id !== t.id ? st.prev : null, pp = prev ? partsOfTake(prev) : null, C = prev ? compare(prev, t) : null, onPic = !!src?.pages.length && maps.some((m) => m.map.ok) && !!rec && parse(rec.text).piece.measures.length === piece.measures.length, v = onPic ? pv0 || settings.value.view : 'notes';
   const passes = Math.max(1, ...[...by.values()].map((a) => a.length)), pickRow = (s: Spot): number | null => { const a = by.get(s.mi + ':' + s.ni); if (!a?.length) return null; if (pass !== 'all') return a[+pass] ?? null; return a.reduce((x, y) => (levelOf(rows[y]) > levelOf(rows[x]) ? y : x)); }, lvl = (s: Spot) => { const i = pickRow(s); return i == null || !rows[i] ? -1 : levelOf(rows[i]); }, col = (s: Spot) => { const l = lvl(s); return l < 0 ? null : LEVEL[l]; };

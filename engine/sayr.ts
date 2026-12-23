@@ -5,7 +5,7 @@
 import { type Tone, gap, restOf } from './mode.ts';
 import { maqamInfo, opensAr, opensOf } from './maqam.ts';
 import type { Piece } from './score.ts';
-import { type Verdict, clock, nearest, tonesOfPiece } from './verdict.ts';
+import { type Verdict, clock, nearest, told, tonesOfPiece, zoneOf } from './verdict.ts';
 
 export type Close = 'home' | 'high' | 'mid' | 'other';
 export interface Spot { /** the note */ i: number; /** cents above the resting note, octaves kept */ c: number; ar: string }
@@ -55,15 +55,23 @@ const nTimes = (n: number) => (n === 1 ? 'جملة واحدة' : n === 2 ? 'جم
 
 /** The path of the melody under a verdict. `ends`: the ends of the phrases as the player set them, in the time of the notes. `leg`: which part of the path of ajnas a note
     lies in, where the notes are not those that the verdict was made from. */
+/** The player's own division: the ends he set, each taken to the note that ends nearest to it. */
+function own(T: Tone[], ends: number[]): [number, number][] {
+  const n = T.length, E = [...new Set(ends.map((t) => { let b = 0; for (let i = 0; i < n; i++) if (Math.abs(T[i].t + T[i].d - t) < Math.abs(T[b].t + T[b].d - t)) b = i; return b; }))].filter((i) => i < n - 1).sort((a, b) => a - b); return [...E, n - 1].map((e, i) => [i ? E[i - 1] + 1 : 0, e]);
+}
+/** The phrases of a written piece as runs of bars, for the pages that work bar by bar. The same division as on the page of the maqam, and the player's own where he made one. A phrase that sets in before the bar line keeps the bar it sets in. */
+export function barLines(p: Piece, ends?: number[] | null): { from: number; to: number }[] {
+  const T = tonesOfPiece(p, 'once'); return T.length < 6 ? [] : (ends ? own(T, ends) : divide(T, true)).map(([a, b]) => ({ from: T[a].at!.mi, to: T[b].at!.mi }));
+}
 export function sayrOf(T: Tone[], v: Verdict, o: { ends?: number[] | null; leg?: (i: number) => number } = {}): Sayr | null {
   const n = T.length, ends = o.ends, legAt = o.leg || ((i: number) => v.path.findIndex((g) => i >= g.a && i <= g.b)); if (n < 6) return null; const m = maqamInfo(v.id), tol = v.written ? 26 : 45, at = (i: number) => (T[i].at ? 'المازورة ' + (T[i].at!.mi + 1) : clock(T[i].t)), R = restOf(T); let D = divide(T, v.written); const I = T.map((x, i) => (i + 1 < n ? T[i + 1].t - x.t : x.d + x.rest));
-  if (ends) { const E = [...new Set(ends.map((t) => { let b = 0; for (let i = 0; i < n; i++) if (Math.abs(T[i].t + T[i].d - t) < Math.abs(T[b].t + T[b].d - t)) b = i; return b; }))].filter((i) => i < n - 1).sort((a, b) => a - b); D = [...E, n - 1].map((e, i) => [i ? E[i - 1] + 1 : 0, e]); }
+  if (ends) D = own(T, ends);
   // the degree of a note as a number that goes on through the octaves; a foreign note stands half-way
   const G = v.degs.filter((d) => d.n > 0 || !v.degs.some((q) => q.i === d.i && q.n > 0)), degOf = (c: number) => { let b = G[0], z = 1e9; for (const d of G) { const q = Math.abs(gap(c, d.want)); if (q < z) { z = q; b = d; } } const k = Math.round((c - b.want) / 1200); return { d: b, k, z, no: b.i - 1 + 7 * k + (z > tol ? 0.5 : 0) }; }, H = T.map((x) => x.c - v.base), N = H.map(degOf);
   const nameOf = (i: number): string => { const q = N[i], ar = q.z > tol ? nearest(T[i].c - v.off) : q.d.ar; return q.z <= tol && q.d.i === 1 ? (q.k === 0 ? ar : q.k > 0 ? 'جواب ' + ar : 'قرار ' + ar) : H[i] > 1200 + tol ? 'جواب ' + ar : H[i] < -tol ? 'قرار ' + ar : ar; }, spot = (i: number): Spot => ({ i, c: Math.round(H[i]), ar: nameOf(i) });
   const gh = m ? v.degs.find((d) => d.i === m.ghammaz && d.n > 0) || v.degs.find((d) => d.i === m.ghammaz) : undefined, seq = D.map(([a, b]) => { const s: number[] = []; for (let i = a; i <= b; i++) if (v.written || !s.length || s[s.length - 1] !== N[i].no) s.push(N[i].no); return s; });
   const lines: Line[] = D.map(([a, b], q) => {
-    let top = a, low = a; for (let i = a; i <= b; i++) { if (H[i] > H[top] + 20) top = i; if (H[i] < H[low] - 20) low = i; } const s = H[a], e = H[b], up = H[top] - Math.max(s, e), dn = Math.min(s, e) - H[low], form: Line['form'] = H[top] - H[low] < 260 ? 'level' : Math.max(up, dn) > 190 ? (up > 190 && dn > 190 ? 'round' : up > dn ? 'arch' : 'dip') : e - s > 140 ? 'up' : s - e > 140 ? 'down' : 'round';
+    const may = (i: number) => told(T[i], v.written); let top = a, low = a; for (let i = a; i <= b; i++) { if (may(i) && (H[i] > H[top] + 20 || !may(top))) top = i; if (may(i) && (H[i] < H[low] - 20 || !may(low))) low = i; } const s = H[a], e = H[b], up = H[top] - Math.max(s, e), dn = Math.min(s, e) - H[low], form: Line['form'] = H[top] - H[low] < 260 ? 'level' : Math.max(up, dn) > 190 ? (up > 190 && dn > 190 ? 'round' : up > dn ? 'arch' : 'dip') : e - s > 140 ? 'up' : s - e > 140 ? 'down' : 'round';
     const x = N[b], close: Close = x.z > tol ? 'other' : x.d.i === 1 ? (x.k > 0 ? 'high' : 'home') : gh && x.d.i === gh.i && x.k === 0 ? 'mid' : 'other', firm = b === n - 1 || R[b] > 0.34 || T[b].rest > 0.12 || I[b] >= 1.35 * median(I.slice(Math.max(0, b - 12), b + 13)); const lw = new Map<number, number>(); for (let i = a; i <= b; i++) { const k = legAt(i); if (k >= 0) lw.set(k, (lw.get(k) || 0) + T[i].d); } const leg = [...lw].sort((x, y) => y[1] - x[1])[0]?.[0] ?? 0;
     const L: Line = { a, b, t0: T[a].t, t1: T[b].t + T[b].d, from: spot(a), top: spot(top), low: spot(low), end: spot(b), close, firm, form, leg, ar: '', also: '' };
     // an earlier phrase taken up again: the whole of it, its beginning, or all of it on other degrees
@@ -80,10 +88,11 @@ export function sayrOf(T: Tone[], v: Verdict, o: { ends?: number[] | null; leg?:
   const few = (k: number) => (k === 1 ? 'واحدة' : k === 2 ? 'اثنتان' : String(k)), far = new Map<string, number>(); lines.forEach((l) => { if (l.close === 'other') far.set(l.end.ar, (far.get(l.end.ar) || 0) + 1); }); const rest = [...far].sort((a, b) => b[1] - a[1]), other = rest.length === 1 ? 'على ' + rest[0][0] : 'على غير ذلك: ' + rest.slice(0, 4).map(([a, k]) => a + ' ' + k).join('، ') + (rest.length > 4 ? '، وغيرها' : '');
   const said: string[] = [], parts = [cnt.home ? few(cnt.home) + ' على القرار ' + v.on : '', cnt.mid && gh ? few(cnt.mid) + ' على الغمّاز ' + gh.ar : '', cnt.high ? few(cnt.high) + ' على الجواب' : '', cnt.other ? few(cnt.other) + ' ' + other : ''].filter(Boolean); said.push(nTimes(lines.length) + '. تقفل ' + parts.join('، و') + '.');
   // the register in each third of the time, by the length of the notes
-  if (lines.length > 2) { const t0 = T[0].t, all = T[n - 1].t + T[n - 1].d - t0, h = [0, 0, 0], w = [0, 0, 0]; T.forEach((x, i) => { const k = Math.min(2, Math.floor((3 * (x.t - t0)) / all)); h[k] += H[i] * x.d; w[k] += x.d; }); const mid = gh?.want ?? 700, zone = h.map((x, k) => { const c = x / (w[k] || 1); return c < mid * 0.55 ? 0 : c < mid + (1200 - mid) * 0.5 ? 1 : 2; }), Z = ['القرار', 'الغمّاز', 'الجواب'], P = zone.filter((z, k) => !k || z !== zone[k - 1]);
-    said.push(P.length === 1 ? 'يدور في أوله ووسطه وآخره حول منطقة ' + Z[P[0]] + '.' : 'يتحرك أولاً حول ' + Z[P[0]] + P.slice(1).map((z, k) => (z > P[k] ? '، ثم يصعد إلى ' : '، ثم ينزل إلى ') + 'منطقة ' + Z[z]).join('') + '.'); }
+  let first: 'low' | 'mid' | 'high' | null = null; if (lines.length > 2) { const t0 = T[0].t, all = T[n - 1].t + T[n - 1].d - t0, h = [0, 0, 0], w = [0, 0, 0]; T.forEach((x, i) => { const k = Math.min(2, Math.floor((3 * (x.t - t0)) / all)); h[k] += H[i] * x.d; w[k] += x.d; }); const zone = h.map((x, k) => ['low', 'mid', 'high'].indexOf(zoneOf(x / (w[k] || 1), gh?.want ?? 700))), Z = ['القرار', 'الغمّاز', 'الجواب'], P = zone.filter((z, k) => !k || z !== zone[k - 1]); first = (['low', 'mid', 'high'] as const)[zone[0]];
+    said.push(P.length === 1 ? 'في كل ثلث منه يدور حول منطقة ' + Z[P[0]] + '.' : (zone[1] === zone[0] ? 'في ثلثيه الأولين يدور حول ' : 'في ثلثه الأول يدور حول ') + Z[P[0]] + P.slice(1).map((z, k) => (z > P[k] ? '، ثم يصعد إلى ' : '، ثم ينزل إلى ') + 'منطقة ' + Z[z]).join('') + '.'); }
   said.push('أعلى نغمة ' + lines[pk].top.ar + ' في الجملة ' + (pk + 1) + ' عند ' + at(lines[pk].top.i) + '.');
-  if (m && opensOf(m).length && !opensOf(m).includes(v.opens)) said.push('المعتاد في مقام ' + m.ar + ' أن يبدأ ' + opensAr(m) + '، وهنا بدأ ' + { low: 'قرب القرار', mid: 'حول الوسط', high: 'قرب الجواب' }[v.opens] + '.');
+  // The books speak of an improvisation; four songs in ten that they themselves give as examples open one region away from it. So only the opposite end is told: from the octave where the books say from the resting note, or the other way round
+  const IX = { low: 0, mid: 1, high: 2 }, off = (z: 'low' | 'mid' | 'high') => Math.min(...opensOf(m!).map((o) => Math.abs(IX[o] - IX[z]))); if (m && opensOf(m).length && off(v.opens) > 1 && (!first || off(first) > 0)) said.push('المعتاد في مقام ' + m.ar + ' أن يبدأ ' + opensAr(m) + '، وهنا بدأ ' + { low: 'قرب القرار', mid: 'حول الوسط', high: 'قرب الجواب' }[v.opens] + '.');
   return { lines, n: cnt, peak: { k: pk, s: lines[pk].top }, mid: gh ? { c: gh.want, ar: gh.ar } : null, said, mine: !!ends };
 }
 /** The path of a written piece: its phrases as they stand on the paper, and the order in which they are played. */

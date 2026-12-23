@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { parse, performance as perform } from '../engine/score.ts';
 import { judge, judgePiece, tonesOfPiece } from '../engine/verdict.ts';
-import { divide, halve, sayrOf, sayrOfPiece, stepsOf } from '../engine/sayr.ts';
-import { mend, plucked, struck } from '../engine/melody.ts';
+import { barLines, divide, halve, sayrOf, sayrOfPiece, stepsOf } from '../engine/sayr.ts';
+import { fold, mend, plucked, struck } from '../engine/melody.ts';
 import { MAQAMS, opensOf } from '../engine/maqam.ts';
 import { assess, foreign } from '../engine/assess.ts';
 import { alien, compact } from '../engine/progress.ts';
@@ -62,6 +62,19 @@ test('what is said about the opening is what the references say, and nothing whe
   for (const m of MAQAMS) { const O = [...opensOf(m)].sort(), first = m.sayr.split('،')[0]; if (/يبدأ|يدخل/.test(first)) { read++; const named = [...new Set(first.split(' أو ').map((x) => zone[x.match(/القرار|الثالثة|الرابعة|الخامسة|الجواب/)?.[0] || '']).filter(Boolean))].sort(); assert.deepEqual(O, named, m.ar + ': ' + m.sayr); } else if (!/أولاً|^كال|يصعد من/.test(first)) assert.deepEqual(O, [], m.ar + ': ' + m.sayr); }
   assert.ok(read >= 24, String(read));
   const p = piece(TUNE), v = judgePiece(p)!, T = tonesOfPiece(p), of = (id: string, opens: 'low' | 'mid' | 'high') => sayrOf(T, { ...v, id, opens })!.said.find((x) => x.startsWith('المعتاد')) || '';
-  assert.equal(of('bayati', 'low'), ''); assert.equal(of('bayati', 'mid'), ''); assert.match(of('bayati', 'high'), /أن يبدأ حول الغمّاز أو قرب القرار، وهنا بدأ قرب الجواب/); assert.match(of('hijazkar', 'low'), /من الجواب، وهنا بدأ قرب القرار/); assert.equal(of('zanjaran', 'high'), ''); assert.equal(of('lami', 'high'), '');
+  // one region away is what four in ten of the books' own examples do: only the opposite end is told, and not where the first third of the melody is where it should be
+  assert.equal(of('bayati', 'low'), ''); assert.equal(of('bayati', 'high'), ''); assert.equal(of('nahawand', 'low'), ''); assert.match(of('hijazkar', 'low'), /أن يبدأ من الجواب، وهنا بدأ قرب القرار/); assert.equal(of('hijazkar', 'mid'), ''); assert.equal(of('zanjaran', 'high'), ''); assert.equal(of('lami', 'high'), ''); assert.match(of('rast', 'high'), /أن يبدأ قرب القرار، وهنا بدأ قرب الجواب/);
   assert.ok(!sayrOf(T, v)!.said.some((x) => /طول الوقت/.test(x)));
+});
+test('the page and the phrases go by the same notes: a single high note on the paper is told, a slip of the ear is not', () => {
+  const high = piece(TUNE), v = judgePiece(high)!, s = sayrOf(tonesOfPiece(high), v)!; assert.ok(v.oct.n > 0 && v.high >= 1150); assert.match(s.said.join(' '), /أعلى نغمة جواب/); assert.equal(tonesOfPiece(high)[v.oct.i].c - v.base >= 1150, true);
+  const low = piece(TUNE.replace(/D5/g, 'A4').replace(/C5/g, 'G4')), w = judgePiece(low)!; if (w.on === 'ري') { assert.equal(w.oct.n, 0, JSON.stringify(w.oct)); assert.doesNotMatch(sayrOf(tonesOfPiece(low), w)!.said.join(' '), /أعلى نغمة جواب/); }
+  const T = tonesOfPiece(low).map((x) => ({ t: x.t * 0.6, d: x.d * 0.55, c: x.c, rest: 0 })), k = 9, slip = [...T.slice(0, k), { t: T[k].t, d: 0.05, c: T[k].c + 1200, rest: 0 }, { ...T[k], t: T[k].t + 0.05, d: T[k].d - 0.05 }, ...T.slice(k + 1)], a = judge(T)!, b = judge(slip)!; assert.equal(b.oct.n, a.oct.n); assert.equal(b.high, a.high); assert.equal(sayrOf(slip, b)!.lines[sayrOf(slip, b)!.peak.k].top.c, sayrOf(T, a)!.lines[sayrOf(T, a)!.peak.k].top.c);
+  // a voice whose pitch jumps an octave for one note and comes back; a real climb and a long high note stay
+  const N = [[0, 0.3, 5000, 0], [0.3, 0.2, 6200, 0], [0.5, 0.3, 5200, 0], [0.8, 0.3, 4000, 0], [1.1, 0.3, 5300, 0], [1.4, 0.3, 6300, 0], [1.7, 0.3, 6200, 0], [2, 0.7, 5000, 0], [2.7, 0.8, 6200, 0], [3.5, 0.4, 5000, 0]]; assert.deepEqual(fold(N).map((x) => x[2]), [5000, 5000, 5200, 5200, 5300, 6300, 6200, 5000, 6200, 5000]); const calm = N.slice(4, 7); assert.equal(fold(calm), calm);
+});
+test('one division for the whole app: the bars that the report and the trainer go by are those of the page of the maqam, with the ends set by hand as well', () => {
+  for (const f of ['walk.txt', 'modal.txt', ''].map((x) => (x && existsSync(new URL('./e2e/fixtures/' + x, import.meta.url)) ? readFileSync(new URL('./e2e/fixtures/' + x, import.meta.url), 'utf8') : TUNE))) {
+    const p = piece(f), v = judgePiece(p)!, of = (e?: number[] | null) => { const s = sayrOfPiece(p, v, e)!; return s.s.lines.map((l) => ({ from: s.T[l.a].at!.mi, to: s.T[l.b].at!.mi })); }; assert.deepEqual(barLines(p), of()); assert.ok(barLines(p).length > 1); const T = tonesOfPiece(p, 'once'), e = [T[7].t + T[7].d]; assert.equal(barLines(p, e).length, 2); assert.deepEqual(barLines(p, e), of(e)); assert.equal(barLines(p, []).length, 1);
+  }
 });

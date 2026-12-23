@@ -103,6 +103,12 @@ test('the sound test: a dead note and a faint course are found, and an even oud 
   const R = examine({ heard: bad.H }); assert.ok(R.effect.some((l) => l.from === 'mic' && l.ar.includes('فا'))); assert.ok(R.groups.find((g) => g.id === 'sound')!.v! < 7);
   const good = await played({}); assert.equal(good.H.dead.length, 0); assert.ok(good.H.spread < 3, 'spread ' + good.H.spread); assert.ok(examine({ heard: good.H }).groups.find((g) => g.id === 'sound')!.v! > 9); const open = good.R.filter((r) => [3600, 4100, 4500, 5000, 5500, 6000].some((c) => Math.abs(c - r.c) < 25)), stopped = good.R.filter((r) => !open.includes(r)); assert.ok(Math.min(...open.map((r) => r.ring!)) > Math.max(...stopped.filter((r) => r.c > 5100).map((r) => r.ring!)), 'open strings ring longer');
 });
+test('the report does not contradict itself: no opinion only where there is no mark, a small bowl of usual sizes is below the middle and not below the usual', () => {
+  for (const F of [GOOD, { ...GOOD, see: { crack: 'no', heel: 'tight' } }, { m: { scale: 58.5, width: 34 }, wood: { face: 'cedar', bowl: 'mahogany' }, see: { crack: 'no', pegs: 'good', finish: 'thin', board: 'smooth' } }] as OudFacts[]) {
+    const R = examine(F), said = (k: string) => R.tech.find((x) => x.startsWith(k)) || '', none = said('لا رأي بعد في'), few = said('فُحص القليل من'); for (const g of R.groups) if (g.id !== 'sound') { assert.equal(none.includes(g.ar), g.v == null, g.ar + ': ' + none); assert.equal(few.includes(g.ar), g.v != null && g.known < 0.4, g.ar + ': ' + few); }
+  }
+  const small = examine({ ...GOOD, m: { scale: 61, neck: 20.3, body: 48, width: 36, depth: 18 } }); assert.ok(small.sizes.every((x) => x.state === 'in')); const v = small.effect.find((l) => l.ar.includes('حجم القصعة'))!.ar; assert.match(v, /أصغر من متوسط نوعها/); assert.ok(!v.includes('المعتاد')); assert.ok(!small.pros.some((l) => /^[^.]*\. [^.]*(فيُخدش|يتآكل)/.test(l.ar) && !/خفيف كما يحتاج/.test(l.ar)));
+});
 test('ordinary playing is not taken for the sound test: two real recordings', { skip: !REAL || !existsSync(REAL + '/film1873.wav') }, async () => {
   for (const f of ['film1873', 'film1861']) { const { y, fs } = readWav(readFileSync(REAL + '/' + f + '.wav')), { H } = await told(resample(y, fs, 16000)); assert.equal(isTest(H), false, f + ': ' + JSON.stringify(H)); assert.equal(H.dead.length, 0); assert.equal(examine({ heard: H }).groups.find((g) => g.id === 'sound')!.v, null); }
 });
