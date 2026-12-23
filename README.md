@@ -8,6 +8,7 @@
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | المعمارية، ومسار البيانات، والخصوصية |
 | [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) | شروط القبول: كيف اختُبر كل شرط، وبأي نتيجة، وما الذي لم يُختبر |
 | [docs/MAQAM.md](docs/MAQAM.md) | المقامات: المراجع، وطريقة الحكم، وكم أصاب |
+| [docs/PLECTRUM.md](docs/PLECTRUM.md) | الريشة: كيف يُعرف الاتجاه، ومتى يقول ميزان إنه لا يعرف، وكم أصاب |
 | [docs/DESIGN.md](docs/DESIGN.md) | نظام التصميم: المراجعة، والرموز، والمكوّنات |
 | [docs/LICENSES.md](docs/LICENSES.md) | الخطوط والمكتبات المستعملة وتراخيصها |
 

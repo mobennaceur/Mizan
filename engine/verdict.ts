@@ -37,7 +37,8 @@ export function spell(c: number, m: MaqamInfo, known?: { step: Step; acc: Acc }[
 /** Name of any pitch above a resting note, on the letter of its degree. */
 type Named = { step: Step; acc: Acc }; const above = (t: Named, cents: number, i: number): Named | null => { const step = STEPS[(STEPS.indexOf(t.step) + i) % 7], a = Math.round(gap(centsOf(t) + Math.round(cents / 50) * 50, STEP_SEMI[step] * 100) / 50); return Math.abs(a) <= 2 ? { step, acc: a as Acc } : null; };
 function nameAbove(t: Named, cents: number, i: number): string { const n = above(t, cents, i); return n ? noteAr(n) : nearest(centsOf(t) + cents); }
-const nearest = (c: number) => { let b = '', d = 1e9; for (const s of STEPS) for (const a of [0, -1, -2, 2, 1] as Acc[]) { const q = Math.abs(gap(c, centsOf({ step: s, acc: a }))) + (a === 0 ? 0 : Math.abs(a) === 1 ? 14 : 4); if (q < d) { d = q; b = noteAr({ step: s, acc: a }); } } return b; };
+/** The nearest written name of any pitch, half flats included. */
+export const nearest = (c: number) => { let b = '', d = 1e9; for (const s of STEPS) for (const a of [0, -1, -2, 2, 1] as Acc[]) { const q = Math.abs(gap(c, centsOf({ step: s, acc: a }))) + (a === 0 ? 0 : Math.abs(a) === 1 ? 14 : 4); if (q < d) { d = q; b = noteAr({ step: s, acc: a }); } } return b; };
 
 /** The maqam by its name on this resting note: the same intervals are called differently on some of them, and a kurd that comes down from the octave has its own name. */
 function nameOn(m: MaqamInfo, t: Tonic, opens: 'low' | 'mid' | 'high'): { id: string; ar: string; also: string } {
