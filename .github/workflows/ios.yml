@@ -17,7 +17,7 @@ jobs:
     with: { mac: "${{ inputs.mac || 'macos-26' }}" }
   again: # often none of the arm machines is free, and the job is given up before its first step: an Intel one then does the same, more slowly
     needs: build
-    if: ${{ !cancelled() && needs.build.result == 'cancelled' && !inputs.mac }}
+    if: ${{ !cancelled() && needs.build.result != 'success' && !inputs.mac }}
     uses: ./.github/workflows/ios-build.yml
     permissions: { contents: write }
     with: { mac: macos-15-intel }
