@@ -1,5 +1,5 @@
 /* MusicXML (partwise) to the score model: one melodic voice, quarter tones, repeats and endings, ties, triplets, picking signs. */
-import { TPQ, type Acc, type Dyn, type Mark, type Measure, type Meter, type Orn, type ScoreNote, type Step } from '../score.ts';
+import { TPQ, type Acc, type Clef, type Dyn, type Mark, type Measure, type Meter, type Orn, type ScoreNote, type Step } from '../score.ts';
 import { kid, kids, parseXml, path, text, type XNode } from './xml.ts';
 import { type Flow, type ImportResult, type RawNote, groupTriplets, liftIfSounding, makePiece, newMeasure, playOrder, values } from './build.ts';
 
@@ -35,7 +35,7 @@ export function importMusicXml(src: string, want?: string): ImportResult {
   const voice = [...count.entries()].sort((a, b) => b[1] - a[1])[0][0];
   if (count.size > 1) notesOut.push('في الملف أكثر من صوت. أُخذ الصوت الذي يحمل أكثر النغمات.');
 
-  let div = 1, meter: Meter = [4, 4], key: Record<string, Acc> = {}, bpm = 0, octShift = 0, transposed = false, firstKey = true;
+  let div = 1, meter: Meter = [4, 4], key: Record<string, Acc> = {}, bpm = 0, octShift = 0, transposed = false, clef: Clef | undefined, beat: [number, number] | undefined, firstKey = true;
   let chords = 0, odd = 0, tied: any = null; // tied = last written note still waiting for its second half
   const ms: Measure[] = [], flow: Flow[] = []; let open: number[] | null = null, owed: Dyn | null = null; // a loudness written after the last note of a bar waits for the next one
   kids(part, 'measure').forEach((xm) => {
@@ -54,7 +54,7 @@ export function importMusicXml(src: string, want?: string): ImportResult {
           Object.keys(nk).forEach((s) => { if (!nk[s]) delete nk[s]; });
           if (firstKey) { key = nk; firstKey = false; } else if (JSON.stringify(nk) !== JSON.stringify(key)) notesOut.push('يتغير الدليل في المازورة ' + (ms.length + 1) + '. كُتبت علاماته على النغمات نفسها.');
         }
-        const oc = text(kid(x, 'clef'), 'clef-octave-change'); if (oc) octShift = -(+oc);
+        const cl = kid(x, 'clef'), oc = text(cl, 'clef-octave-change'), sign = text(cl, 'sign'); if (oc) octShift = -(+oc); if (cl && !clef) clef = sign === 'F' ? 'F' : sign === 'C' ? 'C' : oc === '-1' ? 'G8' : 'G';
         const tr = kid(x, 'transpose'); if (tr) transposed = true;
       } else if (x.n === 'direction' || x.n === 'sound') {
         const snd = x.n === 'sound' ? x : kid(x, 'sound');
@@ -65,7 +65,7 @@ export function importMusicXml(src: string, want?: string): ImportResult {
           if (w) { if (/^D\.?\s*C/i.test(w)) fl.dc = true; else if (/^D\.?\s*S/i.test(w)) fl.ds = true; else if (/^fine$/i.test(w)) fl.fine = true; else if (/to coda/i.test(w)) fl.toCoda = true; if (w.length < 40) m.annot.push(w); }
           const dy = kid(d, 'dynamics'), wd = kid(d, 'wedge'), D = dy ? dy.c.map((q) => DYN[q.n]).find(Boolean) : wd?.a.type === 'crescendo' ? 'cr' : wd?.a.type === 'diminuendo' ? 'de' : /^cresc/i.test(w) ? 'cr' : /^(dim|decresc)/i.test(w) ? 'de' : undefined; if (D && (!text(x, 'staff') || text(x, 'staff') === voice.split('/')[0])) loud.push({ tick: pos + Math.round((parseFloat(text(x, 'offset') || '0') / div) * TPQ), dyn: D });
           if (kid(d, 'segno')) fl.segno = true; if (kid(d, 'coda')) fl.coda = true;
-          const mt = kid(d, 'metronome'); if (mt && !(snd && snd.a.tempo)) { const u = DEN[text(mt, 'beat-unit')] || 4, pm = parseFloat(text(mt, 'per-minute')); if (pm) set(pm * (4 / u) * (kid(mt, 'beat-unit-dot') ? 1.5 : 1)); }
+          const mt = kid(d, 'metronome'); if (mt && !(snd && snd.a.tempo)) { const u = DEN[text(mt, 'beat-unit')] || 4, pm = parseFloat(text(mt, 'per-minute')); if (pm) { const dot = kid(mt, 'beat-unit-dot') ? 1 : 0; if (!beat) beat = [u, dot]; set(pm * (4 / u) * (dot ? 1.5 : 1)); } }
         });
       } else if (x.n === 'note') {
         const d = Math.round((parseFloat(text(x, 'duration') || '0') / div) * TPQ);
@@ -112,10 +112,10 @@ export function importMusicXml(src: string, want?: string): ImportResult {
     groupTriplets(out); m.notes = out; m.ticks = out.reduce((s, n) => s + n.ticks, 0); ms.push(m); flow.push(fl);
   });
   if (octShift) ms.forEach((m) => m.notes.forEach((n) => { if (n.kind === 'n') { n.oct! += octShift; n.grace?.forEach((g) => { g.oct += octShift; }); } }));
-  else if (!transposed && liftIfSounding(ms)) notesOut.push('النغمات مكتوبة على طبقة الصوت، فرُفعت أوكتافًا لتُقرأ كنوطة العود.');
+  else if (!transposed && (!clef || clef === 'G') && liftIfSounding(ms)) notesOut.push('النغمات مكتوبة على طبقة الصوت، فرُفعت أوكتافًا لتُقرأ كنوطة العود.');
   if (chords) notesOut.push('أُخذت أعلى نغمة من كل تآلف.');
   if (odd) notesOut.push(odd + ' علامة تحويل خارج أرباع الصوت المدعومة قُرّبت.');
   const segs = playOrder(ms, flow), title = text(kid(score, 'work'), 'work-title') || text(score, 'movement-title') || (kids(score, 'credit').map((c) => text(c, 'credit-words')).find(Boolean) ?? '');
   const composer = kids(kid(score, 'identification'), 'creator').find((c) => c.a.type === 'composer')?.t.trim();
-  return { piece: makePiece({ title: title || 'مقطوعة', composer, key, bpm: Math.round(bpm || 80), measures: ms, ...(segs ? { formSegs: segs, hasForm: true } : {}) }), info: { kind: 'musicxml', parts: info, part: pick.id, notes: notesOut } };
+  return { piece: makePiece({ title: title || 'مقطوعة', composer, key, clef: clef || 'G', ...(beat && (beat[0] !== 4 || beat[1]) ? { beat } : {}), bpm: Math.round(bpm || 80), measures: ms, ...(segs ? { formSegs: segs, hasForm: true } : {}) }), info: { kind: 'musicxml', parts: info, part: pick.id, notes: notesOut } };
 }

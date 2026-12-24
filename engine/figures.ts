@@ -1,5 +1,6 @@
 /* Note shapes on one line: what the click plays, drawn with the same signs as the score. The place of every note is given back, so that light can move over it. */
 import { glyphs as G } from './glyphs.ts';
+import { CLEFS, type Clef } from './score.ts';
 import { type Fig, type ShapeId, SHAPES, beatFigs, figsOf } from './pulse.ts';
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -36,3 +37,13 @@ export function figPic(F: Fig[], sp = 6): { svg: string; w: number; h: number } 
 }
 /** The digits of a time signature, one over the other, centred on x between the lines top and bottom. */
 export function meterPic(m: [number, number], x: number, y: number, sp: number): { svg: string; w: number } { const k = sp / 250, W = (v: number) => [...String(v)].reduce((s, c) => s + G['tsig' + c].b[2] * k, 0), put = (v: number, yy: number) => { let a = x - W(v) / 2; return [...String(v)].map((c) => { const s = sign('tsig' + c, a, yy, k); a += G['tsig' + c].b[2] * k; return s; }).join(''); }; return { svg: '<g class="m">' + put(m[0], y - sp) + put(m[1], y + sp) + '</g>', w: Math.max(W(m[0]), W(m[1])) }; }
+/** One note on a small staff: its height is seen, not only its name. */
+export function tonePic(step: 'C' | 'D' | 'E' | 'F' | 'G' | 'A' | 'B', oct: number, sp = 5, clef: Clef = 'G'): { svg: string; w: number; h: number } {
+  const k = sp / 250, pos = 'CDEFGAB'.indexOf(step) + 7 * oct - CLEFS[clef], w = 7.2 * sp, over = Math.max(0, (pos - 8) / 2), under = Math.max(0, -pos / 2), top = (Math.max(over, 0) + (pos >= 4 ? 1 : 0.8)) * sp + sp, y = (q: number) => top + 4 * sp - (q * sp) / 2, h = top + 4 * sp + (Math.max(under, 0) + 1.2) * sp, hw = G.noteheadBlack.b[2] * k, x = w / 2 - hw / 2, up = pos < 4, out: string[] = [];
+  for (let l = 0; l < 5; l++) out.push('<g class="l">' + bar(0, y(2 * l) - 0.06 * sp, w, 0.12 * sp) + '</g>'); for (let q = -2; q >= pos; q -= 2) out.push(bar(x - 0.45 * sp, y(q) - 0.065 * sp, hw + 0.9 * sp, 0.13 * sp)); for (let q = 10; q <= pos; q += 2) out.push(bar(x - 0.45 * sp, y(q) - 0.065 * sp, hw + 0.9 * sp, 0.13 * sp));
+  const stem = Math.min(3.3 * sp, up ? y(pos) - 0.4 * sp : h - y(pos) - 0.3 * sp); out.push(sign('noteheadBlack', x, y(pos), k), up ? bar(x + hw - 0.13 * sp, y(pos) - stem, 0.13 * sp, stem - 0.15 * sp) : bar(x, y(pos) + 0.15 * sp, 0.13 * sp, stem - 0.15 * sp));
+  return { svg: '<svg viewBox="0 0 ' + r2(w) + ' ' + r2(h) + '" width="' + r2(w) + '" height="' + r2(h) + '" fill="currentColor" direction="ltr" aria-hidden="true">' + out.join('') + '</svg>', w, h };
+}
+const CLEF_SIGN: Record<Clef, string> = { G: 'gClef', G8: 'gClef8', F: 'fClef', C: 'cClef' };
+/** An accidental, a rest, a clef or a meter, alone. */
+export function signPic(name: 'flat' | 'koron' | 'natural' | 'sori' | 'sharp' | { rest: number } | { clef: Clef } | { meter: [number, number] }, sp = 8): { svg: string; w: number; h: number } { if (typeof name === 'object' && 'meter' in name) { const w = meterPic(name.meter, 0, 0, sp).w, h = 4.4 * sp, { svg } = meterPic(name.meter, w / 2, h / 2, sp); return { svg: '<svg viewBox="0 0 ' + r2(w) + ' ' + r2(h) + '" width="' + r2(w) + '" height="' + r2(h) + '" fill="currentColor" direction="ltr" aria-hidden="true">' + svg + '</svg>', w, h }; } const n = typeof name === 'string' ? name : 'clef' in name ? CLEF_SIGN[name.clef] : REST[name.rest], b = G[n].b, k = sp / 250, w = (b[2] - b[0]) * k + 2, h = (b[3] - b[1]) * k + 2; return { svg: '<svg viewBox="0 0 ' + r2(w) + ' ' + r2(h) + '" width="' + r2(w) + '" height="' + r2(h) + '" fill="currentColor" aria-hidden="true">' + sign(n, 1 - b[0] * k, 1 + b[3] * k, k) + '</svg>', w, h }; }

@@ -25,7 +25,7 @@ final class Install: XCTestCase {
   /// Touches the middle of an element as soon as it stands on the screen. False when it does not come.
   @discardableResult func touch(_ app: XCUIApplication, _ e: XCUIElement, _ seconds: Double = 8) -> Bool {
     let all = app.frame; var f: CGRect?; _ = within(seconds) { if let r = place(e), all.contains(CGPoint(x: r.midX, y: r.midY)) { f = r; return true }; return false }
-    guard let r = f else { return false }; if e.exists && e.isHittable { e.tap() } else { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: r.midX, dy: r.midY)).tap() }; return true
+    guard let r = f else { return false }; if (try? e.snapshot()) != nil && e.isHittable { e.tap() } else { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: r.midX, dy: r.midY)).tap() }; return true
   }
   /// Writes into a field. A simulated phone may take the keys of the Mac instead of showing its own keyboard, so it is the field that says whether the letters came.
   func write(_ app: XCUIApplication, _ e: XCUIElement, _ text: String) -> Bool { for _ in 0..<3 { guard touch(app, e) else { continue }; rest(1.5); app.typeText(text); rest(0.8); if let v = (try? e.snapshot())?.value as? String, !v.isEmpty { return true } }; return false }
@@ -44,7 +44,7 @@ final class Install: XCTestCase {
   }
   func openIcon() -> Bool { let i = home.icons["ميزان"].firstMatch; for k in 0..<6 { XCUIDevice.shared.press(.home); rest(1.5); if k > 1 { home.swipeLeft(); rest(1.5) }; if i.exists && i.isHittable { i.tap(); return true } }; tree(home, "no-icon"); return false }
   /// Touches a button of the page until what it leads to is there.
-  func reach(_ app: XCUIApplication, _ button: String, _ goal: XCUIElement) -> Bool { for _ in 0..<5 { touch(app, app.webViews.buttons[button].firstMatch, 6); if goal.waitForExistence(timeout: 8) { return true }; if app == safari { closeTip() } }; return goal.exists }
+  func reach(_ app: XCUIApplication, _ button: String, _ goal: XCUIElement) -> Bool { for _ in 0..<5 { touch(app, app.webViews.buttons[button].firstMatch, 6); if goal.waitForExistence(timeout: 8) { return true }; if app == safari { closeTip() } else { notNow(app) } }; return goal.exists }
   /// Follows the steps up to the last button. On a busy machine Safari sometimes opens its own sheets empty: it is then closed, and the steps are followed once more.
   func follow(_ words: [String], _ tag: String, _ hash: String) -> XCUIElement? {
     guard words.count >= 3 else { XCTFail("\(tag): the page shows no steps, only \(words)"); return nil }
@@ -97,12 +97,14 @@ final class Install: XCTestCase {
     let first = with(app, "أضف أول مقطوعة").waitForExistence(timeout: 40); shot("after-entrance"); XCTAssertTrue(first, "the first page does not open after the entrance: " + texts(app)); if first { say("an account was made in the installed copy, and the first page is open") }
   }
   /// After an account is made the phone asks, some seconds later, whether it should keep the password. Its question covers the whole page.
-  func notNow(_ app: XCUIApplication, _ seconds: Double) { _ = within(seconds) { for a in [app, home] { let b = a.buttons["Not Now"].firstMatch; if b.exists && b.isHittable { b.tap(); rest(1.5); return true } }; return false } }
+  /// On a slow machine it comes much later than twelve seconds, so it is also looked for wherever a part of the page is missed.
+  @discardableResult func notNow(_ app: XCUIApplication) -> Bool { for a in [app, home] { let b = a.buttons["Not Now"].firstMatch; if b.exists && b.isHittable { b.tap(); rest(1.5); return true } }; return false }
+  func notNow(_ app: XCUIApplication, _ seconds: Double) { _ = within(seconds) { notNow(app) } }
   func field(_ app: XCUIApplication) -> XCUIElement { app.webViews.textFields["السرعة"].firstMatch }
   /// The page is drawn anew when it opens; its field is asked for its value only once it stands there.
-  func speed(_ app: XCUIApplication) -> String { var v: String?; _ = within(24) { if let s = try? field(app).snapshot() { v = s.value as? String ?? ""; return true }; return false }; if v == nil { tree(app, "no-speed"); shot("no-speed"); XCTFail("the field with the speed is gone: " + texts(app)) }; return v ?? "" }
+  func speed(_ app: XCUIApplication) -> String { var v: String?; _ = within(40) { if let s = try? field(app).snapshot() { v = s.value as? String ?? ""; return true }; notNow(app); return false }; if v == nil { tree(app, "no-speed"); shot("no-speed"); XCTFail("the field with the speed is gone: " + texts(app)) }; return v ?? "" }
   func type(_ app: XCUIApplication, _ s: String) {
-    guard touch(app, field(app), 15) else { return }; rest(2); if s == "100" { shot("keypad") }
+    _ = within(30) { if place(field(app)) != nil { return true }; notNow(app); return false }; guard touch(app, field(app), 15) else { return }; rest(2); if notNow(app) { touch(app, field(app), 15); rest(1) }; if s == "100" { shot("keypad") }
     for c in s { if !touch(app, app.keys[String(c)], 3) { app.typeText(String(c)) } }
     if let d = find(app, ["Done", "selected", "checkmark"], 4) { touch(app, d, 2) } else { tree(app, "keyboard"); touch(app, app.webViews.staticTexts["المترونوم"].firstMatch, 3) }; rest(1)
   }

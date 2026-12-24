@@ -3,7 +3,7 @@
 #   test/ios/run.sh build/sim/Build/Products/Debug-iphonesimulator/App.app build
 set -eo pipefail
 APP=$1; OUT=$2; APPID=tn.mizan.oud; rm -rf "$OUT/Test.app" "$OUT/shots"; mkdir -p "$OUT/shots"; cp -R "$APP" "$OUT/Test.app"; P="$OUT/Test.app/public"
-cp test/ios/selfcheck.js test/e2e/ear.js "$P/"; cp -R test/e2e/fixtures "$P/fixtures"; node test/e2e/mkring.ts "$P/fixtures/ring.wav" '{"dead": 5300, "faint": "G3", "drop": 12}' > /dev/null # an oud with two known faults
+cp test/ios/selfcheck.js test/e2e/ear.js "$P/"; cp -R test/e2e/fixtures "$P/fixtures"; cp test/fixtures/doubts.png "$P/fixtures/"; node test/e2e/mkring.ts "$P/fixtures/ring.wav" '{"dead": 5300, "faint": "G3", "drop": 12}' > /dev/null # an oud with two known faults
 perl -pi -e 's#<script src="app.js" defer></script>#<script src="ear.js"></script><script src="selfcheck.js"></script><script src="app.js" defer></script>#' "$P/index.html"; grep -q selfcheck.js "$P/index.html"
 ID=${SIM_ID:-$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; ks=[k for k in d if '.iOS-' in k and any('iPhone' in x['name'] for x in d[k])]; k=max(ks,key=lambda k:[int(n) for n in k.split('.iOS-')[1].split('-')]); x=[x for x in d[k] if 'iPhone' in x['name']]; y=[z for z in x if 'Pro' in z['name'] and 'Max' not in z['name']] or x; print(y[0]['udid']); print(k.split('.')[-1], y[0]['name'], file=sys.stderr)")}
 xcrun simctl boot "$ID" 2>/dev/null || true; xcrun simctl bootstatus "$ID" -b | tail -1
