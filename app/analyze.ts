@@ -1,8 +1,8 @@
 /* From a recording to a saved report. Algorithms measure first; nothing here asks Claude. */
-import { type PieceRec, courses, drills, logSession, saveDrill, saveTake, saveVideo, scoreOf, setSettings, settings, takes } from './store.ts';
+import { type PieceRec, courses, drills, logSession, removeVideo, saveDrill, saveTake, saveVideo, scoreOf, setSettings, settings, takes } from './store.ts';
 import { db, mine, newId } from './data/db.ts';
 import { decodeFile, filmInfo } from './audio/decode.ts';
-import { work } from './work.ts';
+import { Stopped, work } from './work.ts';
 import type { PlanOpt } from '../engine/score.ts';
 import { type Assessment, foreign } from '../engine/assess.ts';
 import { findings, placeOf } from '../engine/errors.ts';
@@ -22,13 +22,15 @@ interface Mark { id: 'evaluating'; title: string; pid: string; again: string | n
 const LOCK = 'mizan.evaluation', STOPPED = 'توقف التطبيق أثناء فحص اليدين، فالحكم هنا من الصوت وحده.';
 /** Another window of the app must be able to see that an evaluation is running here, and not take it for one that was cut off. */
 const inUse = (): (() => void) => { let done = false, free = () => {}; try { (navigator as any).locks?.request(LOCK, () => new Promise<void>((ok) => { if (done) ok(); else free = ok; }))?.catch(() => {}); } catch { /* an older browser */ } return () => { done = true; free(); }; };
-export async function analyse(j: Job, say: (t: string, p: number) => void, stop: { on: boolean }): Promise<{ take: TakeRec; full: Assessment }> {
+/** on: enough of the hands, what was seen so far is judged. off: the whole evaluation is called off, and nothing of it is kept. */
+export interface Stop { on: boolean; off?: AbortSignal }
+export async function analyse(j: Job, say: (t: string, p: number) => void, stop: Stop): Promise<{ take: TakeRec; full: Assessment }> {
   const free = inUse(); if (!j.drill) await db.put('kv', { id: 'evaluating', title: j.piece.title, pid: j.piece.id, again: j.again?.id || null } as Mark, true).catch(() => {});
   try { return await measure(j, say, stop); } finally { free(); if (!j.drill) await db.del('kv', 'evaluating', true).catch(() => {}); }
 }
-async function measure(j: Job, say: (t: string, p: number) => void, stop: { on: boolean }): Promise<{ take: TakeRec; full: Assessment }> {
-  const still = mine(), s = settings.value, score = scoreOf(j.piece)!; say('فتح التسجيل', 0.02); const film = /^video\//.test(j.file.type) || /\.(mov|mp4|m4v|webm)$/i.test(j.file.name || ''), info = film ? await filmInfo(j.file) : { duration: 0, poster: '', w: 0, h: 0 }, snd = await decodeFile(j.file, (t, p) => say(t, 0.03 + 0.12 * p)); if (snd.seconds < 2) throw new TakeError('التسجيل أقصر من ثانيتين.');
-  still(); const r = await work<Assessment>('assess', { pcm: snd.pcm, sr: snd.sr, text: j.piece.text, plan: j.plan, bpm: j.bpm, click: j.click, a4: s.a4, kor: s.kor }, (t, p) => say(t, 0.16 + (film && j.hands ? 0.42 : 0.76) * p)); const no = refuse(r); if (no && !(j.sure && r.quality.matched > 2)) throw no; if (no) r.quality.warn.unshift('وافق هذا العزف النوتة في ' + strokesAr(r.quality.matched) + ' من ' + r.quality.plucks + '. النتيجة تخص ما وافقها وحده.');
+async function measure(j: Job, say: (t: string, p: number) => void, stop: Stop): Promise<{ take: TakeRec; full: Assessment }> {
+  const here = mine(), still = () => { here(); if (stop.off?.aborted) throw new Stopped(); }, s = settings.value, score = scoreOf(j.piece)!; say('فتح التسجيل', 0.02); const film = /^video\//.test(j.file.type) || /\.(mov|mp4|m4v|webm)$/i.test(j.file.name || ''), info = film ? await filmInfo(j.file) : { duration: 0, poster: '', w: 0, h: 0 }, snd = await decodeFile(j.file, (t, p) => say(t, 0.03 + 0.12 * p)); if (snd.seconds < 2) throw new TakeError('التسجيل أقصر من ثانيتين.');
+  still(); const r = await work<Assessment>('assess', { pcm: snd.pcm, sr: snd.sr, text: j.piece.text, plan: j.plan, bpm: j.bpm, click: j.click, a4: s.a4, kor: s.kor }, (t, p) => say(t, 0.16 + (film && j.hands ? 0.42 : 0.76) * p), stop.off); const no = refuse(r); if (no && !(j.sure && r.quality.matched > 2)) throw no; if (no) r.quality.warn.unshift('وافق هذا العزف النوتة في ' + strokesAr(r.quality.matched) + ' من ' + r.quality.plucks + '. النتيجة تخص ما وافقها وحده.');
   snd.pcm = new Float32Array(0); // the sound of a long film is large, and the hands need the room
   const id = j.again?.id || newId('a'), c = compact(r), lay = (hands: HandsReport | null, fd: TakeRec['fd'], vid: string | null): TakeRec => ({ id, ts: j.again?.ts || Date.now(), pid: j.piece.id, title: j.piece.title, text: j.piece.text, plan: j.plan, nm: score.measures.length, bpm: r.bpm, bpmGiven: j.bpm, clicksFound: r.clicksFound, tuning: r.tuningOffset, duration: r.duration, file: j.again?.file || j.file.name || 'تسجيل من التطبيق', vid, acc: j.acc, sm: r.sum, sk: partsOf(r.sum), n: c.n, heard: c.heard, ho: c.ho, v: 3, ex: r.extras, tp: r.tempo, fd, q: r.quality, shift: r.shift, hands: hands ? { ...hands, strokes: hands.strokes.filter((x) => x.sure).map((x) => [x.i, x.dir]), look: hands.strokes.map((x) => [x.i, Math.round(x.v * 100) / 100, x.lift ?? null]) } : null, drill: j.drill || null, kor: s.kor, off: snd.offset, spt: r.spt, ...(j.again?.coach ? { coach: j.again.coach } : {}), ...(j.again?.fix ? { fix: j.again.fix } : {}), ...(no ? { sure: 1 } : {}) });
   const keepFilm = async (): Promise<string | null> => { if (j.again?.vid) return j.again.vid; if (s.keepVideo !== 'all') return null; try { return await saveVideo(j.file as any, { duration: info.duration || snd.seconds, poster: info.poster, name: j.file.name }); } catch { return null; } };
@@ -39,6 +41,7 @@ async function measure(j: Job, say: (t: string, p: number) => void, stop: { on: 
     const notes: StrokeNote[] = r.notes.filter((n) => n.t != null && !n.miss).map((n) => ({ i: n.i, mi: n.mi, ni: n.ni, bar: n.bar, t: n.t! - snd.offset, dur: n.dur * r.spt, pick: n.pick, course: placeOf(writtenCents(n) + (score.transpose ?? -12) * 100, courses.value, s.a4)?.course ?? null })), len = Math.min(info.duration, snd.seconds), { times } = instants(notes, len, 170);
     try { say('فحص حركة اليدين في الفيديو', 0.6); const t = await trackIt(j.file, times, (max) => fewer(notes, len, max), (p) => say('فحص حركة اليدين في الفيديو', 0.6 + 0.32 * p), stop); hands = readHands(t.frames, notes, { aspect: t.aspect, leftHanded: s.left }); F = [...F, ...hands.findings].sort((a, b) => b.sev - a.sev); db.put('kv', { id: 'handstops', v: 0 }, true).catch(() => {}); } catch (e: any) { console.warn('hands: ' + (e?.message || e)); hands = { ...readHands([], [], { aspect: 1 }), unsaid: [e?.message === 'slow' ? 'فحص اليدين بطيء جداً على هذا الجهاز، فتُرك. الحكم هنا من الصوت وحده.' : 'تعذّر فحص اليدين في هذا الفيديو. الحكم هنا من الصوت وحده.'] }; }
   }
+  if (stop.off?.aborted && !j.again) { await db.del('analyses', id, true).catch(() => {}); if (vid) await removeVideo(vid).catch(() => {}); } // called off while the hands were looked at: what had been laid aside goes as well
   still(); say('حفظ التقييم', 0.95); if (vid === undefined) vid = await keepFilm(); const take = lay(hands, F, vid); await settle(take, snd.seconds, !j.again); say('تم', 1); return { take, full: r };
 }
 /** Gives a result its place: in the history, in the practice time, and in the exercises. */
@@ -55,4 +58,4 @@ export async function mend(): Promise<{ title: string; take: TakeRec | null; aga
   if (last || mark?.again) { const n = ((await db.get('kv', 'handstops'))?.v || 0) + 1; await db.put('kv', { id: 'handstops', v: n }, true); if (n > 1 && settings.value.handCheck) { setSettings({ handCheck: false }); off = true; } }
   await db.del('kv', 'evaluating', true); return { title: last?.title || mark!.title, take: last, again: mark?.again || null, off };
 }
-async function trackIt(f: Blob, times: number[], less: (max: number) => number[], onP: (p: number) => void, stop: { on: boolean }) { const { trackHands } = await import('./vision/track.ts'); return trackHands(f, times, less, onP, stop); }
+async function trackIt(f: Blob, times: number[], less: (max: number) => number[], onP: (p: number) => void, stop: Stop) { const { trackHands } = await import('./vision/track.ts'); return trackHands(f, times, less, onP, stop); }
