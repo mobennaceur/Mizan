@@ -12,7 +12,7 @@ jobs:
       - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_[0-9]*.app | grep -vi beta | sort -V | tail -1)" && xcodebuild -version
       - name: Leave
         run: |
-          (cd test/ios/safari/probe && nohup python3 -m http.server 8140 > /tmp/http.txt 2>&1 &) ; sleep 1; ONLY=testLeave PAGE=http://localhost:8140/ test/ios/safari/run.sh build || true; echo "=== what the page said"; grep "log?" /tmp/http.txt | python3 -c "import sys,urllib.parse as u; [print('PAGE', l.split(']')[0].split('[')[-1][-8:], u.unquote(l.split('log?')[1].split(' ')[0])) for l in sys.stdin]"
+          (cd app_pwa && nohup python3 -m http.server 8140 > /tmp/http.txt 2>&1 &) ; sleep 1; ONLY=testInstall PAGE=http://localhost:8140/ test/ios/safari/run.sh build || true; echo "=== what the page said"; grep "log?" /tmp/http.txt | python3 -c "import sys,urllib.parse as u; [print('PAGE', l.split(']')[0].split('[')[-1][-8:], u.unquote(l.split('log?')[1].split(' ')[0])) for l in sys.stdin]"
       - name: Keep the pictures
         if: always()
         run: |
