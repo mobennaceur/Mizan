@@ -63,4 +63,5 @@ if ('serviceWorker' in navigator && (document.documentElement.dataset.app === 'p
   const sw = navigator.serviceWorker; if (sw.controller) sw.addEventListener('controllerchange', () => toast('وصلت نسخة جديدة من ميزان', 15000, { ar: 'افتحها', go: () => location.reload() }));
   sw.register('sw.js').then((r) => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {});
 });
-(globalThis as any).__mizan = { go, all: (s: any) => db.all(s), put: (s: any, r: any) => db.put(s, r), film: async (f: Blob) => new (await import('./vision/frames.ts')).Film(f) }; // for the tests: what the signed-in person can see anyway
+const opened = async () => { for (let k = 0; k < 600 && gate.value === 'wait'; k++) await new Promise((r) => setTimeout(r, 50)); }; // while the account opens there is nothing to ask
+(globalThis as any).__mizan = { go, all: (s: any) => opened().then(() => db.all(s)), put: (s: any, r: any) => opened().then(() => db.put(s, r)), film: async (f: Blob) => new (await import('./vision/frames.ts')).Film(f) }; // for the tests: what the signed-in person can see anyway

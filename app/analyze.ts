@@ -1,6 +1,6 @@
 /* From a recording to a saved report. Algorithms measure first; nothing here asks Claude. */
 import { type PieceRec, courses, drills, logSession, saveDrill, saveTake, saveVideo, scoreOf, setSettings, settings, takes } from './store.ts';
-import { db, newId } from './data/db.ts';
+import { db, mine, newId } from './data/db.ts';
 import { decodeFile, filmInfo } from './audio/decode.ts';
 import { work } from './work.ts';
 import type { PlanOpt } from '../engine/score.ts';
@@ -27,19 +27,19 @@ export async function analyse(j: Job, say: (t: string, p: number) => void, stop:
   try { return await measure(j, say, stop); } finally { free(); if (!j.drill) await db.del('kv', 'evaluating', true).catch(() => {}); }
 }
 async function measure(j: Job, say: (t: string, p: number) => void, stop: { on: boolean }): Promise<{ take: TakeRec; full: Assessment }> {
-  const s = settings.value, score = scoreOf(j.piece)!; say('فتح التسجيل', 0.02); const film = /^video\//.test(j.file.type) || /\.(mov|mp4|m4v|webm)$/i.test(j.file.name || ''), info = film ? await filmInfo(j.file) : { duration: 0, poster: '', w: 0, h: 0 }, snd = await decodeFile(j.file, (t, p) => say(t, 0.03 + 0.12 * p)); if (snd.seconds < 2) throw new TakeError('التسجيل أقصر من ثانيتين.');
-  const r = await work<Assessment>('assess', { pcm: snd.pcm, sr: snd.sr, text: j.piece.text, plan: j.plan, bpm: j.bpm, click: j.click, a4: s.a4, kor: s.kor }, (t, p) => say(t, 0.16 + (film && j.hands ? 0.42 : 0.76) * p)); const no = refuse(r); if (no && !(j.sure && r.quality.matched > 2)) throw no; if (no) r.quality.warn.unshift('وافق هذا العزف النوتة في ' + strokesAr(r.quality.matched) + ' من ' + r.quality.plucks + '. النتيجة تخص ما وافقها وحده.');
+  const still = mine(), s = settings.value, score = scoreOf(j.piece)!; say('فتح التسجيل', 0.02); const film = /^video\//.test(j.file.type) || /\.(mov|mp4|m4v|webm)$/i.test(j.file.name || ''), info = film ? await filmInfo(j.file) : { duration: 0, poster: '', w: 0, h: 0 }, snd = await decodeFile(j.file, (t, p) => say(t, 0.03 + 0.12 * p)); if (snd.seconds < 2) throw new TakeError('التسجيل أقصر من ثانيتين.');
+  still(); const r = await work<Assessment>('assess', { pcm: snd.pcm, sr: snd.sr, text: j.piece.text, plan: j.plan, bpm: j.bpm, click: j.click, a4: s.a4, kor: s.kor }, (t, p) => say(t, 0.16 + (film && j.hands ? 0.42 : 0.76) * p)); const no = refuse(r); if (no && !(j.sure && r.quality.matched > 2)) throw no; if (no) r.quality.warn.unshift('وافق هذا العزف النوتة في ' + strokesAr(r.quality.matched) + ' من ' + r.quality.plucks + '. النتيجة تخص ما وافقها وحده.');
   snd.pcm = new Float32Array(0); // the sound of a long film is large, and the hands need the room
   const id = j.again?.id || newId('a'), c = compact(r), lay = (hands: HandsReport | null, fd: TakeRec['fd'], vid: string | null): TakeRec => ({ id, ts: j.again?.ts || Date.now(), pid: j.piece.id, title: j.piece.title, text: j.piece.text, plan: j.plan, nm: score.measures.length, bpm: r.bpm, bpmGiven: j.bpm, clicksFound: r.clicksFound, tuning: r.tuningOffset, duration: r.duration, file: j.again?.file || j.file.name || 'تسجيل من التطبيق', vid, acc: j.acc, sm: r.sum, sk: partsOf(r.sum), n: c.n, heard: c.heard, ho: c.ho, v: 3, ex: r.extras, tp: r.tempo, fd, q: r.quality, shift: r.shift, hands: hands ? { ...hands, strokes: hands.strokes.filter((x) => x.sure).map((x) => [x.i, x.dir]), look: hands.strokes.map((x) => [x.i, Math.round(x.v * 100) / 100, x.lift ?? null]) } : null, drill: j.drill || null, kor: s.kor, off: snd.offset, spt: r.spt, ...(j.again?.coach ? { coach: j.again.coach } : {}), ...(j.again?.fix ? { fix: j.again.fix } : {}), ...(no ? { sure: 1 } : {}) });
   const keepFilm = async (): Promise<string | null> => { if (j.again?.vid) return j.again.vid; if (s.keepVideo !== 'all') return null; try { return await saveVideo(j.file as any, { duration: info.duration || snd.seconds, poster: info.poster, name: j.file.name }); } catch { return null; } };
   let hands: HandsReport | null = null, F = findings(r, courses.value, s.a4), vid: string | null | undefined;
   if (film && j.hands && info.w) {
     // Looking at the hands is the one part in which a phone short of memory may stop the whole app. What the sound has said, and the film, are kept before it begins
-    if (!j.again) { say('حفظ نتيجة الصوت', 0.59); vid = await keepFilm(); await db.put('analyses', { ...lay(null, F, vid), half: 1 }, true).catch(() => {}); }
+    still(); if (!j.again) { say('حفظ نتيجة الصوت', 0.59); vid = await keepFilm(); await db.put('analyses', { ...lay(null, F, vid), half: 1 }, true).catch(() => {}); }
     const notes: StrokeNote[] = r.notes.filter((n) => n.t != null && !n.miss).map((n) => ({ i: n.i, mi: n.mi, ni: n.ni, bar: n.bar, t: n.t! - snd.offset, dur: n.dur * r.spt, pick: n.pick, course: placeOf(writtenCents(n) + (score.transpose ?? -12) * 100, courses.value, s.a4)?.course ?? null })), len = Math.min(info.duration, snd.seconds), { times } = instants(notes, len, 170);
     try { say('فحص حركة اليدين في الفيديو', 0.6); const t = await trackIt(j.file, times, (max) => fewer(notes, len, max), (p) => say('فحص حركة اليدين في الفيديو', 0.6 + 0.32 * p), stop); hands = readHands(t.frames, notes, { aspect: t.aspect, leftHanded: s.left }); F = [...F, ...hands.findings].sort((a, b) => b.sev - a.sev); db.put('kv', { id: 'handstops', v: 0 }, true).catch(() => {}); } catch (e: any) { console.warn('hands: ' + (e?.message || e)); hands = { ...readHands([], [], { aspect: 1 }), unsaid: [e?.message === 'slow' ? 'فحص اليدين بطيء جداً على هذا الجهاز، فتُرك. الحكم هنا من الصوت وحده.' : 'تعذّر فحص اليدين في هذا الفيديو. الحكم هنا من الصوت وحده.'] }; }
   }
-  say('حفظ التقييم', 0.95); if (vid === undefined) vid = await keepFilm(); const take = lay(hands, F, vid); await settle(take, snd.seconds, !j.again); say('تم', 1); return { take, full: r };
+  still(); say('حفظ التقييم', 0.95); if (vid === undefined) vid = await keepFilm(); const take = lay(hands, F, vid); await settle(take, snd.seconds, !j.again); say('تم', 1); return { take, full: r };
 }
 /** Gives a result its place: in the history, in the practice time, and in the exercises. */
 async function settle(t: TakeRec, seconds: number, first: boolean): Promise<void> {
