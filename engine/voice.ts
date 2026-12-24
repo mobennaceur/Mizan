@@ -11,15 +11,15 @@ export interface Stroke {
   /** seconds after the beat of its note */ t: number; /** seconds until it is ended */ d: number; /** how slowly it goes then (time constant) */ fade: number;
   f: number; v: number; up: boolean; open: boolean; force: number; touch: Touch; seed: number;
   /** the finger slides into the note: from so many cents away, in so many seconds */ from?: number; slide?: number; /** trembling of the finger on a held note, in cents */ shake?: number;
-  /** a sound the sheet does not have */ extra?: boolean;
+  /** a sound the sheet does not have */ extra?: boolean; /** a key of the piano instead of a string of the oud */ key?: boolean;
 }
-interface Place { course: number; open: boolean; x: number; peak: number; last: boolean; weight: number; slide: number; start: number }
+export interface Place { course: number; open: boolean; x: number; peak: number; last: boolean; weight: number; slide: number; start: number }
 const cents = (a: number, b: number) => 1200 * Math.log2(a / b), hash = (i: number) => { const x = Math.sin(i * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
 /** The course a note is played on in the first position, and whether its string is open. */
 export function courseOf(f: number, open: number[]): { course: number; open: boolean } { let c = 0; for (let i = 0; i < open.length; i++) if (cents(f, open[i]) > -14) c = i; return { course: c, open: !!open.length && Math.abs(cents(f, open[c])) < 14 }; }
 
 export class OudPlayer {
-  private P: Place[] = []; private E: PerfEvent[]; manner: Manner;
+  protected P: Place[] = []; protected E: PerfEvent[]; manner: Manner;
   constructor(perf: Performance, open: number[], phrases: Phrase[], manner: Manner = 1) {
     const E = (this.E = perf.events), bar0 = perf.barTicks; this.manner = manner; const L = [...open].sort((a, b) => a - b);
     let a = 0; const key = (e: PerfEvent) => { const p = phrases.findIndex((q) => e.mi >= q.from && e.mi <= q.to); return p + '/' + e.pass; };
@@ -36,11 +36,12 @@ export class OudPlayer {
   }
   /** Down on the beat; between beats the other way than the stroke just before, unless there was time to come back. */
   private dir(i: number, spt: number): boolean { let up = false; const from = Math.max(0, i - 12); for (let j = from; j <= i; j++) { const e = this.E[j], q = this.E[j - 1]; if (e.pick) up = e.pick === 'u'; else if (this.P[j].start === 0 || !q || j === from) up = false; else up = (e.tick - q.tick) * spt < 0.36 ? !up : false; } return up; }
+  /** How loud note i is: the phrase grows and comes back, the bar leans on its first beat. */
+  protected loud(i: number): number { const e = this.E[i], p = this.P[i]; return 0.8 * (this.manner ? (0.9 + 0.17 * Math.sin((Math.PI * Math.min(1, p.x * 1.12)) / 1.35) - (p.last ? 0.07 : 0)) * (1 + 0.05 * p.peak) * (1 + [-0.05, 0.02, 0.08][p.weight]) * (1 + (hash(i) - 0.5) * 0.05) : 1 + [0, 0, 0.09][p.weight]) * (e.v ?? 1); }
   /** The strokes of note i when a tick lasts spt seconds. */
   strokes(i: number, spt: number): Stroke[] {
     const e = this.E[i], p = this.P[i], n = this.E[i + 1], np = this.P[i + 1], M = this.manner, whole = e.dur * spt, up = this.dir(i, spt), out: Stroke[] = [], joined = !!n && n.tick === e.tick + e.dur;
-    const shape = M ? (0.9 + 0.17 * Math.sin((Math.PI * Math.min(1, p.x * 1.12)) / 1.35) - (p.last ? 0.07 : 0)) * (1 + 0.05 * p.peak) * (1 + [-0.05, 0.02, 0.08][p.weight]) * (1 + (hash(i) - 0.5) * 0.05) : 1 + [0, 0, 0.09][p.weight], v0 = 0.8 * shape * (e.v ?? 1);
-    const len = e.mark === 'st' ? whole * 0.5 : e.mark === 'ma' ? whole * 0.8 : whole, held = e.mark === 'te' || e.mark === 'fe';
+    const v0 = this.loud(i), len = e.mark === 'st' ? whole * 0.5 : e.mark === 'ma' ? whole * 0.8 : whole, held = e.mark === 'te' || e.mark === 'fe';
     const add = (t: number, d: number, f: number, v: number, o: Partial<Stroke> = {}) => { const c = courseOf(f, this.open); out.push({ t, d, fade: 0.03, f, v, up: out.length % 2 === 1 ? !up : up, open: c.open, force: v > 0.97 || e.mark === 'ac' || e.mark === 'ma' ? 2 : v < 0.5 ? 0 : 1, touch: 'pick', seed: (i + out.length) % 2, ...o }); return out[out.length - 1]; };
     let t = 0; const g = (e.grace || []).slice(0, 4), gd = Math.min(0.085, len / (g.length + 2)); g.forEach((f, j) => { add(t, gd, f, v0 * 0.72, { touch: j ? 'slur' : 'pick' }); t += gd; });
     const left = len - t, U = e.up || e.freq * 1.09, D = e.down || e.freq * 0.92; let main: Stroke | null = null;

@@ -65,6 +65,7 @@ effect(() => { document.title = 'ميزان'; }); void TABS; void settings;
 if ('serviceWorker' in navigator && (document.documentElement.dataset.app === 'pwa')) window.addEventListener('load', () => {
   // the installed copy opens from the phone itself. When a newer one has been fetched behind it, the player decides when to change over
   const sw = navigator.serviceWorker; if (sw.controller) sw.addEventListener('controllerchange', () => toast('وصلت نسخة جديدة من ميزان', 15000, { ar: 'افتحها', go: () => location.reload() }));
+  const sounds = () => setTimeout(() => sw.ready.then((r) => r.active?.postMessage('sounds')).catch(() => {}), 9000); sounds(); sw.addEventListener('controllerchange', sounds); // the piano is fetched in a quiet moment, so that it is there without a connection too
   sw.register('sw.js').then((r) => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {});
 });
 const opened = async () => { for (let k = 0; k < 600 && gate.value === 'wait'; k++) await new Promise((r) => setTimeout(r, 50)); }; // while the account opens there is nothing to ask

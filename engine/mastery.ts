@@ -5,7 +5,7 @@ import { mean, median, std } from './dsp.ts';
 import { type Piece, performance } from './score.ts';
 import { type MaqamInfo, type Tonic, degreesOn, maqamByName, maqamInfo, tonicKey } from './maqam.ts';
 import { judgePiece } from './verdict.ts';
-import { type TakeRec, SKILLS, barStats, causeText, faults, ladder, partsOfTake, rangeStat, spots, standing } from './progress.ts';
+import { type TakeRec, SKILLS, barStats, causeText, faults, ladder, partsOfTake, rangeStat, spots, standing, totalOf } from './progress.ts';
 import { type Phrase, phrases } from './phrases.ts';
 import { parse } from './score.ts';
 
@@ -19,7 +19,7 @@ export const decided = { of: (_pid: string): Decided | null => null };
 export function maqamOfPiece(p: Piece, own?: Decided | null): { m: MaqamInfo; t: Tonic; sure: boolean } | null {
   const said = maqamInfo(own?.id || '') || maqamByName(p.maqam || ''), tau = own?.tau ?? undefined, g = (said && judgePiece(p, { id: said.id, tau })) || judgePiece(p, { tau }); if (said) return { m: said, t: g ? { ...g.tonic, oct: 4 } : said.home, sure: true }; const m = g && maqamInfo(g.id); return m ? { m, t: { ...g!.tonic, oct: 4 }, sure: g!.level === 'sure' || g!.level === 'likely' } : null;
 }
-const played = (t: TakeRec) => { const { piece } = parse(t.text), perf = performance(piece, t.plan || { mode: 'full' }); return { piece, perf, ok: perf.events.length === t.n.length }; };
+export const played = (t: Pick<TakeRec, 'text' | 'plan' | 'n'>) => { const { piece } = parse(t.text), perf = performance(piece, t.plan || { mode: 'full' }); return { piece, perf, ok: perf.events.length === t.n.length }; };
 /** How well the degrees of the maqam were placed. The degrees that carry its colour count twice. */
 export function maqamOfTake(t: TakeRec, own: Decided | null = decided.of(t.pid)): MaqTake | null {
   const { piece, perf, ok } = played(t); if (!ok) return null; const q = maqamOfPiece(piece, own); if (!q) return null; const up = degreesOn(q.m, 'up', q.t), dn = degreesOn(q.m, 'down', q.t), at = new Map<number, number>(); [...up, ...dn].forEach((d) => at.set(((d.q % 24) + 24) % 24, d.i % 7)); const ST: Record<string, number> = { C: 0, D: 4, E: 8, F: 10, G: 14, A: 18, B: 22 };
@@ -80,7 +80,7 @@ export function review(t: TakeRec, all: TakeRec[], drills: { id: string; from: s
   if (F.some((f) => f.kind === 'string')) q.todo.push({ text: 'وازن الوتر قبل أي تسجيل جديد: ' + F.find((f) => f.kind === 'string')!.title + '.', go: { to: 'tuner' } }); const key = F.find((f) => f.data?.key); if (key) q.todo.push({ text: 'راجع علامة النغمة في الورقة: ' + key.title + '.', go: { to: 'read', id: t.pid } });
   if (q.again[0]) { const a = q.again[0]; q.todo.push({ text: (a.from === a.to ? 'كرّر المازورة ' + (a.from + 1) : 'كرّر المازورات من ' + (a.from + 1) + ' إلى ' + (a.to + 1)) + ' على سرعة ' + a.bpm + '، وارفعها 5 بعد كل ثلاث مرات نظيفة.', go: { to: 'loop', id: t.pid, a: a.from + 1, b: a.to + 1, bpm: a.bpm } }); }
   const D = drills.filter((d) => d.status !== 'done' && (d.aid === t.id || d.bars.some((b) => W.some((w) => w.mi === b))))[0]; if (D) q.todo.push({ text: 'اعمل تمرين ' + (/[«»]/.test(D.title) ? D.title : '«' + D.title + '»') + ' حتى تبلغ معياره.', go: { to: 'drill', id: D.id } }); if (q.maqam && q.maqam.score < 88 && q.maqam.weak) q.todo.push({ text: 'اختبر درجات مقام ' + q.maqam.ar + ' بالميكروفون، وابدأ بـ ' + q.maqam.weak.split(' ')[0] + '.', go: { to: 'maqam', id: q.maqam.id } }); if (P && (P.steady ?? 100) < 80) q.todo.push({ text: 'اعزف المقطوعة مع مترونوم على سرعة ' + Math.max(40, Math.round((t.bpm * 0.8) / 5) * 5) + ' قبل أن تسجلها.', go: { to: 'metro', bpm: Math.max(40, Math.round((t.bpm * 0.8) / 5) * 5) } });
-  const lad = ladder(all, t.pid); q.todo.push(t.sm.score >= lad.goal ? { text: 'سجّلها في المرة القادمة على سرعة ' + (Math.round(t.bpm / 5) * 5 + 5) + '.', go: { to: 'studio', id: t.pid } } : { text: 'بعد ذلك سجّلها على السرعة نفسها، والهدف ' + Math.min(100, Math.max(lad.goal, t.sm.score + 5)) + ' من 100.', go: { to: 'studio', id: t.pid } });
+  const lad = ladder(all, t.pid); q.todo.push(totalOf(t) >= lad.goal ? { text: 'سجّلها في المرة القادمة على سرعة ' + (Math.round(t.bpm / 5) * 5 + 5) + '.', go: { to: 'studio', id: t.pid } } : { text: 'بعد ذلك سجّلها على السرعة نفسها، والهدف ' + Math.min(100, Math.max(lad.goal, totalOf(t) + 5)) + ' من 100.', go: { to: 'studio', id: t.pid } });
   // ---- what this recording cannot show
   if (!t.hands) q.unseen.push('حركة اليدين: لم تُفحص في هذا التسجيل.'); else if (t.hands.unsaid?.length) q.unseen.push(...t.hands.unsaid.slice(0, 2)); q.unseen.push('ضغط الأصابع، وشدّ المعصم، والجلسة: لا يقيسها الصوت ولا صورة من زاوية واحدة.'); if (!q.dyn && ok) q.unseen.push('القوة والخفوت: لم تُحفظ أرقامها في هذا التقييم. أعد تقييم التسجيل لتظهر.'); if (!piece.measures.some((m) => m.notes.some((n) => n.orn))) q.unseen.push('الزخارف: لا توجد علامات زخرفة في النوتة، فلا يُحكم على ما أضفته منها.'); if (!t.clicksFound) q.unseen.push('السبق والتأخر أمام مترونوم: لا مترونوم مسموعاً، فالزمن مقيس على نبضك أنت.');
   return out;

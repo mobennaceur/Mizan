@@ -8,7 +8,7 @@ export type Conf = 'high' | 'mid' | 'low';
 export interface NoteGrade {
   i: number; bar: number; pass: number; mi: number; ni: number; name: string; step: Step; oct: number; acc: Acc; tick: number; dur: number; cents: number; cont: { mi: number; ni: number }[]; pick: 'd' | 'u' | null;
   te: number; t: number | null; dev: number | null; miss: boolean; wrong: boolean; unplayed: boolean; heard: string; heardOff: number;
-  rise: number; ev: number; conf: Conf; rel: number | null; lead: number | null; hold: number | null; level: number | null;
+  rise: number; ev: number; conf: Conf; rel: number | null; lead: number | null; hold: number | null; level: number | null; /** how fast the note dies while it is held, in dB a second: a string that is not pressed down dies much faster than its neighbours */ fall?: number | null;
   lt: number; lp: number | null; lh: number | null; lc: number; cap: boolean;
 }
 export interface Extra { t: number; name: string; cents: number; after: number; same: boolean; rise: number }
@@ -172,6 +172,8 @@ export async function assess(pcm: Float32Array, sr: number, perf: Performance, o
     const seg = Array.from(totS.subarray(fr(at[i] + 0.05), Math.max(fr(at[i] + 0.05) + 1, fr(at[i] + 0.25)))).sort((a, b) => a - b), ref = seg[Math.floor(0.9 * (seg.length - 1))] || 0, kE = fr(at[i + 1] - 0.03), k0 = fr(at[i] + 0.1);
     X.lead = 0; if (kE <= k0) continue; const gone = (k: number) => Cm[ky][k] > Cm[kx][k] + 3 && totS[k] > 0.1 * ref; if (!gone(kE)) continue; let k = kE; while (k > k0 && gone(k - 1)) k--; X.lead = Math.max(0, (at[i + 1] - k * STEP) * 1000);
   }
+  // ---- how long the string sings while the finger holds it: the fall of its own partials from sixty thousandths after the stroke to the next stroke, three tenths at the most
+  for (let i = 0; i < N; i++) { const X = notes[i]; X.fall = null; if (X.miss || X.wrong || X.unplayed) continue; const b = Math.min(at[i] + 0.36, end(i) - 0.035), a = at[i] + 0.06, s = Cm[pk[i]], f0 = Math.round(a / STEP), f1 = Math.min(s.length - 1, Math.round(b / STEP)), n = f1 - f0 + 1; if (n < 13) continue; let sx = 0, sy = 0, sxx = 0, sxy = 0; for (let f = f0; f <= f1; f++) { const x = (f - f0) * STEP; sx += x; sy += s[f]; sxx += x * x; sxy += x * s[f]; } X.fall = Math.round(-(n * sxy - sx * sy) / (n * sxx - sx * sx)); }
   // ---- grades
   say('التقييم', 0.92); await pause();
   const dv = notes.filter((n) => n.t != null && !n.unplayed).map((n) => (n.t! - n.te) * 1000), bias = grid ? 0 : dv.length ? median(dv) : 0;

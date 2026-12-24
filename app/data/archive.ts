@@ -1,17 +1,20 @@
 /* Everything a person has, in one ZIP that any computer opens: the data, the sheets, the films, and the results as a table. The same file brings it all back. */
+import { films, markNow } from '../level.ts';
+import { RULES } from '../../engine/criteria.ts';
+import { RANK_AR } from '../../engine/levels.ts';
 import { type Store, SYNCED, db } from './db.ts';
 import { blobOf } from './vault.ts';
 import { type Entry, unzip, zip } from './zip.ts';
 import { openBackup } from './backup.ts';
 import { type OudRec, removeOud, removeSource, removeTake, removeVideo, editPiece, ouds, pieces, reload, sources, takes, videos } from '../store.ts';
-import { SKILLS, partsOfTake } from '../../engine/progress.ts';
+import { SKILLS, partsOfTake, totalOf } from '../../engine/progress.ts';
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'application/pdf': 'pdf', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/webm': 'webm', 'text/plain': 'txt' };
 const safe = (s: string) => s.replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'file', ext = (name: string, type: string) => /\.([a-z0-9]{2,8})$/i.exec(name)?.[1]?.toLowerCase() || EXT[type.split(';')[0]] || 'bin', day = (t: number) => new Date(t).toISOString().slice(0, 10);
 const SIDE = { front: 'front', back: 'back', side: 'side' };
 /** A picture that is kept as text, as a file, and back. */
 const fromUrl = (u: string) => { const [h, d] = u.split(','); return new Blob([Uint8Array.from(atob(d), (c) => c.charCodeAt(0))], { type: /data:([^;,]+)/.exec(h)?.[1] || 'image/jpeg' }); }, toUrl = (b: Blob) => new Promise<string>((ok, bad) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => bad(new Error('لم تُقرأ صورة في النسخة.')); f.readAsDataURL(b); });
 /** The evaluations as a table for a spreadsheet, with the mark that makes Arabic open correctly. */
-export function table(): string { const q = (v: any) => '"' + String(v ?? '').replace(/"/g, '""') + '"', H = ['التاريخ', 'المقطوعة', 'نوع التسجيل', 'السرعة', 'النتيجة', ...SKILLS.map((k) => k.ar), 'نغمات', 'ناقصة', 'خاطئة', 'زائدة']; return '\ufeff' + [H, ...takes.value.map((t) => { const p = partsOfTake(t); return [new Date(t.ts).toISOString().slice(0, 16).replace('T', ' '), t.title, t.drill ? 'تمرين' : 'تقييم', Math.round(t.bpm), t.sm.score, ...SKILLS.map((k) => (p?.[k.key] == null ? '' : Math.round(p[k.key]!))), t.sm.N, t.sm.missing, t.sm.wrong, t.sm.extra]; })].map((r) => r.map(q).join(',')).join('\r\n'); }
+export function table(): string { const shown = new Map(films.value.map((f) => [f.id, RANK_AR[f.shows]])), q = (v: any) => '"' + String(v ?? '').replace(/"/g, '""') + '"', H = ['التاريخ', 'المقطوعة', 'نوع التسجيل', 'السرعة', 'الدرجة الإجمالية', 'مستوى الفيديو', ...RULES.map((r) => r.ar + ' (' + r.w + '%)'), ...SKILLS.map((k) => 'قياس: ' + k.ar), 'نغمات', 'ناقصة', 'خاطئة', 'زائدة']; return '\ufeff' + [H, ...takes.value.map((t) => { const p = partsOfTake(t); return [new Date(t.ts).toISOString().slice(0, 16).replace('T', ' '), t.title, t.drill ? 'تمرين' : 'تقييم', Math.round(t.bpm), totalOf(t), shown.get(t.id) || '', ...RULES.map((r) => markNow(t)?.c[r.id] ?? ''), ...SKILLS.map((k) => (p?.[k.key] == null ? '' : Math.round(p[k.key]!))), t.sm.N, t.sm.missing, t.sm.wrong, t.sm.extra]; })].map((r) => r.map(q).join(',')).join('\r\n'); }
 export async function makeArchive(films: boolean, say: (t: string, p: number) => void): Promise<Blob> {
   const F: Entry[] = [], data: any = {}, used = new Set<string>(), put = (dir: string, name: string, e: string, b: Blob, ts?: number) => { let n = dir + '/' + name + '.' + e, i = 2; while (used.has(n)) n = dir + '/' + name + ' ' + i++ + '.' + e; used.add(n); F.push({ name: n, data: b, ts }); return n; }; say('تُجمع بياناتك', 0.02);
   for (const s of SYNCED) { const A = await db.all(s); if (s === 'psrc') { data[s] = []; for (const r of A) { const p = pieces.value.find((x) => x.src === r.id), t = safe(p?.title || r.name), pages: string[] = []; for (const g of r.pages || []) { const b = await blobOf(g); pages.push(put('sheets', t, ext('', b.type || 'image/jpeg'), b, r.ts)); } let orig: string | null = null; if (r.orig) { const b = await blobOf(r.orig); orig = put('sheets', t, ext(r.name, b.type), b, r.ts); } data[s].push({ ...r, cloud: undefined, pages, orig }); } }

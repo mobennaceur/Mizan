@@ -7,7 +7,9 @@ import type { PlanOpt } from '../engine/score.ts';
 import { type Assessment, foreign } from '../engine/assess.ts';
 import { findings, placeOf } from '../engine/errors.ts';
 import { type TakeRec, compact, partsOf } from '../engine/progress.ts';
-import { drillsFor } from '../engine/drills.ts';
+import { markOf } from '../engine/levels.ts';
+import { setsFor } from '../engine/sets.ts';
+import { gradeNow, myEar } from './level.ts';
 import { levelNow } from './look.ts';
 import { type HandsReport, type StrokeNote, fewer, instants, readHands } from '../engine/hands.ts';
 import { writtenCents } from '../engine/score.ts';
@@ -29,7 +31,7 @@ export async function analyse(j: Job, say: (t: string, p: number) => void, stop:
   try { return await measure(j, say, stop); } finally { free(); if (!j.drill) await db.del('kv', 'evaluating', true).catch(() => {}); }
 }
 async function measure(j: Job, say: (t: string, p: number) => void, stop: Stop): Promise<{ take: TakeRec; full: Assessment }> {
-  const here = mine(), still = () => { here(); if (stop.off?.aborted) throw new Stopped(); }, s = settings.value, score = scoreOf(j.piece)!; say('فتح التسجيل', 0.02); const film = /^video\//.test(j.file.type) || /\.(mov|mp4|m4v|webm)$/i.test(j.file.name || ''), info = film ? await filmInfo(j.file) : { duration: 0, poster: '', w: 0, h: 0 }, snd = await decodeFile(j.file, (t, p) => say(t, 0.03 + 0.12 * p)); if (snd.seconds < 2) throw new TakeError('التسجيل أقصر من ثانيتين.');
+  const here = mine(), still = () => { here(); if (stop.off?.aborted) throw new Stopped(); }, s = settings.value, score = scoreOf(j.piece)!; say('فتح التسجيل', 0.02); const film = /^video\//.test(j.file.type) || /\.(mov|mp4|m4v|webm)$/i.test(j.file.name || ''), info = film ? await filmInfo(j.file) : { duration: 0, poster: '', w: 0, h: 0 }, snd = await decodeFile(j.file, (t, p) => say(t, 0.03 + 0.12 * p)); if (snd.seconds < 2) throw new TakeError('التسجيل أقصر من ثانيتين.'); let loud = 0; for (let i = 0; i < snd.pcm.length; i += 3) loud = Math.max(loud, Math.abs(snd.pcm[i])); if (loud < 1e-3) throw new TakeError('هذا الفيديو بلا صوت. النغمات والزمن يُعرفان من صوته، فلا يمكن تقييم العزف من الصورة وحدها. صوّره من جديد مع الصوت.');
   still(); const r = await work<Assessment>('assess', { pcm: snd.pcm, sr: snd.sr, text: j.piece.text, plan: j.plan, bpm: j.bpm, click: j.click, a4: s.a4, kor: s.kor }, (t, p) => say(t, 0.16 + (film && j.hands ? 0.42 : 0.76) * p), stop.off); const no = refuse(r); if (no && !(j.sure && r.quality.matched > 2)) throw no; if (no) r.quality.warn.unshift('وافق هذا العزف النوتة في ' + strokesAr(r.quality.matched) + ' من ' + r.quality.plucks + '. النتيجة تخص ما وافقها وحده.');
   snd.pcm = new Float32Array(0); // the sound of a long film is large, and the hands need the room
   const id = j.again?.id || newId('a'), c = compact(r), lay = (hands: HandsReport | null, fd: TakeRec['fd'], vid: string | null): TakeRec => ({ id, ts: j.again?.ts || Date.now(), pid: j.piece.id, title: j.piece.title, text: j.piece.text, plan: j.plan, nm: score.measures.length, bpm: r.bpm, bpmGiven: j.bpm, clicksFound: r.clicksFound, tuning: r.tuningOffset, duration: r.duration, file: j.again?.file || j.file.name || 'تسجيل من التطبيق', vid, acc: j.acc, sm: r.sum, sk: partsOf(r.sum), n: c.n, heard: c.heard, ho: c.ho, v: 3, ex: r.extras, tp: r.tempo, fd, q: r.quality, shift: r.shift, hands: hands ? { ...hands, strokes: hands.strokes.filter((x) => x.sure).map((x) => [x.i, x.dir]), look: hands.strokes.map((x) => [x.i, Math.round(x.v * 100) / 100, x.lift ?? null]) } : null, drill: j.drill || null, kor: s.kor, off: snd.offset, spt: r.spt, ...(j.again?.coach ? { coach: j.again.coach } : {}), ...(j.again?.fix ? { fix: j.again.fix } : {}), ...(no ? { sure: 1 } : {}) });
@@ -46,10 +48,14 @@ async function measure(j: Job, say: (t: string, p: number) => void, stop: Stop):
 }
 /** Gives a result its place: in the history, in the practice time, and in the exercises. */
 async function settle(t: TakeRec, seconds: number, first: boolean): Promise<void> {
-  await saveTake(t); if (first) logSession('take', Math.max(20, seconds), t.title, { pid: t.pid, bpm: Math.round(t.bpm), ref: t.id }); if (t.drill) return;
-  const score = scoreOf({ id: t.pid, title: t.title, text: t.text, ts: t.ts } as PieceRec)!, open = drills.value.filter((d) => d.pid === t.pid && d.status !== 'done'), level = levelNow.value;
-  for (const d of drillsFor(t.fd || [], score, { pid: t.pid, aid: t.id, bpm: t.bpm, max: level === 'new' ? 4 : 5, level })) { const same = open.find((o) => o.kind === d.kind && o.from === d.from && (o.title === d.title || o.bars.join() === d.bars.join())); if (!same) await saveDrill(d); else await saveDrill({ ...same, aid: t.id, bars: [...new Set([...same.bars, ...d.bars])].sort((a, b) => a - b) }); }
+  const g = gradeNow(t); if (!t.drill) t.mk = markOf(t, myEar(), g); await saveTake(t); if (first) logSession('take', Math.max(20, seconds), t.title, { pid: t.pid, bpm: Math.round(t.bpm), ref: t.id }); if (t.drill) return;
+  // one open exercise for each criterion of a piece: a film that meets the criterion closes it, one that still misses it renews its reason, and nothing that was begun is lost
+  const open = drills.value.filter((d) => d.pid === t.pid && d.status !== 'done' && d.crit), level = levelNow.value, shut = new Set<string>();
+  for (const d of open) { const v = g.items.find((c) => c.id === d.crit)?.v; if (v != null && v >= MET && v > (d.was ?? 100)) { shut.add(d.id); await saveDrill({ ...d, status: 'done', met: v, aid: t.id }); } }
+  for (const d of setsFor(t, g, myEar(), { max: level === 'new' ? 3 : 4, level })) { const same = open.find((o) => o.crit === d.crit && !shut.has(o.id)); if (!same) await saveDrill(d); else if (!same.tries.length && (same.lvl || 1) === 1) await saveDrill({ ...d, id: same.id }); else await saveDrill({ ...same, aid: t.id, why: d.why }); }
 }
+/** A criterion at this value is met: its exercise is over. */
+const MET = 92;
 /** After a stop in the middle of an evaluation: what the sound had said is completed and stands in the history. A phone that stops twice in a row while the hands are looked at is spared that part from then on. */
 export async function mend(): Promise<{ title: string; take: TakeRec | null; again: string | null; off: boolean } | null> {
   const mark = (await db.get('kv', 'evaluating')) as Mark | null, half = takes.value.filter((t) => t.half); if (!mark && !half.length) return null;

@@ -1,9 +1,11 @@
 /* The click, told by the shapes of notes. One table says how each shape is written, and the same table says when it clicks:
    what is drawn under the score is what is heard. Pure: no sound and no drawing here. */
-import { type Meter, TPQ, barTicksOf } from './score.ts';
+import { type Measure, type Meter, type Performance, TPQ, barTicksOf } from './score.ts';
 
 /** One note or rest of a figure: when it begins and how long it lasts, in ticks, and how it is written. */
 export interface Fig { at: number; len: number; den: number; dots?: number; rest?: boolean; tup?: boolean }
+/** One of the shapes, or the notes of the piece themselves. */
+export type ClickId = ShapeId | 'mel';
 export type ShapeId = 'w' | 'hd' | 'h' | 'qd' | 'q' | 'e' | 's' | 't' | 'e3' | 're' | 'ess' | 'sse' | 'ses' | 'ds' | 'sd' | 'x1' | 'x2' | 'x3' | 'qe' | 'eq' | 'sic';
 interface Shape { ar: string; /** the notes of one beat, or the one long note */ fig: string; /** long: one note over a beat or more; even: fills any beat; mix: made for one length of beat */ kind: 'long' | 'even' | 'mix' }
 /** r is a rest, a full stop makes the note half as long again, brackets make three in the time of two. */
@@ -50,19 +52,35 @@ export function barFigs(m: Meter, id: ShapeId, limp = false): { span: number; gr
   const bar = barTicksOf(m), G = groupsOf(m, limp), L = LEN[id]; if (SHAPES[id].kind === 'long') { const span = Math.max(bar, L); return { span, groups: Array.from({ length: Math.max(1, Math.floor(span / L + 1e-6)) }, (_, i) => [{ ...FIGS[id][0], at: i * L }]) }; }
   let at = 0; return { span: bar, groups: G.map((g) => { const o = at; at += g; return beatFigs(id, g).map((f) => ({ ...f, at: f.at + o })); }) };
 }
-export interface Click { at: number; /** 2 the first of the bar, 1 a beat, 0 between the beats */ lvl: 0 | 1 | 2 }
+export interface Click { at: number; /** 2 the first of the bar, 1 the beginning of a note or a beat, 0 a beat inside a long note, or between the beats */ lvl: 0 | 1 | 2; /** a beat that passes while a long note is held */ held?: boolean }
 export interface Clicks { span: number; list: Click[] }
 const memo = new Map<string, Clicks>();
-/** When a shape clicks inside its bar, and how strongly. */
+/** When a shape clicks inside its bar, and how strongly. A long note is counted out: it is heard where it begins, and again, more softly, on every beat that it lasts. */
 export function clicksOf(m: Meter, id: ShapeId, limp = false): Clicks {
-  const key = m.join('/') + id + limp, had = memo.get(key); if (had) return had; const { span, groups } = barFigs(m, id, limp), G = groupsOf(m, limp), starts = new Set<number>(); let t = 0; for (const g of G) { starts.add(t); t += g; } const long = SHAPES[id].kind === 'long', bar = t;
-  const list = groups.flatMap((g) => { const first = g.find((f) => !f.rest); return g.filter((f) => !f.rest).map((f) => ({ at: f.at, lvl: (f.at === 0 ? 2 : long || starts.has(f.at % bar) || (g[0].rest && f === first) ? 1 : 0) as 0 | 1 | 2 })); });
+  const key = m.join('/') + id + limp, had = memo.get(key); if (had) return had; const { span, groups } = barFigs(m, id, limp), G = groupsOf(m, limp), starts = new Set<number>(); let t = 0; for (const g of G) { starts.add(t); t += g; } const long = SHAPES[id].kind === 'long', bar = t, u = unitOf(m, limp);
+  const list: Click[] = long ? groups.flatMap(([f]) => Array.from({ length: Math.max(1, Math.floor(f.len / u + 1e-6)) }, (_, i) => { const at = f.at + i * u; return { at, lvl: (at === 0 ? 2 : i === 0 || at % bar === 0 ? 1 : 0) as 0 | 1 | 2, ...(i ? { held: true } : {}) }; }))
+    : groups.flatMap((g) => { const first = g.find((f) => !f.rest); return g.filter((f) => !f.rest).map((f) => ({ at: f.at, lvl: (f.at === 0 ? 2 : starts.has(f.at % bar) || (g[0].rest && f === first) ? 1 : 0) as 0 | 1 | 2 })); });
   const out = { span, list }; memo.set(key, out); return out;
 }
-/** How many clicks, in words: counted in quarter notes, as the shapes are taught. */
+/** How many beats a shape lasts: a half note two, a whole note four, an eighth half of one. */
+export const beatsOf = (m: Meter, id: ShapeId, limp = false): number => LEN[id] / unitOf(m, limp);
+const PART: Record<number, string> = { 2: 'نصف', 3: 'ثلث', 4: 'ربع', 6: 'سدس', 8: 'ثُمن' };
+/** What is heard of a shape, in words: how many beats it is worth. */
 export function sayShape(m: Meter, id: ShapeId, limp = false): string {
-  const L = LEN[id], G = groupsOf(m, limp), n = (k: number) => (k === 1 ? 'نقرة' : k === 2 ? 'نقرتان' : k + ' نقرات'); if (SHAPES[id].kind === 'long') return 'نقرة كل ' + (id === 'qd' ? 'نوار منقوطة' : L === TPQ ? 'نوار' : L === 2 * TPQ ? 'نوارين' : L / TPQ + ' نوار');
-  if (G.some((g) => g !== G[0])) return id === 'e' ? 'نقرة كل كروش' : n(24 / L) + ' في كل كروش'; return n(beatFigs(id, G[0]).filter((f) => !f.rest).length) + ' في كل ' + (G[0] === 72 ? 'نوار منقوطة' : G[0] === 96 ? 'بلانش' : 'نوار');
+  const L = LEN[id], G = groupsOf(m, limp), u = unitOf(m, limp), v = L / u, n = (k: number) => (k === 1 ? 'نقرة' : k === 2 ? 'نقرتان' : k + ' نقرات'), unit = u === 72 ? 'النوار المنقوطة' : u === 96 ? 'البلانش' : u === 24 ? 'الكروش' : 'النوار';
+  if (SHAPES[id].kind !== 'mix' && v >= 1 && Number.isInteger(v)) return v === 1 ? 'نبضة واحدة' : (v === 2 ? 'نبضتان' : v + ' نبضات') + '، أولاها أقوى';
+  if (SHAPES[id].kind === 'even' && PART[1 / v]) return PART[1 / v] + ' نبضة: ' + n(1 / v) + ' في ' + unit; if (SHAPES[id].kind === 'long') return 'نقرة لكل ' + SHAPES[id].ar;
+  if (G.some((g) => g !== G[0])) return n(figsOf(SHAPES[id].fig).filter((f) => !f.rest).length) + ' في كل مجموعة'; return n(beatFigs(id, G[0]).filter((f) => !f.rest).length) + ' في ' + (G[0] === 72 ? 'النوار المنقوطة' : G[0] === 96 ? 'البلانش' : 'النوار');
+}
+/** The click that reads the score: loud where a note begins, soft on every beat that passes inside a long note or a rest. So each written note is heard with as many beats as it is worth. */
+export function noteClicks(p: Performance, limp: (m: Meter) => boolean = () => false): Click[] {
+  const out = new Map<number, 0 | 1 | 2>(); p.barTicks.forEach((t, i) => { const m = p.meters[i], end = p.barTicks[i + 1] ?? p.totalTicks, u = unitOf(m, limp(m)), gone = pickup(p.order[i], end - t, m); for (let k = Math.ceil(gone / u - 1e-6) * u; t + k - gone < end - 1e-6; k += u) out.set(t + k - gone, 0); });
+  const heads = new Set(p.barTicks.filter((t, i) => !pickup(p.order[i], (p.barTicks[i + 1] ?? p.totalTicks) - t, p.meters[i]))); for (const e of p.events) out.set(e.tick, heads.has(e.tick) ? 2 : 1); return [...out].sort((a, b) => a[0] - b[0]).map(([at, lvl]) => ({ at, lvl }));
+}
+/** The notes of a written bar as figures, gathered by its beats, for the line under the score. */
+export function figsOfBar(M: Measure, m: Meter, limp = false): Fig[][] {
+  const short = Math.max(0, barTicksOf(m) - M.ticks), G = groupsOf(m, limp), ends: number[] = []; let t = 0; for (const g of G) ends.push((t += g)); const out: Fig[][] = G.map(() => []); let at = M.ticks < barTicksOf(m) ? short : 0;
+  for (const n of M.notes) { if (!n.ticks) continue; const i = ends.findIndex((e) => at < e - 1e-6); (out[i < 0 ? G.length - 1 : i]).push({ at, len: n.ticks, den: n.den, ...(n.dots ? { dots: n.dots } : {}), ...(n.kind === 'r' ? { rest: true } : {}), ...(n.tup ? { tup: true } : {}) }); at += n.ticks; } return out.filter((g) => g.length);
 }
 /** The part of a full bar that a short first bar leaves out: a melody that begins before the bar falls on the last beats of the count. */
 export const pickup = (mi: number, len: number, m: Meter): number => (mi === 0 && len > 0 && len < barTicksOf(m) - 1 ? barTicksOf(m) - len : 0);

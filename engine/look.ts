@@ -25,7 +25,7 @@ const lim = (v: number, a: number, b: number) => Math.max(0, Math.min(1, (v - a)
 interface BarLoad { speed: number; leap: number; hand: number; cross: number; rhythm: number; signs: number; peak: number; big: number; trip: boolean; synco: boolean; total: number }
 const PART: { k: 'speed' | 'leap' | 'hand' | 'cross' | 'rhythm' | 'signs'; ar: string; w: number }[] = [{ k: 'speed', ar: 'كثافة النغمات', w: 0.36 }, { k: 'rhythm', ar: 'تعقيد الزمن', w: 0.17 }, { k: 'hand', ar: 'مواضع بعيدة على الزند', w: 0.16 }, { k: 'leap', ar: 'قفزات واسعة', w: 0.13 }, { k: 'cross', ar: 'تغيير الأوتار', w: 0.1 }, { k: 'signs', ar: 'علامات عارضة', w: 0.08 }];
 
-function loads(p: Piece, courses: Course[], a4: number): BarLoad[] {
+function loads(p: Piece, courses: Pick<Course, 'i' | 'ar' | 'freq'>[], a4: number): BarLoad[] {
   const spt = 60 / p.bpm / TPQ; return p.measures.map((m, mi) => {
     let t = 0; const N: { t: number; d: number; c: number; course: number; semis: number; sign: number; tup: boolean }[] = []; const beat = m.meter[1] === 8 && m.meter[0] % 3 === 0 && m.meter[0] > 3 ? 72 : (TPQ * 4) / m.meter[1] < TPQ ? TPQ / 2 : TPQ;
     m.notes.forEach((n) => { if (n.kind === 'n') { const c = writtenCents(n) + p.transpose * 100, pl = placeOf(c, courses, a4); N.push({ t, d: n.ticks, c, course: pl?.course ?? 0, semis: pl?.semis ?? 0, sign: (n.acc ?? 0) !== (p.key[n.step!] ?? 0) ? 1 : 0, tup: !!n.tup }); } t += n.ticks; });
@@ -37,6 +37,12 @@ function loads(p: Piece, courses: Course[], a4: number): BarLoad[] {
     return { ...L, peak, big, trip, synco, total: PART.reduce((s, q) => s + q.w * L[q.k], 0) };
   });
 }
+/** How hard a melody is, 0 to 100: its hardest quarter weighs more than the rest. */
+function pointsFrom(sorted: number[]): number { const q = Math.max(1, Math.ceil(sorted.length / 4)), mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0); return Math.round(100 * Math.min(1, (0.6 * mean(sorted.slice(0, q)) + 0.4 * mean(sorted)) * 1.45)); }
+/** The same for a piece that has no analysis kept with it, such as the sheet an old film was measured against. */
+export const pointsOf = (p: Piece, courses: Pick<Course, 'i' | 'ar' | 'freq'>[], a4 = 440): number => pointsFrom(loads(p, courses, a4).filter((_, i) => p.measures[i].notes.some((n) => n.kind === 'n')).map((b) => b.total).sort((a, b) => b - a));
+/** The borders between the five difficulties of a piece. The five levels of the player stand on the same ones. */
+export const BORDERS = [0, 16, 31, 47, 64], hardAt = (points: number): Look['level'] => (points < BORDERS[1] ? 1 : points < BORDERS[2] ? 2 : points < BORDERS[3] ? 3 : points < BORDERS[4] ? 4 : 5);
 /** Where the strong beats of an uneven meter fall, read from the long notes: 7/8 as 3+2+2 or 2+2+3, 10/8 as 3+2+2+3... */
 export function groupsOf(p: Piece): number[] {
   const [n, d] = p.meter; if (d !== 8 || n % 3 === 0) return []; const opts: number[][] = []; const go = (left: number, a: number[]) => { if (!left) { opts.push(a); return; } for (const k of [2, 3]) if (left >= k) go(left - k, [...a, k]); }; go(n, []); if (!opts.length) return []; const W = new Float64Array(n * 2), bt = barTicksOf(p.meter);
@@ -47,7 +53,7 @@ export function groupsOf(p: Piece): number[] {
 export function startTempo(l: Pick<Look, 'dense' | 'bpm'>, level: 'new' | 'mid' | 'adv'): number { const ease = { new: 2.8, mid: 4.6, adv: 7 }[level], t = Math.min(l.bpm * 0.85, l.dense > ease ? (l.bpm * ease) / l.dense : l.bpm * 0.85); return Math.max(40, Math.min(l.bpm, Math.round(t / 5) * 5)); }
 
 export function look(p: Piece, o: { courses: Course[]; a4?: number; regions?: Region[]; key: string }): Look {
-  const B = loads(p, o.courses, o.a4 ?? 440), tot = B.map((b) => b.total), full = B.filter((_, i) => p.measures[i].notes.some((n) => n.kind === 'n')), sorted = full.map((b) => b.total).sort((a, b) => b - a), q = Math.max(1, Math.ceil(sorted.length / 4)), mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0), raw = 0.6 * mean(sorted.slice(0, q)) + 0.4 * mean(sorted), points = Math.round(100 * Math.min(1, raw * 1.45)), level = (points < 16 ? 1 : points < 31 ? 2 : points < 47 ? 3 : points < 64 ? 4 : 5) as Look['level'];
+  const B = loads(p, o.courses, o.a4 ?? 440), tot = B.map((b) => b.total), full = B.filter((_, i) => p.measures[i].notes.some((n) => n.kind === 'n')), sorted = full.map((b) => b.total).sort((a, b) => b - a), q = Math.max(1, Math.ceil(sorted.length / 4)), mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0), points = pointsFrom(sorted), level = hardAt(points);
   const once = performance(p, { mode: 'once' }), all = performance(p), secs = (all.totalTicks / TPQ) * (60 / p.bpm), ns = once.events, C = ns.map((e) => e.cents), lo = ns[C.indexOf(Math.min(...C))], hi = ns[C.indexOf(Math.max(...C))];
   // maqam: what the sheet says, else what the notes say
   let maqam: Look['maqam'] = null; const said = maqamByName(p.maqam || ''), g = (said && judgePiece(p, { id: said.id })) || judgePiece(p); if (g) maqam = { id: said ? said.id : g.id, ar: said ? said.ar : g.ar, tonic: tonicKey(g.tonic), tonicAr: g.on, sure: !!said || g.level === 'sure' || g.level === 'likely', from: said ? 'sheet' : 'notes', p: Math.round(100 * g.p) / 100, level: g.level, root: g.rootAr, rootSure: g.lRoot === 'sure' };

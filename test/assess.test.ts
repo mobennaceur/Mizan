@@ -30,6 +30,10 @@ for (const [name, o] of [['with a metronome', { click: true }], ['without any re
   assert.ok(s.t95 < (o.drum ? 18 : 14), 'onset p95 ' + s.t95); // a drum struck a few thousandths before the note hides part of its attack
   assert.ok(s.c90 < 4, 'cents p90 ' + s.c90);
 });
+// strokes that come up as slowly as those of a real oud: every fault is still found, and only the moment of a soft upward stroke over a string that rings is read later
+for (const [name, o] of [['with a metronome', { click: true }], ['without any reference', {}], ['over a darbuka', { drum: true }], ['fast, 130', { bpm: 130 }]] as [string, any][]) test('the same with the oud that the app plays today: ' + name, async () => {
+  const s = await score({ missP: 0.06, wrongP: 0.06, extraP: 0.1, now: true, ...o }, [1, 2, 3]); assert.ok(s.missOk >= s.missNo * 4, 'missing ' + s.missOk + '/' + (s.missOk + s.missNo)); assert.ok(s.wrongOk >= 5 && s.wrongNo === 0, 'wrong ' + s.wrongOk + ', ' + s.wrongNo + ' not found'); assert.equal(s.wrongFalse, 0); assert.ok(s.missFalse <= 2, 'false missing ' + s.missFalse); assert.ok(s.exFalse <= 2, 'false extra ' + s.exFalse); assert.ok(s.exNo <= 1, 'extras not found ' + s.exNo); assert.ok(s.t95 < 22, 'onset p95 ' + s.t95); assert.ok(s.c90 < 5, 'cents p90 ' + s.c90);
+});
 test('over a rhythm as loud as the oud: strokes under a dum are still heard, and no drum is taken for a mistake', async () => {
   let notes = 0, missT = 0, missOk = 0, wrT = 0, wrOk = 0; for (const [k, id] of ['baladi', 'saidi', 'tn_fazzani', 'samai_thaqil'].entries()) {
     const q = rhythmById(id)!, p = randomPiece(41 + k, 10), perf = performance(p), s = simulate(perf, { bpm: 90, seed: 71 + k, missP: 0.05, wrongP: 0.05, extraP: 0.06, jitter: 0.01 }), y = Float32Array.from(s.y), r = renderRhythm(q, fromQuarterBpm(q, 90), 40, s.fs, { human: true }), loud = (a: Float32Array) => Math.sqrt(a.reduce((m, v) => m + v * v, 0) / a.length), g = loud(y) / loud(r);
