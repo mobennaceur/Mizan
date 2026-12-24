@@ -7,7 +7,8 @@ self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => P
 self.addEventListener('message', (e) => { if (e.data === 'sounds') e.waitUntil(sounds()); });
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.includes('/v1/')) return;
-  if (e.request.mode === 'navigate') { e.respondWith(caches.match('./', { ignoreSearch: true }).then((h) => h || fetch(e.request))); return; }
+  // the app has one address. Any other one is a file, or a slip of the hand: it is fetched, and without a connection it leads back to the app, never to a page that has nothing to show
+  if (e.request.mode === 'navigate') { const home = new URL('./', location.href).pathname; e.respondWith(u.pathname === home || u.pathname === home + 'index.html' ? caches.match('./', { ignoreSearch: true }).then((h) => h || fetch(e.request)) : fetch(e.request).catch(() => Response.redirect(home, 302))); return; }
   // the hand tracker is large: it is fetched the first time a film is examined, then kept
   if (u.pathname.includes('/vision/')) { e.respondWith(caches.open('mizan-vision').then(async (c) => { const h = await c.match(e.request); if (h) return h; const r = await fetch(e.request); if (r.ok) c.put(e.request, r.clone()); return r; })); return; }
   if (u.pathname.includes('/piano/')) { e.respondWith(caches.open(SOUNDS).then(async (c) => { const h = await c.match(e.request); if (h) return h; const r = await fetch(e.request); if (r.ok) c.put(e.request, r.clone()); return r; })); return; }
