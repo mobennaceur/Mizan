@@ -85,6 +85,30 @@ final class Install: XCTestCase {
     for k in 0..<4 { let ask = find(home, ["Allow", "OK"], 3) ?? find(web, ["Allow", "OK"], 2); if let ask { shot("microphone-\(k)"); if place(ask) != nil { ask.tap() }; rest(1.5) } else { break } }
     rest(4); shot("tuner"); let on = web.webViews.buttons.matching(NSPredicate(format: "label CONTAINS %@", "أوقف")).firstMatch.exists; say(on ? "the tuner listens" : "the tuner: " + web.webViews.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
   }
+  /// What becomes of an installed page when it gives a file away, opens a window or goes back quickly.
+  func testLeave() throws {
+    continueAfterFailure = true
+    open(""); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 150)); rest(2); closeTip()
+    guard let add = follow(["Share", "Add to Home Screen", "Add"], "en", "") else { return }; add.tap(); rest(4)
+    let icon = home.icons["ميزان"]; if !icon.waitForExistence(timeout: 6) { XCUIDevice.shared.press(.home); rest(2); home.swipeLeft(); rest(1) }
+    guard icon.waitForExistence(timeout: 8) else { shot("no-icon"); XCTFail("no icon"); return }; icon.tap(); rest(6); shot("installed")
+    let names = ["01 link wav", "02 link zip", "03 link txt", "04 share now", "05 share after 3", "06 share after 8", "07 kinds", "10 back now go", "11 back twice", "12 many", "08 window", "09 blank", "13 same tab"]
+    func ok() -> Bool { let b = web.webViews.buttons["07 kinds"].firstMatch; return b.exists && b.isHittable }
+    func state() -> String { let t = web.webViews.staticTexts.allElementsBoundByIndex.prefix(6).map(\.label).joined(separator: " | "); return String(t.prefix(260)) }
+    func outside() -> String { [("web", web), ("home", home)].map { (n, a) in n + ": " + a.buttons.allElementsBoundByIndex.prefix(24).map { "\($0.label)/\($0.identifier)\($0.isHittable ? "*" : "")" }.joined(separator: ", ") }.joined(separator: " || ") }
+    for n in names {
+      guard within(20, ok) else { say("LEAVE \(n): the page is not there; " + outside()); web.terminate(); rest(2); _ = openIcon(); rest(5); continue }
+      let b = web.webViews.buttons[n].firstMatch; guard touch(web, b, 6) else { say("LEAVE \(n): cannot be touched"); continue }
+      rest(n.contains("after 8") ? 13 : n.contains("after 3") ? 8 : 6); shot(n.replacingOccurrences(of: " ", with: "-")); say("LEAVE \(n): page free \(ok()); says: \(state())")
+      if !ok() {
+        say("LEAVE \(n): around it " + outside()); var done = false
+        for w in ["Close", "Done", "Cancel", "xmark", "Back", "header.closeButton"] { for a in [web, home] { let x = a.buttons[w].firstMatch; if x.exists && x.isHittable { say("LEAVE \(n): touched \(w)"); x.tap(); rest(3); if ok() { done = true } }; if done { break } }; if done { break } }
+        if !done { let edge = web.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.5)); edge.press(forDuration: 0.05, thenDragTo: web.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))); rest(2); say("LEAVE \(n): after the swipe from the edge free \(ok())"); done = ok() }
+        if !done { web.swipeDown(); rest(2); done = ok(); say("LEAVE \(n): after a swipe down free \(done)") }
+        shot(n.prefix(2) + "-end"); if !done { tree(web, "stuck-" + n.prefix(2)); say("LEAVE \(n): STUCK, only closing the app helps"); web.terminate(); rest(2); _ = openIcon(); rest(5); say("LEAVE \(n): after opening again: \(state())") } else { say("LEAVE \(n): free again; says: \(state())") }
+      }
+    }
+  }
   /// The entrance: a name, a login and a password, the recovery code, then the first page.
   /// A part of the page whose name holds these words; names of rows carry their second line too.
   func with(_ app: XCUIApplication, _ words: String) -> XCUIElement { app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND (elementType == %d OR elementType == %d OR elementType == %d)", words, XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.switch.rawValue, XCUIElement.ElementType.link.rawValue)).firstMatch }

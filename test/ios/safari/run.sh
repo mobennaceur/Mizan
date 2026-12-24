@@ -24,6 +24,7 @@ for t in json.load(open(m)) if os.path.exists(m) else []:
 PY
   rm -rf "$OUT/x"
 }
+[ -n "$ONLY" ] && { one leave "$ONLY"; ls "$OUT/safari"; exit $rc; }
 one main testInstall
 for L in "$@"; do # the same phone in another language
   xcrun simctl spawn "$ID" defaults write -g AppleLanguages -array "$L"; xcrun simctl spawn "$ID" defaults write -g AppleLocale -string "$([ "$L" = ar ] && echo ar_TN || echo "${L}_FR")"; xcrun simctl shutdown "$ID"; xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b | tail -1; one "$L" testWords
