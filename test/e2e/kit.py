@@ -23,7 +23,7 @@ class Phone:
         s.pg=s.c.new_page()
         if s.claude: s.pg.add_init_script('window.__CFG='+json.dumps(s.cfg)+';'+STUB)
         s.pg.add_init_script(EAR); s.pg.add_init_script(WATCH)
-        s.pg.on('pageerror',lambda e: s.errs.append(str(e)[:500])); s.pg.on('console',lambda m: (s.errs if m.type=='error' and not any(x in m.text for x in ('WebGL: context lost','active WebGL contexts','loseContext')) else s.said).append('C '+m.text[:300]) if m.type in ('error','warning') else None); return s.pg
+        s.pg.on('pageerror',lambda e: s.errs.append(str(e)[:500])); s.pg.on('console',lambda m: (s.errs if m.type=='error' and not any(x in m.text for x in ('WebGL: context lost','active WebGL contexts','loseContext')) else s.said).append('C '+m.text[:300]+(' @ '+(m.location.get('url') or '')[:90]+' on '+s.pg.url.split('#')[-1][:40] if m.type=='error' else '')) if m.type in ('error','warning') else None); return s.pg
     def enter(s,name='سامي',login='sami',pw='oud-2026-test',tick=True):
         """Makes an account at the entrance, as a person does the first time. Returns the recovery code."""
         pg=s.pg; pg.wait_for_selector('.gform'); pg.wait_for_timeout(250); b=pg.get_by_role('button',name='أكمل داخل المتصفح')
