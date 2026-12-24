@@ -187,7 +187,7 @@ export async function assess(pcm: Float32Array, sr: number, perf: Performance, o
   // ---- plucks nobody wrote
   const extras: Extra[] = [], t0 = at[firstI] - 0.05, t1 = at[lastI] + 0.35;
   pl.forEach((p, j) => {
-    if (used.has(j) || p.t < t0 || p.t > t1 || p.rise < (p.tone > 0.9 && p.harm > 0.75 && p.conf > 0.4 ? 6 : 8) || p.conf < 0.2 || p.level < lvMed - 13) return; // a clear string needs a smaller jump in loudness
+    if (used.has(j) || p.t < t0 || p.t > t1 || p.rise < (p.conf > 0.4 && ((p.tone > 0.9 && p.harm > 0.75) || (p.tone > 0.8 && p.harm > 0.9)) ? 6 : 8) || p.conf < 0.2 || p.level < lvMed - 13) return; // a clear string needs a smaller jump in loudness
     if ((p.harm < 0.75 && p.tone < 0.7) || p.tone < 0.15 || p.fresh < frRef - 22) return; // nothing was written here, so the string itself must be beyond doubt: a drum over a ringing string is not a stroke
     let a = -1; for (let i = 0; i < N; i++) if (notes[i].t != null && notes[i].t! <= p.t + 0.02) a = i; if (a < 0) return;
     if (Math.abs(p.t - notes[a].t!) < 0.09 || (a + 1 < N && notes[a + 1].t != null && Math.abs(notes[a + 1].t! - p.t) < 0.09)) return;
