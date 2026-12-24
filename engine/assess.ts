@@ -8,7 +8,7 @@ export type Conf = 'high' | 'mid' | 'low';
 export interface NoteGrade {
   i: number; bar: number; pass: number; mi: number; ni: number; name: string; step: Step; oct: number; acc: Acc; tick: number; dur: number; cents: number; cont: { mi: number; ni: number }[]; pick: 'd' | 'u' | null;
   te: number; t: number | null; dev: number | null; miss: boolean; wrong: boolean; unplayed: boolean; heard: string; heardOff: number;
-  rise: number; ev: number; conf: Conf; rel: number | null; lead: number | null; hold: number | null; level: number | null;
+  rise: number; ev: number; conf: Conf; rel: number | null; lead: number | null; hold: number | null; level: number | null; /** how fast the note dies while it is held, in dB a second: a string that is not pressed down dies much faster than its neighbours */ fall?: number | null;
   lt: number; lp: number | null; lh: number | null; lc: number; cap: boolean;
 }
 export interface Extra { t: number; name: string; cents: number; after: number; same: boolean; rise: number }
@@ -172,6 +172,8 @@ export async function assess(pcm: Float32Array, sr: number, perf: Performance, o
     const seg = Array.from(totS.subarray(fr(at[i] + 0.05), Math.max(fr(at[i] + 0.05) + 1, fr(at[i] + 0.25)))).sort((a, b) => a - b), ref = seg[Math.floor(0.9 * (seg.length - 1))] || 0, kE = fr(at[i + 1] - 0.03), k0 = fr(at[i] + 0.1);
     X.lead = 0; if (kE <= k0) continue; const gone = (k: number) => Cm[ky][k] > Cm[kx][k] + 3 && totS[k] > 0.1 * ref; if (!gone(kE)) continue; let k = kE; while (k > k0 && gone(k - 1)) k--; X.lead = Math.max(0, (at[i + 1] - k * STEP) * 1000);
   }
+  // ---- how long the string sings while the finger holds it: the fall of its own partials from sixty thousandths after the stroke to the next stroke, three tenths at the most
+  for (let i = 0; i < N; i++) { const X = notes[i]; X.fall = null; if (X.miss || X.wrong || X.unplayed) continue; const b = Math.min(at[i] + 0.36, end(i) - 0.035), a = at[i] + 0.06, s = Cm[pk[i]], f0 = Math.round(a / STEP), f1 = Math.min(s.length - 1, Math.round(b / STEP)), n = f1 - f0 + 1; if (n < 13) continue; let sx = 0, sy = 0, sxx = 0, sxy = 0; for (let f = f0; f <= f1; f++) { const x = (f - f0) * STEP; sx += x; sy += s[f]; sxx += x * x; sxy += x * s[f]; } X.fall = Math.round(-(n * sxy - sx * sy) / (n * sxx - sx * sx)); }
   // ---- grades
   say('التقييم', 0.92); await pause();
   const dv = notes.filter((n) => n.t != null && !n.unplayed).map((n) => (n.t! - n.te) * 1000), bias = grid ? 0 : dv.length ? median(dv) : 0;
@@ -185,7 +187,7 @@ export async function assess(pcm: Float32Array, sr: number, perf: Performance, o
   // ---- plucks nobody wrote
   const extras: Extra[] = [], t0 = at[firstI] - 0.05, t1 = at[lastI] + 0.35;
   pl.forEach((p, j) => {
-    if (used.has(j) || p.t < t0 || p.t > t1 || p.rise < (p.tone > 0.9 && p.harm > 0.75 && p.conf > 0.4 ? 6 : 8) || p.conf < 0.2 || p.level < lvMed - 13) return; // a clear string needs a smaller jump in loudness
+    if (used.has(j) || p.t < t0 || p.t > t1 || p.rise < (p.conf > 0.4 && ((p.tone > 0.9 && p.harm > 0.75) || (p.tone > 0.8 && p.harm > 0.9)) ? 6 : 8) || p.conf < 0.2 || p.level < lvMed - 13) return; // a clear string needs a smaller jump in loudness
     if ((p.harm < 0.75 && p.tone < 0.7) || p.tone < 0.15 || p.fresh < frRef - 22) return; // nothing was written here, so the string itself must be beyond doubt: a drum over a ringing string is not a stroke
     let a = -1; for (let i = 0; i < N; i++) if (notes[i].t != null && notes[i].t! <= p.t + 0.02) a = i; if (a < 0) return;
     if (Math.abs(p.t - notes[a].t!) < 0.09 || (a + 1 < N && notes[a + 1].t != null && Math.abs(notes[a + 1].t! - p.t) < 0.09)) return;

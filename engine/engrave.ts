@@ -129,7 +129,6 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
 
   /* ----- drawing state ----- */
   const out: string[] = [];
-  const ties: any[] = [];
   const boxes: NoteBox[] = [], systems: SystemBox[] = [];
   let Y = 0.7 * sp, mark: Engraving['mark'];
   const labelsH = 2.7 * sp;

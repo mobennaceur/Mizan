@@ -1,7 +1,7 @@
 /* The plan of the week and of today, the goals, and the levels in each maqam: always computed from what the archive holds. */
 import { computed } from '@preact/signals';
 import { counted, curPiece, drills, ear, goals, pieceById, pieces, plan, scoreOf, sessions, setGoals, setPlan, setWeek, settings, takes, week } from './store.ts';
-import { alien } from '../engine/progress.ts';
+import { alien, totalOf } from '../engine/progress.ts';
 import { ability, factsOf, levelNow } from './look.ts';
 import { newId } from './data/db.ts';
 import { type Aim, type DayPlan, type PlanInput, type PlanStep, dailyPlan, mondayOf, proofOf, todayOf, weekPlan } from '../engine/plan.ts';
@@ -11,7 +11,7 @@ import { maqamInfo } from '../engine/maqam.ts';
 import { go } from './nav.ts';
 
 export const day0 = (t = Date.now()) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
-export const levels = computed(() => maqamLevels(counted.value, ear.value)), again = computed(() => recurring(counted.value));
+export const levels = computed(() => maqamLevels(counted.value, [])), again = computed(() => recurring(counted.value));
 export const weakMaqam = () => { const l = levels.value.filter((x) => x.score < 88).sort((a, b) => a.score - b.score)[0], m = l && maqamInfo(l.id); return m ? { id: m.id, ar: m.ar } : null; };
 /** Exercises drawn from a take of another piece are not put into the plan. */
 const fit = () => { const off = new Set(takes.value.filter((t) => alien(t)).map((t) => t.id)); return off.size ? drills.value.filter((d) => !d.aid || !off.has(d.aid)) : drills.value; };
@@ -40,6 +40,6 @@ export function checkGoals(): Goal[] { const r = settle(goals.value, archive());
 /* ---------- what to learn next ---------- */
 /** Pieces of the library that stand just above what the player has mastered, or that serve the maqam he is working on. */
 export function suggestPieces(): { p: (typeof pieces.value)[number]; level: number; why: string }[] {
-  const best = (id: string) => Math.max(0, ...counted.value.filter((t) => t.pid === id && !t.drill).map((t) => t.sm.score)), L = pieces.value.map((p) => ({ p, f: factsOf(p), b: best(p.id) })).filter((x) => x.f.l), can = Math.max(12, ability.value?.points || 0, ability.value?.n ? ability.value.top.points * 0.9 : 0), wm = weakMaqam()?.id;
+  const best = (id: string) => Math.max(0, ...counted.value.filter((t) => t.pid === id && !t.drill).map((t) => totalOf(t))), L = pieces.value.map((p) => ({ p, f: factsOf(p), b: best(p.id) })).filter((x) => x.f.l), can = Math.max(12, ability.value?.points || 0, ability.value?.n ? ability.value.top.points * 0.9 : 0), wm = weakMaqam()?.id;
   return L.filter((x) => x.b < 85 && x.p.id !== curPiece.value && x.f.l!.points <= can + 22).map((x) => ({ p: x.p, level: x.f.level, same: x.f.maqam?.id === wm, d: Math.abs(x.f.l!.points - (can + 6)), b: x.b })).sort((a, b) => Number(b.same) - Number(a.same) || a.d - b.d).slice(0, 3).map((x) => ({ p: x.p, level: x.level, why: x.same ? 'من المقام الذي يحتاج إلى عمل أكثر عندك.' : x.b ? 'أفضل نتيجة فيها ' + x.b + '، وهي في حدود ما تتقنه.' : 'أصعب قليلاً مما أتقنته، ولم تُقيّمها بعد.' }));
 }

@@ -68,3 +68,12 @@ def onsets(y,sr,thr=9,gap=0.05,band=None):
             while j<i+4 and e[j]<e[i:i+4].max()-6: j+=1
             out.append(j*0.001)
     return np.array(out)
+THREAD=open(os.path.join(ROOT,'test/e2e/thread.js'),encoding='utf-8').read()
+def beatsheard(pg):
+    """The beats that left the app since __hearThread(), taken on the sound thread: each with its moment on the sound clock and its strength, and how early the page asked for its sounds."""
+    from scipy.signal import butter, sosfilt
+    r=pg.evaluate("()=>window.__takeThread()"); y=np.frombuffer(base64.b64decode(r['b64']),np.float32).astype(float); sr=r['sr']; z=sosfilt(butter(4,[600,5000],'bandpass',fs=sr,output='sos'),y); H=max(1,int(sr*.0005)); n=len(z)//H; e=np.sqrt((z[:n*H].reshape(n,H)**2).mean(1))+1e-7; top=np.percentile(e,99.9); L=[]; i=12
+    while i<n-12:
+        if e[i]>top*.02 and e[i:i+6].max()>4*e[i-12:i].max(): k=i*H; L.append(((r['at'][k//4096]+k%4096)/sr,20*np.log10(e[i:i+24].max()))); i+=60
+        else: i+=1
+    return L,[a for _,a in r['ask']]

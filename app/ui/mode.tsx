@@ -6,7 +6,7 @@ import { type Told, SayrView, legColor } from './sayr.tsx';
 import { go } from '../nav.ts';
 import { AR_ACC, AR_STEP } from '../../engine/score.ts';
 import { ARCHIVE, FAMILIES, MAQAMS, SOURCES, type Tonic, distance, maqamInfo, tonicKey, tonicsFor } from '../../engine/maqam.ts';
-import { type Level, type Verdict, LEVEL_AR, clock } from '../../engine/verdict.ts';
+import { type Level, type Verdict, LEVEL_AR } from '../../engine/verdict.ts';
 import { stepsOf } from '../../engine/sayr.ts';
 
 export const LV: Record<Level, string> = { sure: 'ok', likely: 'gold', maybe: 'mid', open: 'bad' };

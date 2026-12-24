@@ -23,8 +23,8 @@ export const defaultMetro = (): MetroConfig => ({ bpm: 80, beats: 4, unit: 4, ac
 /** The shape in use: the one chosen when it goes into this bar, else what the older number of parts meant for this unit. */
 export function metroShape(c: Pick<MetroConfig, 'beats' | 'unit' | 'sub' | 'shape'>): ShapeId { if (c.shape && fits([c.beats, c.unit], c.shape as ShapeId)) return c.shape as ShapeId; return (({ 2: ['h', 'q', 'e3', 'e'], 4: ['q', 'e', 'e3', 's'], 8: ['e', 's', 's', 't'] } as Record<number, ShapeId[]>)[c.unit] || ['q', 'e', 'e3', 's'])[(c.sub || 1) - 1]; }
 /** What happens inside one beat of the bar: where, whether it clicks, and whether it is a beat of its own. The beat itself is always there, silent when the shape passes over it. */
-export function cellsOf(c: MetroConfig, bar: number, beat: number): { f: number; hit: boolean; lvl: 0 | 1 | 2 }[] {
-  const u = 192 / c.unit, { span, list } = clicksOf([c.beats, c.unit], metroShape(c)), q = ((((bar * c.beats + beat) * u) % span) + span) % span, own = list.filter((h) => h.at >= q - 1e-6 && h.at < q + u - 1e-6).map((h) => ({ f: (h.at - q) / u, hit: true, lvl: h.lvl })); if (c.shuffle && own.length === 2 && Math.abs(own[1].f - 0.5) < 1e-6) own[1].f = 2 / 3;
+export function cellsOf(c: MetroConfig, bar: number, beat: number): { f: number; hit: boolean; lvl: 0 | 1 | 2; held?: boolean }[] {
+  const u = 192 / c.unit, { span, list } = clicksOf([c.beats, c.unit], metroShape(c)), q = ((((bar * c.beats + beat) * u) % span) + span) % span, own = list.filter((h) => h.at >= q - 1e-6 && h.at < q + u - 1e-6).map((h) => ({ f: (h.at - q) / u, hit: true, lvl: h.lvl, held: h.held })); if (c.shuffle && own.length === 2 && Math.abs(own[1].f - 0.5) < 1e-6) own[1].f = 2 / 3;
   return own.length && own[0].f < 1e-6 ? own : [{ f: 0, hit: false, lvl: 0 }, ...own];
 }
 export interface Tick { t: number; dur: number; bar: number; beat: number; sub: number; level: 0 | 1 | 2; silent: boolean; countIn: boolean; bpm: number }
@@ -37,10 +37,10 @@ export class BeatClock {
   /** Sets the tempo from outside: the ramp, if any, goes on from here. */
   setBpm(b: number) { this.cfg.bpm = clampBpm(b); this.bpm = this.cfg.bpm; }
   next(): Tick {
-    const c = this.cfg, beatDur = 60 / this.bpm, count = this.bar < 0, L = count ? [{ f: 0, hit: true, lvl: 1 as const }] : cellsOf(c, this.bar, this.beat), k = Math.min(this.sub, L.length - 1), x = L[k], end = L[k + 1]?.f ?? 1, acc = count ? (this.beat === 0 ? 3 : 2) : c.accents[this.beat] ?? 2; // the count-in falls on the beats only
+    const c = this.cfg, beatDur = 60 / this.bpm, count = this.bar < 0, L = count ? [{ f: 0, hit: true, lvl: 1 as const, held: false }] : cellsOf(c, this.bar, this.beat), k = Math.min(this.sub, L.length - 1), x = L[k], end = L[k + 1]?.f ?? 1, acc = count ? (this.beat === 0 ? 3 : 2) : c.accents[this.beat] ?? 2; // the count-in falls on the beats only
     const tick: Tick = {
       t: this.beatStart + x.f * beatDur, dur: (end - x.f) * beatDur, bar: this.bar, beat: this.beat, sub: k,
-      level: x.f > 0 ? (x.lvl ? 1 : 0) : acc === 3 ? 2 : acc === 1 ? 0 : 1, silent: !x.hit || (x.f === 0 && acc === 0), countIn: count, bpm: this.bpm,
+      level: x.f > 0 ? (x.lvl ? 1 : 0) : acc === 3 ? (x.held && this.beat === 0 ? 1 : 2) : acc === 1 || x.held ? 0 : 1, /* a beat inside a long note is softer than its beginning, unless the player has made it a strong one */ silent: !x.hit || (x.f === 0 && acc === 0), countIn: count, bpm: this.bpm,
     };
     this.sub = k + 1;
     if (this.sub >= L.length) {

@@ -30,8 +30,8 @@ jobs:
           cd build/shots 2>/dev/null || exit 0
           for f in *.png; do [ -e "$f" ] && sips -Z 1000 "$f" > /dev/null; done
           cp ../selfcheck*.json . || true
-          git init -q -b screens && git add . && git -c user.name=build -c user.email=build@users.noreply.github.com commit -q -m "Pictures from the simulated iPhone, ${{ github.sha }}"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" screens
+          git init -q -b screens-probe && git add . && git -c user.name=build -c user.email=build@users.noreply.github.com commit -q -m "Pictures from the simulated iPhone, ${{ github.sha }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" screens-probe
       - name: Build for iPhone, not signed
         run: |
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/dev CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} build | tee build/device.log | tail -40

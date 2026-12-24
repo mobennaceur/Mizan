@@ -1,7 +1,7 @@
 /* The answer to "which maqam is it", with the way that leads to it: the resting note and what shows it, the root jins as it was measured, the path through the
    ajnas, what speaks for the maqam and against it, the maqamat that remain possible and the note that would decide, and the places that stay in doubt.
    The player can set the resting note or the maqam by hand; everything is then worked out again from that. */
-import { type Tonic, type MaqamInfo, NAMED, ORD, distance, jinsById, maqamInfo, opensAr, opensOf, tonicKey, tonicsFor } from './maqam.ts';
+import { type Tonic, type MaqamInfo, NAMED, ORD, distance, jinsById, opensAr, opensOf, tonicKey, tonicsFor } from './maqam.ts';
 import { type Piece, type Step, type Acc, AR_ACC, AR_STEP, STEP_SEMI, TPQ, performance } from './score.ts';
 import { type Cand, type Leg, type Tone, COMMON, KINDS, formOf, gap, mod, pathOf, stray, restOf, tonics, weigh } from './mode.ts';
 

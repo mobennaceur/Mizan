@@ -1,8 +1,9 @@
 /* The library: every piece with what is known about it, found by name, maqam, difficulty or tempo, and put in the player's own lists. */
+import { totalOf } from '../../engine/progress.ts';
 import { useEffect } from 'preact/hooks';
 import { effect, signal } from '@preact/signals';
 import { Bar, Btn, Empty, Find, Head, Icon, Pick, Scroll, Sec, Seg, Tap, arrows, ask, closeSheet, count, cx, menu, openSheet, toast } from '../ui/kit.tsx';
-import { type PieceRec, addPiece, counted, editPiece, lists, named, pieceById, pieces, removePiece, savePiece, removeSource, scoreOf, sessions, setCur, setLists, sources, takes } from '../store.ts';
+import { type PieceRec, addPiece, counted, editPiece, lists, named, pieceById, pieces, removePiece, savePiece, removeSource, scoreOf, sessions, setCur, setLists, sources } from '../store.ts';
 import { newId } from '../data/db.ts';
 import { factsOf } from '../look.ts';
 import { Cover } from './home.tsx';
@@ -31,7 +32,7 @@ interface Filter { q: string; list: string; maq: string; level: number; pace: Pa
 /** Kept while the app is open, so coming back from a piece finds the library as it was. */
 const flt = signal<Filter>(NONE), set = (p: Partial<Filter>) => { flt.value = { ...flt.value, ...p }; };
 const norm = (s: string) => s.replace(/[أإآ]/g, 'ا').replace(/[ًٌٍَُِّْ]/g, '').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
-export const bestOf = (id: string) => { const t = counted.value.filter((x) => x.pid === id && !x.drill); return t.length ? Math.max(...t.map((x) => x.sm.score)) : null; };
+export const bestOf = (id: string) => { const t = counted.value.filter((x) => x.pid === id && !x.drill); return t.length ? Math.max(...t.map((x) => totalOf(x))) : null; };
 const rowOf = (p: PieceRec) => { const f = factsOf(p), s = scoreOf(p); return { p, s, f, best: bestOf(p.id), pace: paceOf(s?.bpm || 90, f.l?.rate || 0), played: sessions.value.find((x) => x.pid === p.id)?.ts || 0 }; };
 const nameList = (now: string, done: (v: string) => void, title: string) => { let v = now; const ok = (e?: Event) => { e?.preventDefault(); const t = v.replace(/\s+/g, ' ').trim().slice(0, 40); if (t) { closeSheet(); done(t); } }; openSheet(title, () => <form class="stack" onSubmit={ok}><input class="ta" aria-label="اسم القائمة" defaultValue={now} maxLength={40} enterKeyHint="done" placeholder="مثلاً: وصلة الراست" onInput={(e) => { v = e.currentTarget.value; }} /><Btn kind="main" wide onClick={() => ok()}>احفظ</Btn></form>); };
 export const newList = (after?: (id: string) => void) => nameList('', (name) => { const id = newId('l'); setLists([...lists.value, { id, name, ts: Date.now() }]); after?.(id); }, 'قائمة جديدة');

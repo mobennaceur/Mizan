@@ -7,7 +7,7 @@ export const where = { worker: false };
 /** The work was called off by the player. */
 export class Stopped extends Error { constructor() { super('stopped'); this.name = 'AbortError'; } }
 /** So long a thread may say nothing, in seconds during which the app is on show. Work that reports its progress starts the count again with each report. */
-const PATIENCE: Record<string, number> = { sounds: 45, metro: 60, loop: 60, track: 240, pattern: 60, sheet: 120, face: 90, read: 150, assess: 150, hear: 150, ring: 120 }, HELLO = 25;
+const PATIENCE: Record<string, number> = { sounds: 45, answer: 45, metro: 60, loop: 60, track: 240, pattern: 60, sheet: 120, face: 90, mark: 60, read: 150, assess: 150, hear: 150, ring: 120 }, HELLO = 25;
 const NONE = 'none', LATE = 'لم يكتمل هذا العمل في وقته. أعد المحاولة.'; let serial = 0, forbidden = false;
 class Lane {
   private w: Worker | null = null; private up: Promise<Worker | null> | null = null; private L: Ask[] = []; private quiet = 0; private clock: any = 0;
@@ -28,9 +28,9 @@ class Lane {
   private async send(q: Ask) { this.L.push(q); const w = await this.begin(); if (!this.L.includes(q)) return; if (!w) { this.L.splice(this.L.indexOf(q), 1); q.bad(new Error(NONE)); return; } this.w = w; this.guard(); try { w.postMessage({ id: q.id, cmd: q.cmd, data: q.data }); } catch (e: any) { this.L.splice(this.L.indexOf(q), 1); q.bad(e); } }
   ask(cmd: string, data: any, say?: Say, stop?: AbortSignal): Promise<any> { return new Promise((ok, bad) => { const q: Ask = { id: ++serial, cmd, data, ok, bad, say, tries: 0 }; stop?.addEventListener('abort', () => { const k = this.L.indexOf(q); if (k < 0) return; this.L.splice(k, 1); const rest = this.L; /* the thread cannot be spoken to while it works: another one goes on with the rest */ this.L = []; this.rest(); this.w?.terminate(); this.w = null; this.up = null; bad(new Stopped()); for (const x of rest) this.send(x); }, { once: true }); this.send(q); }); }
 }
-const study = new Lane(), sound = new Lane(), HEARD = new Set(['sounds', 'metro', 'loop', 'track']);
+const study = new Lane(), sound = new Lane(), HEARD = new Set(['sounds', 'answer', 'metro', 'loop', 'track']);
 /** What is worked out from a person's own sheets and recordings is handed on only while his archive is open. */
-const OWN = new Set(['assess', 'hear', 'ring', 'face', 'read', 'sheet', 'pattern']);
+const OWN = new Set(['assess', 'mark', 'hear', 'ring', 'face', 'read', 'sheet', 'pattern']);
 export async function work<T = any>(cmd: string, data: any, say?: Say, stop?: AbortSignal): Promise<T> {
   const still = OWN.has(cmd) ? mine() : null; if (stop?.aborted) throw new Stopped(); let r: T;
   try { r = await (HEARD.has(cmd) ? sound : study).ask(cmd, data, say, stop); } catch (e: any) { if (e.message !== NONE) throw e; await new Promise((q) => setTimeout(q, 30)); r = await JOBS[cmd](data, say || (() => {})); if (stop?.aborted) throw new Stopped(); }

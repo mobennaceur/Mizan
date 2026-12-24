@@ -1,4 +1,5 @@
 /* What practising a piece rests on: bars that are counted right, a click and a rhythm that fall where they are written, an oud that plays the written notes at their moment. */
+import { type Bank, KEYS, keyFor, pianistOf, renderKeys } from '../engine/piano.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { barHolding, parse, performance } from '../engine/score.ts';
@@ -69,4 +70,11 @@ test('the track for a locked screen holds the oud, the rhythm and the click, rou
   const d = { text: walk, plan: { mode: 'full' }, bpm: 120, rhythm: rhythmById('maqsum@2'), fill: false, click: true, oud: 1, kind: 'turki', manner: 2, open: OPEN, room: 0.24, perc: 0.62, clickVol: 0.75, laps: 2 }, say = () => {}, level = (y: Float32Array) => Math.sqrt(y.reduce((s, v) => s + v * v, 0) / y.length);
   const all = readWav(JOBS.track(d, say)), only = (o: any) => level(readWav(JOBS.track({ ...d, laps: 1, ...o }, say)).y); assert.equal(all.fs, 32000); assert.ok(Math.abs(all.y.length / all.fs - 28) < 0.01, 'length ' + all.y.length / all.fs); const n = all.y.length / 2; for (let i = 0; i < n; i += 997) assert.ok(Math.abs(all.y[i] - all.y[n + i]) < 1e-3);
   const oud = only({ rhythm: null, click: false }), drums = only({ oud: 0, click: false }), click = only({ oud: 0, rhythm: null }); assert.ok(oud > 0.03 && drums > 0.02 && click > 0.003, [oud, drums, click].join()); assert.ok(oud > drums, 'the rhythm covers the oud'); assert.ok(only({ oud: 0, rhythm: null, click: false }) < 1e-4);
+});
+test('the piano plays quarter tones exactly, never leaves a written moment, and repeats a key only after it has come up', () => {
+  // recorded keys are replaced by plain tones at the very pitch that each file is said to have
+  const fs = 32000, bank: Bank = {}; for (const [k, , c] of KEYS) { const f = 440 * 2 ** ((k - 69 + c / 100) / 12), y = new Float32Array(fs * 3); for (let i = 0; i < y.length; i++) { const t = i / fs; y[i] = (Math.sin(2 * Math.PI * f * t) + 0.4 * Math.sin(4 * Math.PI * f * t)) * Math.exp(-t); } bank[k] = { y, sr: fs }; }
+  const p = parse('title: ب\nmeter: 4/4\nkey: Bb Ek\ntempo: 60\n| D4:4 Ek4:4 F4:4 Bk4:4 | A3:4 A3:4 C#5:4 E+4:4 |.').piece, q = performance(p), H = pianistOf(q, [], 0), spt = 60 / 60 / 48, L = q.events.flatMap((e, i) => H.strokes(i, spt).map((s) => ({ at: e.tick * spt, s }))), y = renderKeys(L, fs, bank, 9); assert.equal(L.length, 8); L.forEach((x, i) => assert.ok(Math.abs(x.at + x.s.t - q.events[i].tick * spt) < 1e-9 && x.s.key));
+  q.events.forEach((e) => { const a = Math.round((e.tick * spt + 0.25) * fs), n = Math.round(0.4 * fs); let best = 0, bf = 0; for (let c = -60; c <= 60; c += 0.5) { const f = e.freq * 2 ** (c / 1200), w = (2 * Math.PI * f) / fs; let re = 0, im = 0; for (let i = 0; i < n; i++) { const h = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n), v = y[a + i] * h; re += v * Math.cos(w * i); im += v * Math.sin(w * i); } const m = re * re + im * im; if (m > best) { best = m; bf = c; } } assert.ok(Math.abs(bf) <= 1, e.name + ' ' + bf + ' cents off'); });
+  const [a, b] = [L[4], L[5]]; assert.ok(a.at + a.s.t + a.s.d < b.at + b.s.t, 'the damper falls before the same key is struck again'); for (let m = 28; m <= 84; m += 0.5) { const { rate } = keyFor(440 * 2 ** ((m - 69) / 12)); assert.ok(Math.abs(12 * Math.log2(rate)) <= 1.2, 'key ' + m); }
 });

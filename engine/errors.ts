@@ -13,7 +13,7 @@ export interface Finding {
 export interface Place { course: number; semis: number; open: boolean; finger: string; name: string }
 const FINGERS = ['مطلق', 'السبابة', 'الوسطى', 'البنصر', 'الخنصر'];
 /** Where a sounding pitch is usually played in first position, for a given tuning. */
-export function placeOf(cents: number, courses: Course[], a4 = 440): Place | null {
+export function placeOf(cents: number, courses: Pick<Course, 'i' | 'ar' | 'freq'>[], a4 = 440): Place | null {
   if (!courses.length) return null; const c = courses.map((q) => ({ i: q.i, ar: q.ar, c: 6900 + 1200 * Math.log2(q.freq / a4) })).sort((a, b) => a.c - b.c); let s = c[0];
   for (const q of c) if (q.c <= cents + 40) s = q; const semis = Math.round((cents - s.c) / 50) / 2; if (semis < -0.5) return null;
   const f = semis < 0.75 ? 0 : semis <= 1.5 ? 1 : semis <= 2.5 ? 2 : semis <= 3.5 ? 3 : 4; return { course: s.i, semis, open: f === 0, finger: FINGERS[f], name: s.ar };

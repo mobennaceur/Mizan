@@ -9,7 +9,9 @@ export function roomOf(fs: number, seconds = 0.9): [Float32Array, Float32Array] 
   }); return out;
 }
 /** Adds the room to a finished track, in place. */
-export function inRoom(y: Float32Array, fs: number, amount: number): void {
-  const [L, R] = roomOf(fs), ir = L.map((v, i) => (v + R[i]) / 2); let e = 0; for (const v of ir) e += v * v; const g = amount / Math.sqrt(e || 1), size = 1 << Math.ceil(Math.log2(ir.length * 2)), hop = size - ir.length, A = new Float64Array(size), B = new Float64Array(size); for (let i = 0; i < ir.length; i++) A[i] = ir[i] * g; fft(A, B);
+export function inRoom(y: Float32Array, fs: number, amount: number): void { const [L, R] = roomOf(fs), ir = L.map((v, i) => (v + R[i]) / 2); let e = 0; for (const v of ir) e += v * v; behind(y, ir, amount / Math.sqrt(e || 1)); }
+/** Adds to a track what something else answers to it: a room, or the open strings of an oud. In place. */
+export function behind(y: Float32Array, ir: Float32Array, g = 1): void {
+  const size = 1 << Math.ceil(Math.log2(ir.length * 2)), hop = size - ir.length, A = new Float64Array(size), B = new Float64Array(size); for (let i = 0; i < ir.length; i++) A[i] = ir[i] * g; fft(A, B);
   const dry = y.slice(); for (let at = 0; at < y.length; at += hop) { const re = new Float64Array(size), im = new Float64Array(size), n = Math.min(hop, y.length - at); for (let i = 0; i < n; i++) re[i] = dry[at + i]; fft(re, im); for (let k = 0; k < size; k++) { const a = re[k] * A[k] - im[k] * B[k]; im[k] = -(re[k] * B[k] + im[k] * A[k]); re[k] = a; } fft(re, im); for (let i = 0; i < size && at + i < y.length; i++) y[at + i] += re[i] / size; }
 }

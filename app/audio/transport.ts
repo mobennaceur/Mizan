@@ -1,28 +1,29 @@
 /* Plays a score, a rhythm cycle and a click on one clock counted in ticks, so tempo, pattern and mix can change while it runs. */
 import { signal } from '@preact/signals';
 import { type Meter, type Performance, TPQ, barHolding, barTicksOf } from '../../engine/score.ts';
-import { type ShapeId, clicksOf, groupsOf, pickup, shapeOf, unitOf } from '../../engine/pulse.ts';
+import { type Click, type ClickId, type ShapeId, clicksOf, noteClicks, pickup, shapeOf, unitOf } from '../../engine/pulse.ts';
 import { type Iqa, type KitSetting, cycleTicks, hitsOf, humanize } from '../../engine/iqa.ts';
 import { type ClickVoice, type InstId, instById } from '../../engine/percussion.ts';
 import { type Manner, OudPlayer, playerOf } from '../../engine/voice.ts';
+import { pianistOf } from '../../engine/piano.ts';
 import type { Phrase } from '../../engine/phrases.ts';
 import { type Ramp, settings } from '../store.ts';
-import { ac, bus, clickBuf, latency, needOf, openStrings, prepare, start, strike, strokeBuf, unlock } from './core.ts';
+import { ac, bus, calm, clickBuf, latency, needOf, openStrings, prepare, start, strike, strokeBuf, unlock } from './core.ts';
 import type { Need } from '../jobs.ts';
 
-export interface Score { perf: Performance | null; bpm: number; rhythm: Iqa | null; kit?: Partial<Record<InstId, KitSetting>>; fill?: boolean; click: boolean; clickVoice?: ClickVoice; countIn: boolean; loop: boolean; oud: number; beats?: [number, number]; factor?: (bar: number) => number; rest?: number; /** the note shape that says when it clicks */ shape?: ShapeId | null; /** bars counted before the start */ countBars?: number; /** where the melody breathes, and how freely it is played */ phr?: Phrase[]; manner?: Manner; /** every second round is left to the player: the accompaniment goes on without the melody */ turns?: boolean; /** the tempo goes up or down by itself */ ramp?: Ramp | null }
+export interface Score { perf: Performance | null; bpm: number; rhythm: Iqa | null; kit?: Partial<Record<InstId, KitSetting>>; fill?: boolean; click: boolean; clickVoice?: ClickVoice; countIn: boolean; loop: boolean; oud: number; beats?: [number, number]; factor?: (bar: number) => number; rest?: number; /** the note shape that says when it clicks, or the notes of the piece themselves */ shape?: ClickId | null; /** only the first beat of every bar clicks; the player carries the others himself */ heads?: boolean; /** bars counted before the start */ countBars?: number; /** where the melody breathes, and how freely it is played */ phr?: Phrase[]; manner?: Manner; /** what plays the melody; the oud when nothing is said */ inst?: 'oud' | 'piano'; /** every second round is left to the player: the accompaniment goes on without the melody */ turns?: boolean; /** the tempo goes up or down by itself */ ramp?: Ramp | null }
 interface Mark { t: number; tick: number; spt: number; /** while the start is counted: how far the count has gone, in ticks */ c?: number }
 /** The bar that is heard: its meter, how far it has gone in ticks, and its number. While the start is counted, or the metronome runs alone, it is a bar of the count. */
-export interface Pulse { m: Meter; at: number; b: number; count: boolean }
+export interface Pulse { m: Meter; at: number; b: number; count: boolean; /** which written bar it is */ mi?: number }
 const STEP = 6, AHEAD = 0.4; // seconds that are handed to the clock of the sound in advance: a page that stands still for a third of a second makes no note late
 export class Transport {
   s: Score; playing = signal(false); /** the metronome runs by itself, before the music */ alone = signal(false); lap = signal(0); onEnd: (() => void) | null = null; onLap: ((n: number) => void) | null = null; /** the tempo has moved by itself */ onTempo: ((bpm: number) => void) | null = null;
-  private tick = 0; private t = 0; private marks: Mark[] = []; private timer: any = 0; private live: { src: AudioBufferSourceNode; g: GainNode; end: number }[] = []; private ei = 0; private next: Iqa | null | undefined; private r0 = 0; private wait = 0; private began = 0; private bars = 0; private bar = -1; seconds = 0;
+  private tick = 0; private t = 0; private marks: Mark[] = []; private timer: any = 0; private live: { src: AudioBufferSourceNode; g: GainNode; end: number }[] = []; private ei = 0; private next: Iqa | null | undefined; private r0 = 0; private began = 0; private bars = 0; private bar = -1; seconds = 0;
   private turn = 0; private soon: any = 0; private pre = 0; private c0 = 0; private full = false; private from = 0; private b0 = 0; // pre: what is left of the count, in ticks; full: the count clicks in the chosen shape; from: where the music starts; b0: the bar from which long shapes are counted
   constructor(s: Score) { this.s = s; if (s.perf || s.rhythm) this.warm(); }
   /** The hands that play this melody on the oud that is tuned and chosen now. */
   private who: OudPlayer | null = null; private sig = '';
-  private get hands(): OudPlayer | null { const s = this.s; if (!s.perf) return null; const open = openStrings(), m = s.manner ?? settings.value.manner, sig = open.map((f) => f.toFixed(2)).join() + m + '|' + (s.phr || []).length; if (!this.who || this.of !== s.perf || sig !== this.sig) { this.who = playerOf(s.perf, open, s.phr || [], m); this.of = s.perf; this.sig = sig; } return this.who; }
+  private get hands(): OudPlayer | null { const s = this.s; if (!s.perf) return null; const open = openStrings(), m = s.manner ?? settings.value.manner, sig = (s.inst || 'oud') + open.map((f) => f.toFixed(2)).join() + m + '|' + (s.phr || []).length; if (!this.who || this.of !== s.perf || sig !== this.sig) { this.who = s.inst === 'piano' ? pianistOf(s.perf, s.phr || [], m) : playerOf(s.perf, open, s.phr || [], m); this.of = s.perf; this.sig = sig; } return this.who; }
   private of: Performance | null = null;
   /** Every sound that this music needs, the first ones first. */
   private needs(): Need[] {
@@ -36,7 +37,7 @@ export class Transport {
   /** One step of the tempo towards its goal, exactly between two notes. */
   private climb() { const r = this.s.ramp, b = this.s.bpm; if (!r || b === r.to) return; const n = b < r.to ? Math.min(r.to, b + r.step) : Math.max(r.to, b - r.step); this.s = { ...this.s, bpm: n }; this.onTempo?.(n); }
   get total() { return this.s.perf ? this.s.perf.totalTicks : Infinity; }
-  set(p: Partial<Score>) { if ('rhythm' in p && this.playing.value && p.rhythm?.id !== this.s.rhythm?.id) { this.next = p.rhythm; p = { ...p }; delete p.rhythm; if (!this.s.rhythm) { this.s.rhythm = this.next!; this.next = undefined; this.r0 = this.barStart(this.tick); } } const other = p.perf && p.perf !== this.s.perf ? p.perf : null; this.s = { ...this.s, ...p }; if (other) this.seek(Math.min(this.tick, other.totalTicks - 1)); if (this.playing.value) { if (other || p.rhythm || this.next) prepare(this.needs()); } else if (p.perf || p.rhythm) this.warm(); }
+  set(p: Partial<Score>) { const voice = 'inst' in p && (p.inst || 'oud') !== (this.s.inst || 'oud'); if ('rhythm' in p && this.playing.value && p.rhythm?.id !== this.s.rhythm?.id) { this.next = p.rhythm; p = { ...p }; delete p.rhythm; if (!this.s.rhythm) { this.s.rhythm = this.next!; this.next = undefined; this.r0 = this.barStart(this.tick); } } const other = p.perf && p.perf !== this.s.perf ? p.perf : null; this.s = { ...this.s, ...p }; if (other) this.seek(Math.min(this.tick, other.totalTicks - 1)); if (this.playing.value) { if (other || p.rhythm || this.next || voice) prepare(this.needs()); } else if (p.perf || p.rhythm || voice) this.warm(); }
   private barStart(k: number) { const p = this.s.perf; return p ? barHolding(p, k).from : k; }
   private barAt(k: number): [number, number] { const p = this.s.perf; if (!p) return [0, 0]; const b = barHolding(p, k); return [b.i, b.from]; }
   private spt(k: number) { const f = this.s.factor && this.s.perf && k >= 0 ? this.s.factor(this.s.perf.order[this.barAt(k)[0]] ?? 0) : 1; return 60 / (this.s.bpm * Math.max(0.2, f)) / TPQ; }
@@ -47,7 +48,10 @@ export class Transport {
   /** A 9/8 is counted in twos and a three when the rhythm that goes with it is. */
   private limp(m: Meter) { const r = this.s.rhythm; return m[0] === 9 && m[1] === 8 && !!r && r.meter[0] === 9 && r.beat === 24; }
   private shape(m: Meter): ShapeId { return shapeOf(m, this.s.shape, 1, this.limp(m)); }
-  private click(lvl: 0 | 1 | 2, t: number) { const v = start(clickBuf(this.s.clickVoice || 'wood', lvl), t, [0.38, 0.7, 0.95][lvl], bus.click); if (v) this.live.push({ ...v, end: t + 0.4 }); }
+  /** The clicks of the written notes, kept as long as the piece is the same. */
+  private notes: { of: Performance; limp: boolean; list: Click[] } | null = null;
+  private noted(): Click[] | null { const p = this.s.perf; if (!p || this.s.shape !== 'mel') return null; const limp = this.limp([9, 8]); if (this.notes?.of !== p || this.notes.limp !== limp) this.notes = { of: p, limp, list: noteClicks(p, (m) => this.limp(m)) }; return this.notes.list; }
+  private click(lvl: 0 | 1 | 2, t: number) { const v = start(clickBuf(this.s.clickVoice || 'wood', lvl), t, 0.95, bus.click); if (v) this.live.push({ ...v, end: t + 0.4 }); }
   /** The sounds of the first notes are made before the first of them is due. */
   private async ready(turn: number): Promise<AudioContext | null> { const c = await unlock(); clearTimeout(this.soon); const N = this.needs(); await Promise.race([prepare(N.slice(0, 12)), new Promise((r) => setTimeout(r, 1500))]); if (turn !== this.turn || this.playing.value) return null; prepare(N.slice(12)); return c; }
   async play(from?: number) {
@@ -63,11 +67,13 @@ export class Transport {
   private get on() { return this.playing.value || this.alone.value; }
   private run() { clearInterval(this.timer); this.pump(); this.timer = setInterval(() => this.pump(), 40); }
   private pump() { const c = ac(); if (c.state !== 'running' && c.currentTime === this.began) return; const lim = c.currentTime + (document.hidden ? 1.4 : AHEAD); let guard = 0; if (this.t < c.currentTime - 0.3) this.t = c.currentTime + 0.05; while (this.on && this.t < lim && guard++ < 400) this.step(); this.live = this.live.filter((v) => v.end > c.currentTime); if (this.marks.length > 600) this.marks.splice(0, 300); }
+  /** Nothing is to be heard at all: the player practises in silence, and the count is only seen. */
+  get silent(): boolean { const s = this.s; return !s.click && !s.rhythm && !(s.oud > 0); }
   /** One step of the count before the music, or of the metronome alone. The count falls on the beats; the metronome clicks in its shape. */
   private count() {
     const { m, bar, limp } = this.head(), n = Math.min(STEP, this.pre), k = this.c0, spt = this.spt(this.tick), u = unitOf(m, limp), at = (x: number) => this.t + (x - k) * spt; this.marks.push({ t: this.t, tick: this.tick, spt, c: k });
     if (this.full) { const { span, list } = clicksOf(m, this.shape(m), limp), q = k % span; for (const h of list) if (h.at >= q && h.at < q + n) this.click(h.lvl, at(k + h.at - q)); }
-    else for (let i = Math.ceil(k / u - 1e-6); i * u < k + n - 1e-6; i++) { const top = (i * u) % bar === 0, d = !this.s.click && this.s.rhythm ? instById(this.s.rhythm.lead) : null, t = at(i * u); if (!d) { const v = start(clickBuf(this.s.clickVoice || 'wood', top ? 2 : 1), t, 0.9, bus.click); if (v) this.live.push({ ...v, end: t + 0.3 }); } else { const v = start(strokeBuf(d.id, 'T', i % 3), t, (top ? 1 : 0.72) * d.gain, bus.perc); /* a rhythm without the click is counted in on its own drum */ if (v) this.live.push({ ...v, end: t + 0.3 }); } }
+    else if (!this.silent) for (let i = Math.ceil(k / u - 1e-6); i * u < k + n - 1e-6; i++) { const top = (i * u) % bar === 0, d = !this.s.click && this.s.rhythm ? instById(this.s.rhythm.lead) : null, t = at(i * u); if (!d) { const v = start(clickBuf(this.s.clickVoice || 'wood', top ? 2 : 1), t, 0.9, bus.click); if (v) this.live.push({ ...v, end: t + 0.3 }); } else { const v = start(strokeBuf(d.id, 'T', i % 3), t, (top ? 1 : 0.72) * d.gain, bus.perc); /* a rhythm without the click is counted in on its own drum */ if (v) this.live.push({ ...v, end: t + 0.3 }); } }
     this.t += n * spt; this.c0 += n; this.pre -= n;
   }
   private step() {
@@ -76,12 +82,13 @@ export class Transport {
     if (s.perf) { const E = s.perf.events; while (this.ei < E.length && E[this.ei].tick < end) { const e = E[this.ei++]; if (e.tick < k) continue; const t = at(e.tick); if (s.oud > 0 && !this.mine) this.hands!.strokes(this.ei - 1, spt).forEach((q) => { const v = strike(q, t + q.t, s.oud); if (v) this.live.push(v); }); } }
     if (s.rhythm && k >= 0) { const C = cycleTicks(s.rhythm); let q = (((k - this.r0) % C) + C) % C; const cyc = Math.floor((k - this.r0) / C); if (this.next !== undefined && q < STEP && q + (end - k) >= 0 && k - this.r0 >= 0 && (q === 0 || this.next === null)) { this.s.rhythm = this.next; this.next = undefined; this.r0 = k; q = 0; } const R = this.s.rhythm; if (R) hitsOf(R, { kit: s.kit, fill: s.fill }).forEach((h, i) => { if (h.o >= q && h.o < q + (end - k)) { const z = humanize(cyc, i), I = instById(h.inst), t = Math.max(0, at(k + h.o - q) + z.dt); const v = start(strokeBuf(h.inst, h.s, (cyc + i) % 3), t, h.v * (1 + z.dv) * I.gain, bus.perc, I.pan * 0.6); if (v) this.live.push({ ...v, end: t + 1.6 }); } }); }
     else if (this.next !== undefined && !s.rhythm) { this.s.rhythm = this.next; this.next = undefined; this.r0 = k; }
-    if (s.click) { const p = s.perf, [b, a] = this.barAt(k), m = (p ? p.meters[b] : s.beats || s.rhythm?.meter || [4, 4]) as Meter, limp = this.limp(m), { span, list } = clicksOf(m, this.shape(m), limp), bar = barTicksOf(m), q = ((((p ? (b - this.b0) * bar + this.short(b) + k - a : k) % span) + span) % span); for (const h of list) if (h.at >= q - 1e-6 && h.at < q + (end - k) - 1e-6) this.click(h.lvl, at(k + h.at - q)); }
+    const read = s.click ? this.noted() : null; if (read) { let a = 0, b = read.length; while (a < b) { const m = (a + b) >> 1; if (read[m].at < k - 1e-6) a = m + 1; else b = m; } for (; a < read.length && read[a].at < end - 1e-6; a++) this.click(read[a].lvl, at(read[a].at)); }
+    else if (s.click) { const p = s.perf, [b, a] = this.barAt(k), m = (p ? p.meters[b] : s.beats || s.rhythm?.meter || [4, 4]) as Meter, limp = this.limp(m), { span, list } = clicksOf(m, this.shape(m), limp), bar = barTicksOf(m), q = ((((p ? (b - this.b0) * bar + this.short(b) + k - a : k) % span) + span) % span); for (const h of list) if (h.at >= q - 1e-6 && h.at < q + (end - k) - 1e-6 && (!s.heads || h.at % bar < 1e-6)) this.click(h.lvl, at(k + h.at - q)); }
     this.t += (end - k) * spt; this.tick = end;
     if (this.tick >= this.total) { if (s.loop) { this.lap.value++; if (r0 && r0.unit !== 'bars' && this.lap.value % r0.every === 0) this.climb(); this.bar = -2; this.onLap?.(this.lap.value); this.tick = 0; this.ei = 0; this.r0 = 0; this.b0 = 0; this.t += s.rest || 0; } else { const wait = (this.t - ac().currentTime) * 1000; clearInterval(this.timer); setTimeout(() => { if (this.playing.value) { this.finish(); this.tick = 0; this.ei = 0; this.marks = [{ t: 0, tick: 0, spt: 0 }]; this.onEnd?.(); } }, Math.max(0, wait) + 60); this.t = Infinity; } }
   }
   private finish() { clearInterval(this.timer); this.pre = 0; if (this.playing.value) this.seconds += ac().currentTime - this.began; this.playing.value = false; }
-  private hush() { const c = ac(); this.live.forEach((v) => { try { v.g.gain.cancelScheduledValues(c.currentTime); v.g.gain.setTargetAtTime(0, c.currentTime, 0.02); v.src.stop(c.currentTime + 0.12); } catch { /* ended */ } }); this.live = []; }
+  private hush() { const c = ac(); calm(); this.live.forEach((v) => { try { v.g.gain.cancelScheduledValues(c.currentTime); v.g.gain.setTargetAtTime(0, c.currentTime, 0.02); v.src.stop(c.currentTime + 0.12); } catch { /* ended */ } }); this.live = []; }
   pause() { this.turn++; this.still(); if (!this.playing.value) return; const k = this.now(); this.hush(); this.finish(); this.seek(this.s.perf ? this.barStart(k) : 0); }
   stop() { this.turn++; this.still(); if (this.playing.value) { this.hush(); this.finish(); } this.next = undefined; this.seek(0); }
   private mark(): { m: Mark | null; t: number } { const t = ac().currentTime - latency(); for (let i = this.marks.length - 1; i >= 0; i--) if (this.marks[i].t <= t) return { m: this.marks[i], t }; return { m: null, t }; }
@@ -91,7 +98,7 @@ export class Transport {
   get waiting(): boolean { if (!this.playing.value) return false; const { m } = this.mark(); return m ? m.c !== undefined : this.pre > 0 || this.marks[0]?.c !== undefined; }
   /** The bar that is heard at this moment, for the metronome that is drawn: read from the same marks as the line on the score. */
   pulse(): Pulse {
-    const p = this.s.perf, inBar = (k: number): Pulse => { if (!p) { const m = (this.s.beats || this.s.rhythm?.meter || [4, 4]) as Meter, bar = barTicksOf(m), x = Math.max(0, k); return { m, at: x % bar, b: Math.floor(x / bar), count: false }; } const [b, a] = this.barAt(k); return { m: p.meters[b], at: this.short(b) + k - a, b: b - this.b0, count: false }; };
+    const p = this.s.perf, inBar = (k: number): Pulse => { if (!p) { const m = (this.s.beats || this.s.rhythm?.meter || [4, 4]) as Meter, bar = barTicksOf(m), x = Math.max(0, k); return { m, at: x % bar, b: Math.floor(x / bar), count: false }; } const [b, a] = this.barAt(k); return { m: p.meters[b], at: this.short(b) + k - a, b: b - this.b0, count: false, mi: p.order[b] }; };
     if (!this.on) return inBar(this.tick); const { m, t } = this.mark(), k = m || this.marks[0]; if (!k) return inBar(this.tick); if (k.c === undefined) return inBar(m ? Math.min(k.tick + (t - k.t) / (k.spt || 1), k.tick + STEP) : k.tick);
     const h = this.head(this.playing.value ? this.from : this.tick), c = Math.max(0, m ? Math.min(k.c + (t - k.t) / k.spt, k.c + STEP) : k.c); return { m: h.m, at: c % h.bar, b: Math.floor(c / h.bar), count: true };
   }
