@@ -23,7 +23,7 @@ class Phone:
         s.pg=s.c.new_page()
         if s.claude: s.pg.add_init_script('window.__CFG='+json.dumps(s.cfg)+';'+STUB)
         s.pg.add_init_script(EAR); s.pg.add_init_script(WATCH)
-        s.pg.on('pageerror',lambda e: s.errs.append(str(e)[:500])); s.pg.on('console',lambda m: (s.errs if m.type=='error' and not any(x in m.text for x in ('WebGL: context lost','active WebGL contexts','loseContext')) else s.said).append('C '+m.text[:300]) if m.type in ('error','warning') else None); return s.pg
+        s.pg.on('pageerror',lambda e: s.errs.append(str(e)[:500])); s.pg.on('console',lambda m: (s.errs if m.type=='error' and not any(x in m.text for x in ('WebGL: context lost','active WebGL contexts','loseContext')) else s.said).append('C '+m.text[:300]+(' @ '+(m.location.get('url') or '')[:90]+' on '+s.pg.url.split('#')[-1][:40] if m.type=='error' else '')) if m.type in ('error','warning') else None); return s.pg
     def enter(s,name='سامي',login='sami',pw='oud-2026-test',tick=True):
         """Makes an account at the entrance, as a person does the first time. Returns the recovery code."""
         pg=s.pg; pg.wait_for_selector('.gform'); pg.wait_for_timeout(250); b=pg.get_by_role('button',name='أكمل داخل المتصفح')
@@ -71,8 +71,8 @@ def onsets(y,sr,thr=9,gap=0.05,band=None):
 THREAD=open(os.path.join(ROOT,'test/e2e/thread.js'),encoding='utf-8').read()
 def beatsheard(pg):
     """The beats that left the app since __hearThread(), taken on the sound thread: each with its moment on the sound clock and its strength, and how early the page asked for its sounds."""
-    from scipy.signal import butter, sosfilt
-    r=pg.evaluate("()=>window.__takeThread()"); y=np.frombuffer(base64.b64decode(r['b64']),np.float32).astype(float); sr=r['sr']; z=sosfilt(butter(4,[600,5000],'bandpass',fs=sr,output='sos'),y); H=max(1,int(sr*.0005)); n=len(z)//H; e=np.sqrt((z[:n*H].reshape(n,H)**2).mean(1))+1e-7; top=np.percentile(e,99.9); L=[]; i=12
+    r=pg.evaluate("()=>window.__takeThread()"); y=np.frombuffer(base64.b64decode(r['b64']),np.float32).astype(float); sr=r['sr']; k=np.arange(-64,65)/sr; z=np.convolve(y,np.hanning(129)*(1e4*np.sinc(1e4*k)-1200*np.sinc(1200*k))/sr,'same') # from 600 to 5000 Hz, where the clicks are
+    H=max(1,int(sr*.0005)); n=len(z)//H; e=np.sqrt((z[:n*H].reshape(n,H)**2).mean(1))+1e-7; top=np.percentile(e,99.9); L=[]; i=12
     while i<n-12:
         if e[i]>top*.02 and e[i:i+6].max()>4*e[i-12:i].max(): k=i*H; L.append(((r['at'][k//4096]+k%4096)/sr,20*np.log10(e[i:i+24].max()))); i+=60
         else: i+=1

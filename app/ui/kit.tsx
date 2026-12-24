@@ -108,7 +108,7 @@ export function useFilm(v: { current: HTMLVideoElement | null }, b: Page | Blob 
   useEffect(() => { let x = '', live = true; setUrl(''); if (b) blobOf(b as Page).then((f) => { if (live) setUrl((x = URL.createObjectURL(turn ? f.slice(0, f.size, f.type) : f))); }).catch(() => { if (live) setBad(true); }); return () => { live = false; /* a film that is just being opened still reads from its address after it has left the page */ if (x) setTimeout(() => URL.revokeObjectURL(x), 5000); }; }, [b, k]);
   useEffect(() => {
     const e = v.current; if (!e || !url) return; let t: any = 0; const next = () => { if (turn < 4) { clearTimeout(t); t = setTimeout(() => setK(k + 1), WAIT[turn]); } }, no = () => { if (turn < 4) next(); else setBad(true); }, open = () => { clearTimeout(t); clearTimeout(still); setBad(false); }, still = setTimeout(() => { if (e.readyState === 0 && !e.error && e.paused) next(); }, 4500);
-    if (e.error) no(); e.addEventListener('error', no); e.addEventListener('loadedmetadata', open); return () => { clearTimeout(t); clearTimeout(still); e.removeEventListener('error', no); e.removeEventListener('loadedmetadata', open); };
+    if (e.error) no(); e.addEventListener('error', no); e.addEventListener('loadedmetadata', open); return () => { clearTimeout(t); clearTimeout(still); e.removeEventListener('error', no); e.removeEventListener('loadedmetadata', open); /* the page is left: Safari would go on reading the film for a player that nobody sees */ if (e.getAttribute('src') === url) { e.pause(); e.removeAttribute('src'); e.load(); } };
   }, [url]);
   return { url, bad, again: () => { setBad(false); setK(k - turn + 5); } };
 }
