@@ -41,7 +41,7 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent }
 html { overflow-x: clip; background: var(--bg); -webkit-text-size-adjust: 100%; scroll-padding-top: 90px }
-body { margin: 0; color: var(--text); background: var(--bg); font: 400 var(--t3)/1.65 var(--body); -webkit-font-smoothing: antialiased; overscroll-behavior-y: none; overflow-x: hidden; overflow-x: clip } html:has(body.held) { overflow: hidden }
+body { margin: 0; color: var(--text); background: var(--bg); font: 400 var(--t3)/1.65 var(--body); -webkit-font-smoothing: antialiased; overscroll-behavior-y: none; overflow-x: hidden; overflow-x: clip } html:has(.veil) { overflow: hidden } /* the page is held still by a sheet that stands on it, and by nothing else */
 h1, h2, h3, h4, p, ul, ol { margin: 0 } ul, ol { padding: 0; list-style: none } button, input, select, textarea { font: inherit; color: inherit } button { background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none } a { color: var(--gold) } svg { display: block } bdi { font-variant-numeric: tabular-nums } b { font-weight: 600 }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: var(--r0) } .sheet:focus { outline: 0 }
 .calli { font-family: var(--calli); font-weight: 700 } .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
@@ -68,6 +68,8 @@ h1, h2, h3, h4, p, ul, ol { margin: 0 } ul, ol { padding: 0; list-style: none } 
 
 /* header */
 .head { display: flex; align-items: center; gap: var(--s1); min-height: 60px; padding: calc(var(--st) + 12px) calc(var(--pad) - 10px) 8px } .head .ttl { flex: 1; min-width: 0; padding-inline-start: 4px } .head h1 { font: 600 var(--t5)/1.35 var(--title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .head p { color: var(--dim); font-size: var(--t2); line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+/* The way back stays in reach: the header of an inner page moves up only as far as its own row, below the clock of the phone, and stands there. */
+.head:not(.root) { position: sticky; top: calc(env(safe-area-inset-top, 0px) - var(--st) - 8px); z-index: 25; background: var(--bg) } @supports (animation-timeline: scroll()) { .head:not(.root) { animation: under linear both; animation-timeline: scroll(root); animation-range: 0 36px } } @keyframes under { from { box-shadow: 0 1px 0 transparent } to { box-shadow: 0 1px 0 var(--line) } }
 .head.root { padding: calc(var(--st) + 20px) calc(var(--pad) - 6px) 10px var(--pad) } [dir=rtl] .head.root { padding: calc(var(--st) + 20px) var(--pad) 10px calc(var(--pad) - 6px) } .head.root h1 { font-size: var(--t6) } .head .acts { display: flex; align-items: center; gap: var(--s0) }
 .tap { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--text); flex: none; transition: background-color var(--fast) } .tap:active { background: var(--surface2) } .tap.on { color: var(--gold) } @media (hover: hover) { .tap:hover { background: var(--surface2) } }
 

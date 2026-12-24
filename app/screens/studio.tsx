@@ -8,14 +8,25 @@ import { Hint } from './reader.tsx';
 import { AddMenu, openAdd } from './pieces.tsx';
 import { Cover } from './home.tsx';
 import { reading } from '../intake.ts';
-import { type Job, TakeError, analyse } from '../analyze.ts';
+import { type Job, type Stop, TakeError, analyse } from '../analyze.ts';
+import { Stopped } from '../work.ts';
+import { fault } from '../faults.ts';
 import { go, route } from '../nav.ts';
 import { ladder, spots, standing, SPOT_AR } from '../../engine/progress.ts';
 import { signal } from '@preact/signals';
 
 /** The analysis goes on while other screens are open. */
-export const job = signal<{ stage: string; p: number; err: string; stop: { on: boolean }; title: string; /** refused as another piece: the same take, to be measured all the same */ anyway?: Job } | null>(null);
-export async function run(j: Job): Promise<string | null> { const stop = { on: false }; job.value = { stage: 'بداية التحليل', p: 0.01, err: '', stop, title: j.piece.title }; let lock: any = null; try { lock = await (navigator as any).wakeLock?.request?.('screen'); } catch { /* the screen may sleep */ } try { const { take } = await analyse(j, (stage, p) => { if (job.value) job.value = { ...job.value, stage, p }; }, stop); job.value = null; return take.id; } catch (e: any) { if (!(e instanceof TakeError)) console.error(e); job.value = { ...job.value!, err: e?.message || 'تعذّر التحليل', stage: '', anyway: e instanceof TakeError && e.other && !j.sure ? { ...j, sure: true } : undefined }; return null; } finally { try { lock?.release(); } catch { /* released */ } } }
+export const job = signal<{ stage: string; p: number; err: string; stop: Stop; /** calls the evaluation off: nothing of it is kept, the film stays chosen */ end: () => void; title: string; /** refused as another piece: the same take, to be measured all the same */ anyway?: Job } | null>(null);
+/** So long the evaluation may stand on one step, in seconds during which the app is on show. A phone that no longer answers then is said to do so, and the page is free again. */
+const STANDS = 200;
+export async function run(j: Job): Promise<string | null> {
+  const ctl = new AbortController(), stop: Stop = { on: false, off: ctl.signal }; let quiet = 0, lock: any = null, why = ''; job.value?.end(); job.value = { stage: 'بداية التحليل', p: 0.01, err: '', stop, end: () => ctl.abort(), title: j.piece.title }; const now = () => !ctl.signal.aborted && job.peek()?.stop === stop;
+  const over = new Promise<never>((_, bad) => ctl.signal.addEventListener('abort', () => bad(new Stopped()), { once: true })), clock = setInterval(() => { if (!document.hidden && ++quiet > STANDS) { why = 'توقف التقييم عند «' + (job.peek()?.stage || '') + '» ولم يُكمله الهاتف. أعد المحاولة، وإن تكرر فأغلق ميزان وافتحه.'; ctl.abort(); } }, 1000);
+  try { lock = await (navigator as any).wakeLock?.request?.('screen'); } catch { /* the screen may sleep */ }
+  try { const { take } = await Promise.race([analyse(j, (stage, p) => { quiet = 0; if (now()) job.value = { ...job.peek()!, stage, p }; }, stop), over]); if (job.peek()?.stop === stop) job.value = null; return take.id; }
+  catch (e: any) { if (job.peek()?.stop !== stop) return null; if (e instanceof Stopped && !why) { job.value = null; return null; } if (!(e instanceof TakeError)) fault('work', why ? new Error(why) : e); job.value = { ...job.peek()!, err: why || e?.message || 'تعذّر التحليل', stage: '', anyway: e instanceof TakeError && e.other && !j.sure ? { ...j, sure: true } : undefined }; return null; }
+  finally { clearInterval(clock); try { lock?.release(); } catch { /* released */ } }
+}
 
 /** What has been chosen so far. It stays while the player goes to the camera, or looks something up, and comes back. */
 export interface Form { pid: string; file: (Blob & { name?: string }) | null; part: 'full' | 'once' | 'range'; a: number; b: number; bpm: number; acc: 'auto' | 'metro' | 'rhythm' | 'none' }
@@ -27,7 +38,7 @@ export function Studio() {
   useEffect(() => { if (q.pid || q.a) set({ ...(q.pid ? { pid: q.pid } : {}), ...(q.pid && q.pid !== F.pid ? { bpm: 0 } : {}), ...(q.a ? { part: 'range' as const, a: +q.a, b: +q.b || +q.a } : {}) }); }, [q.pid, q.a]);
   const plan = () => (F.part === 'range' ? { mode: 'range' as const, from: Math.min(F.a, F.b), to: Math.max(F.a, F.b) } : { mode: F.part }), film = (f: File) => { if (!isFilm(f)) { openSheet('هذا ملف صوتي', () => <div class="stack"><p>التقييم الكامل يحتاج إلى فيديو: منه يفحص ميزان اليدين، ومنه تشاهد موضع كل خطأ مع النوتة.</p><p class="dimt">إن لم يكن عندك إلا الصوت، فالتكرار الذكي يستمع إلى مقطع من المقطوعة بالميكروفون ويقيسه.</p>{rec && <Btn kind="main" icon="loop" onClick={() => go('trainer/' + rec.id)}>افتح التكرار الذكي</Btn>}</div>); return; } set({ file: f }); };
   const start = async () => { if (!rec || !F.file) return; setCur(rec.id); await begin({ file: F.file, piece: rec, bpm: speed, plan: plan(), click: F.acc === 'metro' ? true : F.acc === 'none' ? false : null, hands: st.handCheck, acc: F.acc }); }, begin = async (j: Job) => { const id = await run(j); if (id) { set({ file: null, part: 'full', bpm: 0 }); if (route.value.name === 'studio') go('take/' + id); else toast('اكتمل التقييم', 6000, { ar: 'افتحه', go: () => go('take/' + id) }); } };
-  if (J && !J.err) return <><Head root title="التقييم" /><Sec><Card cls="lift"><h2 style={{ fontSize: 'var(--t5)' }}>{J.title}</h2><p class="lead" role="status">{J.stage}</p><Bar v={J.p} label="تقدم التحليل" /><p class="small dimt">{/اليدين/.test(J.stage) ? 'نتيجة الصوت محفوظة، ولا تضيع إن توقف التطبيق. بقي فحص اليدين.' : 'أبقِ التطبيق مفتوحاً حتى ينتهي. يمكنك التنقل بين الأقسام أثناء التحليل.'}</p>{/اليدين/.test(J.stage) && <Btn onClick={() => { J.stop.on = true; }}>اكتفِ بما فُحص من اليدين</Btn>}</Card></Sec></>;
+  if (J && !J.err) return <><Head root title="التقييم" /><Sec><Card cls="lift"><h2 style={{ fontSize: 'var(--t5)' }}>{J.title}</h2><p class="lead" role="status">{J.stage}</p><Bar v={J.p} label="تقدم التحليل" /><p class="small dimt">{/اليدين/.test(J.stage) ? 'نتيجة الصوت محفوظة، ولا تضيع إن توقف التطبيق. بقي فحص اليدين.' : 'أبقِ التطبيق مفتوحاً حتى ينتهي. يمكنك التنقل بين الأقسام أثناء التحليل.'}</p><div class="btns tight">{/اليدين/.test(J.stage) && <Btn small onClick={() => { J.stop.on = true; }}>اكتفِ بما فُحص من اليدين</Btn>}<Btn small kind="quiet" icon="close" onClick={J.end}>ألغِ التقييم</Btn></div></Card></Sec></>;
   const lack = !rec || !score ? 'أضف نوتة المقطوعة أولاً' : !F.file ? 'أضف فيديو لعزفك' : '';
   return <><Head root title="تقييم العزف" sub="يحتاج إلى أمرين: نوتة المقطوعة، وفيديو لعزفك" />{J?.err && <Sec><Note kind="bad" box>{J.err}</Note><div class="btns tight" style={{ marginTop: '10px' }}>{J.anyway && <Btn small icon="check" onClick={() => begin(J.anyway!)}>هي هذه المقطوعة، قيّم العزف</Btn>}<Btn small kind="quiet" onClick={() => { job.value = null; }}>أغلق التنبيه</Btn></div></Sec>}
     <Sec><Row lead={<Icon n="studio" />} title="عندك تسجيل بلا نوتة؟" sub="اعرف مقامه وجمله وضربات ريشتك" onClick={() => go('hear')} end={<Icon n="fwd" s={18} />} /></Sec>

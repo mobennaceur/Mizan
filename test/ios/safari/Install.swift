@@ -75,6 +75,7 @@ final class Install: XCTestCase {
     let icon = home.icons["ميزان"]; if !icon.waitForExistence(timeout: 6) { XCUIDevice.shared.press(.home); rest(2); home.swipeLeft(); rest(1) }
     guard icon.waitForExistence(timeout: 8) else { shot("no-icon"); XCTFail("no icon on the Home Screen"); return }
     shot("icon"); icon.tap(); XCTAssertTrue(web.webViews.staticTexts["أنشئ حسابك"].waitForExistence(timeout: 90), "the installed copy did not open at its entrance"); rest(2); shot("installed"); account(web); rest(2); shot("home"); XCTAssertFalse(web.webViews.staticTexts["ثبّت ميزان أولاً"].exists, "the installed copy still asks to be installed"); say("opened from its icon, frame \(web.webViews.firstMatch.frame)")
+    notNow(web, 12); leave(web)
     // the number pad
     XCTAssertTrue(reach(web, "المترونوم", field(web)), "the metronome does not open"); notNow(web, 12); let was = speed(web); say("in the installed copy the speed was \(was)"); type(web, "100"); shot("metronome"); XCTAssertEqual(speed(web), "100", "the typed speed"); XCTAssertTrue(reach(web, "تشغيل", web.webViews.buttons["إيقاف"].firstMatch), "the metronome does not start"); rest(2); XCTAssertTrue(reach(web, "إيقاف", web.webViews.buttons["تشغيل"].firstMatch), "the metronome does not stop"); say("the metronome starts and stops")
     // sound behind the lock
@@ -84,6 +85,18 @@ final class Install: XCTestCase {
     _ = reach(web, "رجوع", web.webViews.buttons["الموالف"]); XCTAssertTrue(reach(web, "الموالف", web.webViews.buttons["شغّل الموالف"]), "the tuner does not open"); rest(1); touch(web, web.webViews.buttons["شغّل الموالف"].firstMatch)
     for k in 0..<4 { let ask = find(home, ["Allow", "OK"], 3) ?? find(web, ["Allow", "OK"], 2); if let ask { shot("microphone-\(k)"); if place(ask) != nil { ask.tap() }; rest(1.5) } else { break } }
     rest(4); shot("tuner"); let on = web.webViews.buttons.matching(NSPredicate(format: "label CONTAINS %@", "أوقف")).firstMatch.exists; say(on ? "the tuner listens" : "the tuner: " + web.webViews.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
+  }
+  /// The way out, with real touches: the arrow of a page that is scrolled down, two touches in a row (the phone answers late, and only once for two steps back), and the phone's own sheet for a file, after which the app is still there.
+  func leave(_ app: XCUIApplication) {
+    let w = app.webViews, arrow = w.buttons["رجوع"].firstMatch, play = w.buttons["تشغيل"].firstMatch, library = with(app, "أضف مقطوعة"); func free() -> Bool { arrow.exists && arrow.isHittable }
+    guard reach(app, "المكتبة", with(app, "أضف أول مقطوعة")) else { XCTFail("the library does not open"); return }; touch(app, with(app, "أضف أول مقطوعة"), 6); let write = with(app, "اكتبها نوتة نوتة"); guard write.waitForExistence(timeout: 20) else { XCTFail("the ways to add a piece do not open"); return }; touch(app, write, 6)
+    let hear = with(app, "اسمعها"); guard hear.waitForExistence(timeout: 30) else { XCTFail("a new piece does not open: " + texts(app)); return }; rest(1); touch(app, hear, 6); guard play.waitForExistence(timeout: 30) else { XCTFail("the player does not open: " + texts(app)); return }
+    rest(1); app.swipeUp(); rest(1); shot("leave-scrolled"); XCTAssertTrue(within(10, free), "the arrow is out of reach in the player"); arrow.tap(); XCTAssertTrue(hear.waitForExistence(timeout: 20), "the arrow does not lead out of the player: " + texts(app)); rest(1)
+    touch(app, hear, 6); _ = play.waitForExistence(timeout: 30); rest(1); if within(10, free) { arrow.doubleTap() }; rest(3); shot("leave-two-touches"); XCTAssertTrue(library.exists && !play.exists && !hear.exists, "two quick touches end at: " + texts(app)); if library.exists { say("two quick touches on the arrow lead two pages back, and stay there") }
+    touch(app, with(app, "مقطوعة جديدة"), 8); let start = with(app, "ابدأ التدريب"); guard start.waitForExistence(timeout: 20) else { XCTFail("the card does not open: " + texts(app)); return }; touch(app, start, 6); _ = w.buttons["خيارات"].firstMatch.waitForExistence(timeout: 30); rest(2); touch(app, w.buttons["خيارات"].firstMatch, 8); let midi = with(app, "صدّر ملف MIDI"); guard midi.waitForExistence(timeout: 20) else { XCTFail("no menu in the player: " + texts(app)); return }; touch(app, midi, 6); rest(6); shot("leave-file")
+    for _ in 0..<4 where !free() { let x = find(app, ["Close", "header.closeButton", "xmark"], 2); if let x { x.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98))) }; rest(2) }
+    shot("leave-after-file"); XCTAssertTrue(within(10, free), "after a file was given the app does not come back: " + texts(app)); if free() { say("the phone's sheet for a file closes, and the app is where it was") }
+    for _ in 0..<6 where free() { arrow.tap(); rest(1.5) }; XCTAssertTrue(reach(app, "الرئيسية", w.buttons["الموالف"].firstMatch), "the way home is lost: " + texts(app))
   }
   /// The entrance: a name, a login and a password, the recovery code, then the first page.
   /// A part of the page whose name holds these words; names of rows carry their second line too.

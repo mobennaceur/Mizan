@@ -7,7 +7,7 @@ import { AccountError, NO_STORE, WEAK, gate, people, recover, signIn, signUp } f
 import { adopt, leftBehind } from '../data/db.ts';
 import { openApp } from '../session.ts';
 import { reload, setSettings, settings } from '../store.ts';
-import { saveFile } from '../data/backup.ts';
+import { saveFile } from '../give.tsx';
 import { TUNINGS } from '../../engine/tuner.ts';
 
 type Step = 'up' | 'in' | 'lost' | 'code' | 'move' | 'who';

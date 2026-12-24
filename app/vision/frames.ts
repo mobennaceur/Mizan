@@ -9,7 +9,7 @@ export class Film {
   private ev(n: string, ms: number) { const v = this.v; this.mute = false; return new Promise<boolean>((r) => { const t = setTimeout(() => { this.mute = true; r(false); }, ms), end = (ok: boolean) => () => { clearTimeout(t); r(ok); }; v.addEventListener(n, end(true), { once: true }); v.addEventListener('error', end(false), { once: true }); }); }
   /** Phones that name the moment of every picture they put on show are believed; the others are watched for a picture that changes. */
   private watch() { const v = this.v as any; this.shown = -9; this.tells = !!v.requestVideoFrameCallback && this.silent < 3; if (!this.tells) return; const f = (_: number, m: { mediaTime: number }) => { if (this.v !== v) return; this.shown = m.mediaTime; v.requestVideoFrameCallback(f); }; v.requestVideoFrameCallback(f); }
-  private drop() { const v = this.v; if (!v) return; v.pause(); v.removeAttribute('src'); v.load(); v.remove(); URL.revokeObjectURL(this.u); }
+  private drop() { const v = this.v; if (!v) return; v.pause(); v.removeAttribute('src'); v.load(); v.remove(); const u = this.u; setTimeout(() => URL.revokeObjectURL(u), 5000); }
   /** Opens the film, or opens it anew. A phone that has only just woken its film player can say nothing for a long while: it is asked a second time, and given longer. False when this phone cannot show it. */
   async open(ms = 9000): Promise<boolean> { return (await this.once(ms)) || (this.mute && this.once(2 * ms)); }
   private async once(ms: number): Promise<boolean> {

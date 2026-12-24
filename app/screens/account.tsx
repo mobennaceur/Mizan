@@ -6,7 +6,7 @@ import { About } from './gate.tsx';
 import { leave } from '../session.ts';
 import { fileRows } from '../data/archive.ts';
 import { sync } from '../data/sync.ts';
-import { saveFile } from '../data/backup.ts';
+import { saveFile } from '../give.tsx';
 import { drills, pieces, setSettings, settings, takes } from '../store.ts';
 import { forget } from '../store.ts';
 import { gate } from '../data/accounts.ts';
