@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { Btn, Empty, Field, Head, Icon, Note, Row, Sec, Seg, Stepper, Tap, Toggle, count, cx, menu, openSheet, closeSheet, toast } from '../ui/kit.tsx';
+import { Btn, Empty, Field, Head, Icon, Note, Sec, Seg, Stepper, Tap, Toggle, count, cx, menu, openSheet, closeSheet, toast } from '../ui/kit.tsx';
 import { PictureView, ScoreView, type Spot } from '../ui/views.tsx';
 import { Cut, DEN_AR, METERS, asksOf, lenPic, openAsk, pageOf } from '../ui/ask.tsx';
 import { bringIn } from '../ui/open.ts';

@@ -3,6 +3,7 @@
    opened. A film shows a level when three things meet: its total, the difficulty of the piece at the tempo really played, and no weighty criterion far behind the others. */
 import { type CritId, type Ear, type Grade, RULES, gradeOf } from './criteria.ts';
 import { BORDERS, LEVELS as HARD_AR, hardAt, pointsOf } from './look.ts';
+import type { Level } from './ability.ts';
 import type { TakeRec } from './progress.ts';
 import { parse } from './score.ts';
 
@@ -16,6 +17,8 @@ export const NEEDS: Need[] = [
   { r: 5, ar: 'خبير', total: 92, hard: BORDERS[4], floor: 75, n: 5, of: 7, days: 4, pieces: 3 },
 ];
 export const RANK_AR = ['', ...NEEDS.map((x) => x.ar)];
+/** How strict the exercises of a level are, and where they begin. */
+export const paceOf = (r: Rank): Level => (r === 1 ? 'new' : r === 2 ? 'mid' : 'adv');
 /** A level is lost when so many of the last films in pieces no harder than it stay this far below its total. */
 export const LOSS = { n: 4, of: 5, days: 2, under: 8 };
 /** A level that the player named himself stands until so many films have been counted; then only what they showed counts. */

@@ -4,7 +4,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { simulate, randomPiece } from './simulate.ts';
 import { assess, type Assessment } from '../engine/assess.ts';
 import { findings, keyOf, placeOf } from '../engine/errors.ts';
-import { drillsFor, judge, levelUp, needsMore, record, excerpt } from '../engine/drills.ts';
+import { type Drill, judge, levelUp, needsMore, record, excerpt } from '../engine/drills.ts';
+import { wanted } from '../engine/sets.ts';
 import { fromQuarterBpm, renderRhythm, rhythmById } from '../engine/iqa.ts';
 import { compact, compare, faults, partsOf, spots, standing, practice, ladder, series, trend, byPiece, type TakeRec } from '../engine/progress.ts';
 import { dailyPlan } from '../engine/plan.ts';
@@ -60,15 +61,15 @@ test('noise alone, or the wrong piece, is refused or flagged instead of being gr
   const p = randomPiece(5, 8), perf = performance(p), n = Float32Array.from({ length: 22050 * 12 }, () => (Math.random() - 0.5) * 0.1); await assert.rejects(assess(n, 22050, perf, { bpm: 90 }), /لم تُسمع|لم يتطابق/);
   const s = simulate(performance(randomPiece(99, 8, [4, 4], ['C4', 'E4', 'G4', 'C5', 'E5', 'G5', 'B4', 'D5'])), { bpm: 90, seed: 4 }); let bad = false; try { const r = await assess(s.y, s.fs, perf, { bpm: 90 }); bad = r.sum.score < 60 || r.quality.warn.length > 0; } catch { bad = true; } assert.ok(bad);
 });
-test('findings name the note, the place and a cause; the drill uses the same notes', async () => {
+test('findings name the note, the place and a cause; an exercise kept from 4.10 is still judged as it was', async () => {
   // re is played as an open string instead of mi half-flat in bars 2 and 4, and every fa -> sol move arrives late
   const p = parse('meter: 4/4\nkey: Bb Ek\ntempo: 80\n| D4:4 Ek4:4 F4:4 G4:4 | F4:4 Ek4:4 D4:2 | D4:4 F4:4 G4:4 A4:4 | G4:4 Ek4:4 F4:4 G4:4 | A4:4 G4:4 F4:4 Ek4:4 | D4:1 |').piece, perf = performance(p), spb = 0.75;
   const st = perf.events.map((e, i) => { const wrong = e.step === 'E' && (e.mi === 1 || e.mi === 3), late = i > 0 && perf.events[i - 1].step === 'F' && e.step === 'G'; return { t: 1 + (e.tick / 48) * spb + (late ? 0.1 : 0), dur: (e.dur / 48) * spb * 0.97, freq: freqFromCents(wrong ? 5000 : e.cents, 0), v: 0.8 }; });
   const y = renderNotes(st, 22050), r = await assess(y, 22050, perf, { bpm: 80, meter: [4, 4] }), f = findings(r, courses);
   const w = f.find((x) => x.kind === 'wrong')!; assert.ok(w, 'wrong finding'); assert.match(w.title, /«ري» بدل «مي نصف بيمول»/); assert.deepEqual(w.bars, [1, 3]); assert.match(w.cause, /مطلق/);
   const m = f.find((x) => x.kind === 'move')!; assert.ok(m, 'move finding: ' + f.map((x) => x.title).join(' | ')); assert.match(m.title, /«فا» إلى «صول»/); assert.ok(Math.abs(m.data.value! - 100) < 25, String(m.data.value)); assert.match(m.cause, /من ري إلى صول/);
-  const ds = drillsFor(f, p, { bpm: 80, now: 1 }); assert.ok(ds.length >= 2); for (const d of ds) { const q = parse(d.text); assert.deepEqual(q.errors, []); assert.deepEqual(q.warnings, [], d.text); assert.ok(d.start < d.target); assert.ok(d.why && d.how.length >= 3); }
-  const dm = ds.find((d) => d.kind === 'move')!, names = new Set(parse(dm.text).piece.measures[0].notes.map((n) => n.step)); assert.deepEqual([...names].sort(), ['F', 'G']);
+  // an exercise as 4.10 wrote it for this finding and kept it in the archive: it has no stages and is judged as before
+  const dm = { id: 'd1m1', ts: 1, kind: 'move', from: 'move', title: 'من «فا» إلى «صول»', why: m.title, how: ['ضع إصبع «صول» فوق موضعه قبل النقر، لا معه.'], text: 'title: فا ← صول\nmeter: 4/4\nkey: Bb Ek\ntempo: 50\n| F4:4 G4:4 F4:4 G4:4 | F4:8 G4:8 F4:8 G4:8 F4:4 G4:4 | F4:8 F4:8 G4:8 G4:8 F4:8 G4:8 F4:4 | D4:4 Ek4:4 F4:4 G4:4 |.', pid: null, aid: null, bars: [0], start: 50, target: 80, step: 5, bpm: 50, reps: 5, status: 'new', tries: [], goal: { metric: 'timing', min: 90, ar: 'توقيت 90 من 100' } } as Drill;
   // the drill is recorded cleanly and passes; recorded with the same delay it does not
   const dp = parse(dm.text).piece, pf = performance(dp), clean = simulate(pf, { bpm: dm.target, seed: 2, jitter: 0.005 }), good = judge(dm, await assess(clean.y, clean.fs, pf, { bpm: dm.target, meter: dp.meter }), dm.target); assert.equal(good.ok, true, JSON.stringify(good)); assert.equal(good.pass, false); const once = record(dm, good, dm.target, 5); assert.equal(once.status, 'open'); assert.equal(needsMore(once), 1); const twice = judge(once, await assess(clean.y, clean.fs, pf, { bpm: dm.target, meter: dp.meter }), dm.target); assert.equal(twice.pass, true); const over = record(once, twice, dm.target, 6); assert.equal(over.status, 'done'); assert.equal(needsMore(over), 0); const up = levelUp(over, { piece: p }); if (up) { assert.ok(up.lvl! > (dm.lvl || 1)); assert.equal(up.status !== 'done', true); }
   const low = simulate(pf, { bpm: dm.start, seed: 2, jitter: 0.005 }), step = judge(dm, await assess(low.y, low.fs, pf, { bpm: dm.start, meter: dp.meter }), dm.start); assert.equal(step.pass, false); assert.equal(step.next, dm.start + dm.step);
@@ -77,7 +78,7 @@ test('findings name the note, the place and a cause; the drill uses the same not
 });
 test('a half-flat that was read as a flat: the reading is questioned, not the finger', async () => {
   const t = 'meter: 4/4\nkey: Bb Eb\ntempo: 80\n| D4:4 Eb4:4 F4:4 G4:4 | F4:4 Eb4:4 D4:2 | D4:4 Eb4:4 G4:4 A4:4 | G4:4 F4:4 Eb4:4 F4:4 | A4:4 G4:4 F4:4 Eb4:4 | D4:1 |', p = parse(t).piece, played = performance(parse(t.replaceAll('Eb', 'Ek')).piece), s = simulate(played, { bpm: 80, seed: 4, jitter: 0.008, click: true }), r = await assess(s.y, s.fs, performance(p), { bpm: 80, meter: [4, 4] }), f = findings(r, courses), k = f.find((x) => x.data.key)!;
-  assert.ok(k, f.map((x) => x.title).join(' | ')); assert.match(k.title, /مي بيمول» تُسمع نصف بيمول/); assert.equal(k.sure, 'likely'); assert.equal(drillsFor([k], p, { bpm: 80 }).length, 0);
+  assert.ok(k, f.map((x) => x.title).join(' | ')); assert.match(k.title, /مي بيمول» تُسمع نصف بيمول/); assert.equal(k.sure, 'likely'); assert.deepEqual(wanted({ items: [{ id: 'notes', ar: '', v: 95, from: 'sound', ev: [], why: '', bars: [] }] } as any, [{ ...k, sev: 3 }]), [], 'no exercise for a sign that was read wrongly');
   const same = await assess(s.y, s.fs, performance(parse(rekey(t, { E: -1 })).piece), { bpm: 80, meter: [4, 4] }); assert.ok(!findings(same, courses).some((x) => x.kind === 'high' || x.kind === 'low')); assert.ok(same.sum.score > r.sum.score);
 });
 test('places on the neck follow the tuning', () => {

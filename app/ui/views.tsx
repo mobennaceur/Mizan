@@ -1,5 +1,5 @@
 /* Drawn parts shared by the screens: rosette, rhythm wheel and strip, the engraved score, the original picture with marks, charts. */
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { OUD, OUD_VB, ROSETTE_LG, ROSETTE_SM, WORD, WORD_VB } from './brand.ts';
 import { cx, useBlobUrl, useFrame, useWidth } from './kit.tsx';
 import type { Page } from '../data/vault.ts';

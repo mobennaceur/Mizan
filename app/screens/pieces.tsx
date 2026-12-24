@@ -3,7 +3,7 @@ import { totalOf } from '../../engine/progress.ts';
 import { useEffect } from 'preact/hooks';
 import { effect, signal } from '@preact/signals';
 import { Bar, Btn, Empty, Find, Head, Icon, Pick, Scroll, Sec, Seg, Tap, arrows, ask, closeSheet, count, cx, menu, openSheet, toast } from '../ui/kit.tsx';
-import { type PieceRec, addPiece, counted, editPiece, lists, named, pieceById, pieces, removePiece, savePiece, removeSource, scoreOf, sessions, setCur, setLists, sources, takes } from '../store.ts';
+import { type PieceRec, addPiece, counted, editPiece, lists, named, pieceById, pieces, removePiece, savePiece, removeSource, scoreOf, sessions, setCur, setLists, sources } from '../store.ts';
 import { newId } from '../data/db.ts';
 import { factsOf } from '../look.ts';
 import { Cover } from './home.tsx';

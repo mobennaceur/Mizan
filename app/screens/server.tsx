@@ -1,6 +1,6 @@
 /* A server of one's own: joining it, its password, its recovery code, leaving it. The account on this device is another matter (account.tsx). */
 import { useState } from 'preact/hooks';
-import { Btn, Field, Note, Seg, Secret, closeSheet, openSheet, toast } from '../ui/kit.tsx';
+import { Btn, Field, Seg, Secret, closeSheet, openSheet, toast } from '../ui/kit.tsx';
 import { changeServerPassword, cleanUrl, eraseAccount, recoverServer, server, serverCode, signIn, signOut } from '../data/server.ts';
 import { probeAi } from '../ai/provider.ts';
 import { join, unjoin } from '../data/sync.ts';

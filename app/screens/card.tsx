@@ -2,7 +2,7 @@
 import { asksOf, openAsk } from '../ui/ask.tsx';
 import { unsureAr } from './reader.tsx';
 import { useEffect, useState } from 'preact/hooks';
-import { Btn, Card, Empty, Head, Icon, Note, Row, Sec, Seg, Stepper, Tap, closeSheet, count, cx, menu, openSheet, toast, when } from '../ui/kit.tsx';
+import { Btn, Card, Empty, Head, Icon, Note, Row, Sec, Seg, Stepper, Tap, closeSheet, count, cx, menu, openSheet, when } from '../ui/kit.tsx';
 import { LineChart, PictureView, ScoreView, scoreColor } from '../ui/views.tsx';
 import { type PieceRec, drills, editPiece, lists, pieceById, scoreOf, setCur, settings, sources, counted } from '../store.ts';
 import { blobOf } from '../data/vault.ts';

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Bar, Btn, Empty, Head, Icon, Note, Sec, Seg, Stepper, Toggle, cx, useFrame } from '../ui/kit.tsx';
 import { type Cur, LEVEL, ScoreView } from '../ui/views.tsx';
-import { type Mode, type PieceRec, counted, courses, drills, logSession, pieceById, saveDrill, scoreOf, settings, takes } from '../store.ts';
+import { type Mode, type PieceRec, counted, courses, drills, logSession, pieceById, saveDrill, scoreOf, settings } from '../store.ts';
 import { newId } from '../data/db.ts';
 import { factsOf, linesOf } from '../look.ts';
 import { Transport } from '../audio/transport.ts';

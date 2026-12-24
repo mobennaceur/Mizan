@@ -1,7 +1,7 @@
 /* Which maqam is it? Works on held notes, from a written piece or from a recording. Nothing is decided from a few pitches: every maqam on every possible resting note
    is weighed by five things a listener uses, and the answer is a list with a probability for each, together with what speaks for it and against it.
    The weights were set on 154 labelled Arabic recordings and checked on others (docs/MAQAM.md). */
-import { AJNAS, MAQAMS, type MaqamInfo, type SysId, jinsById, maqamInfo, partsOf, scale } from './maqam.ts';
+import { AJNAS, MAQAMS, type MaqamInfo, type SysId, jinsById, scale } from './maqam.ts';
 
 /** A held note. Times are beats for a score and seconds for a recording; c is in cents above MIDI note 0. */
 export interface Tone { t: number; d: number; c: number; /** silence after it */ rest: number; at?: { mi: number; ni: number; /** in the last bar of a part */ end?: boolean } }

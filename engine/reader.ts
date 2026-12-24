@@ -136,7 +136,6 @@ function fill(E: Ev[], T: number): { score: number; got: Got[] } {
 /** How sure the network is of the length of a sign, whatever stands over it. */
 const kindP = (e: Ev, den: number) => kinds(e.s.a, e.kind === 'n' ? 'nd' : 'rd')[DENS.indexOf(den)] ?? 0;
 const near = (a: Sign[], u: number, d: number) => a.some((q) => Math.abs(q.u - u) < d);
-interface Line { bars: Bar[]; score: number }
 /** Cuts one staff into bars: bar lines the network is not sure of are taken or left so that the bars add up. */
 function cut(S: StaffSigns, E: Ev[], T: number, first: boolean): { score: number; cuts: { u: number; s: Sign | null }[]; got: Got[][] } {
   const start = E.length ? E[0].u - 0.01 : 0, firm = E.find((e) => e.p > 0.5)?.u ?? 0, reps = S.signs.filter((q) => q.o === 'p' && q.p > 0.45), L = S.signs.filter((q) => q.o === 'b' && q.u > 3 && !(q.p < 0.5 && near(reps, q.u, 1.4))), end = Math.max(...S.signs.map((q) => q.u), 0) + 0.5, C: { u: number; s: Sign | null }[] = [{ u: Math.min(start, L[0]?.u ?? start) - 0.02, s: null }, ...L.filter((q) => q.u > start || kinds(q.a, 'b')[3] > 0.4).map((s) => ({ u: s.u, s }))]; const last = C[C.length - 1]; if (!last.s || E.some((e) => e.u > last.u && e.p > 0.5) || reps.some((q) => q.u > last.u + 1)) C.push({ u: end + 0.5, s: null });

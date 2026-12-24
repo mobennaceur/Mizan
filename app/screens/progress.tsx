@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
-import { Btn, Card, Empty, Head, Icon, Note, Row, Sec, Seg, Tap, arrows, closeSheet, count, cx, menu, openSheet, when } from '../ui/kit.tsx';
+import { Btn, Card, Empty, Head, Icon, Note, Row, Sec, Tap, arrows, closeSheet, count, cx, menu, openSheet, when } from '../ui/kit.tsx';
 import { LineChart, Skills, scoreColor } from '../ui/views.tsx';
 import { Catching, LevelPath, NextUp, Stairs, dayOf, levelSay, openLevel } from '../ui/level.tsx';
 import { climbNow, films, markNow } from '../level.ts';

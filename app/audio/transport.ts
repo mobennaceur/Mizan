@@ -1,7 +1,7 @@
 /* Plays a score, a rhythm cycle and a click on one clock counted in ticks, so tempo, pattern and mix can change while it runs. */
 import { signal } from '@preact/signals';
 import { type Meter, type Performance, TPQ, barHolding, barTicksOf } from '../../engine/score.ts';
-import { type Click, type ClickId, type ShapeId, clicksOf, groupsOf, noteClicks, pickup, shapeOf, unitOf } from '../../engine/pulse.ts';
+import { type Click, type ClickId, type ShapeId, clicksOf, noteClicks, pickup, shapeOf, unitOf } from '../../engine/pulse.ts';
 import { type Iqa, type KitSetting, cycleTicks, hitsOf, humanize } from '../../engine/iqa.ts';
 import { type ClickVoice, type InstId, instById } from '../../engine/percussion.ts';
 import { type Manner, OudPlayer, playerOf } from '../../engine/voice.ts';
@@ -18,7 +18,7 @@ export interface Pulse { m: Meter; at: number; b: number; count: boolean; /** wh
 const STEP = 6, AHEAD = 0.4; // seconds that are handed to the clock of the sound in advance: a page that stands still for a third of a second makes no note late
 export class Transport {
   s: Score; playing = signal(false); /** the metronome runs by itself, before the music */ alone = signal(false); lap = signal(0); onEnd: (() => void) | null = null; onLap: ((n: number) => void) | null = null; /** the tempo has moved by itself */ onTempo: ((bpm: number) => void) | null = null;
-  private tick = 0; private t = 0; private marks: Mark[] = []; private timer: any = 0; private live: { src: AudioBufferSourceNode; g: GainNode; end: number }[] = []; private ei = 0; private next: Iqa | null | undefined; private r0 = 0; private wait = 0; private began = 0; private bars = 0; private bar = -1; seconds = 0;
+  private tick = 0; private t = 0; private marks: Mark[] = []; private timer: any = 0; private live: { src: AudioBufferSourceNode; g: GainNode; end: number }[] = []; private ei = 0; private next: Iqa | null | undefined; private r0 = 0; private began = 0; private bars = 0; private bar = -1; seconds = 0;
   private turn = 0; private soon: any = 0; private pre = 0; private c0 = 0; private full = false; private from = 0; private b0 = 0; // pre: what is left of the count, in ticks; full: the count clicks in the chosen shape; from: where the music starts; b0: the bar from which long shapes are counted
   constructor(s: Score) { this.s = s; if (s.perf || s.rhythm) this.warm(); }
   /** The hands that play this melody on the oud that is tuned and chosen now. */
