@@ -19,6 +19,13 @@
   addEventListener('error', (e) => say('error ' + e.message)); addEventListener('unhandledrejection', (e) => say('rejection ' + (e.reason?.message || e.reason)));
   let head = '', added = false; setInterval(() => { const h = (document.querySelector('.gform h1,.gform h2,main h1')?.innerText || document.querySelector('h1,h2')?.innerText || '').trim().slice(0, 40); if (h !== head) { head = h; say('shows «' + h + '» at ' + location.hash); if (B && !added && h.includes('رمز الاستعادة')) { added = true; setTimeout(() => { history.pushState(history.state, '', location.href); say('B: an entry was added to the history'); }, 150); } } }, 400);
   setInterval(() => say('beat'), 2000);
+  let sc = 1, sy = 0; setInterval(() => { const v = visualViewport, z = Math.round(v.scale * 100) / 100; if (z !== sc) { sc = z; say('SIZE scale ' + z + ' at ' + Math.round(v.offsetLeft) + ',' + Math.round(v.offsetTop) + ' ' + location.hash.slice(0, 12)); } const y = Math.round(scrollY); if (Math.abs(y - sy) > 5) { say('SCROLL from ' + sy + ' to ' + y); sy = y; } }, 300);
+  for (const k of ['gesturestart', 'gestureend']) document.addEventListener(k, (e) => say(k + ' ' + Math.round((e.scale || 1) * 100) / 100), true); document.addEventListener('dblclick', () => say('dblclick'), true);
+  // the ways to keep the size, each by itself
+  const V = window.__V || 0, meta = document.querySelector('meta[name=viewport]'); say('way ' + V + (navigator.standalone ? ' on the Home Screen' : ''));
+  if (navigator.standalone && (V === 1 || V === 3)) meta.content = 'width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1';
+  if (V === 2 || V === 3) { const c = document.createElement('style'); c.textContent = 'html{touch-action:pan-x pan-y}button,.lane{touch-action:pan-x pan-y!important}'; document.head.append(c); }
+  if (V === 3) for (const k of ['gesturestart', 'gesturechange']) document.addEventListener(k, (e) => e.preventDefault(), { passive: false });
   const $ = (q) => document.querySelector(q), btn = (n) => [...document.querySelectorAll('button,a')].find((b) => b.getClientRects().length && ((b.getAttribute('aria-label') || '') + ' ' + b.innerText).includes(n)), nap = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (f, ms, what) => { const t = now(); for (;;) { const v = f(); if (v) { say('WALK ' + what + ' after ' + Math.round(now() - t) + ' ms'); return v; } if (now() - t > ms) { say('WALK no ' + what + ' in ' + ms + ' ms'); return null; } await nap(50); } };
   let begun = false; const walk = async () => {

@@ -72,6 +72,29 @@ final class Install: XCTestCase {
   func open(_ hash: String) { safari.launch(); safari.open(URL(string: page + hash)!) }
   func closeTip() { if let x = find(safari, ["xmark.circle.fill"], 4) { x.tap(); rest(1) } }
 
+  /// Only in the trial: what enlarges a page of the installed copy, and what brings it back.
+  func testSize() throws {
+    continueAfterFailure = true; let f = DateFormatter(); f.dateFormat = "HH:mm:ss"; f.timeZone = TimeZone(identifier: "UTC"); func tell(_ s: String) { say(f.string(from: Date()) + " " + s) }
+    open(""); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 150), "the steps are not on the first page"); rest(2); closeTip(); let words = quoted()
+    guard let add = follow(words, "en", "") else { return }; add.tap(); rest(4)
+    let icon = home.icons["ميزان"].firstMatch; if !icon.waitForExistence(timeout: 6) { XCUIDevice.shared.press(.home); rest(2); home.swipeLeft(); rest(1) }
+    guard icon.waitForExistence(timeout: 8) else { shot("no-icon"); XCTFail("no icon on the Home Screen"); return }
+    icon.tap(); XCTAssertTrue(web.webViews.staticTexts["أنشئ حسابك"].waitForExistence(timeout: 90), "the installed copy did not open at its entrance"); rest(2); account(web); notNow(web, 15)
+    let page = web.webViews.firstMatch, bar = web.webViews.buttons["المكتبة"].firstMatch, arrow = web.webViews.buttons["رجوع"].firstMatch
+    func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { web.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+    func box(_ e: XCUIElement) -> String { guard let r = place(e) else { return "gone" }; return "\(Int(r.minX)),\(Int(r.minY)) \(Int(r.width))x\(Int(r.height))" }
+    func look(_ what: String) { rest(2.5); notNow(web); tell("SIZE \(what): bar \(box(bar)), arrow \(box(arrow))"); shot(what.replacingOccurrences(of: " ", with: "-")) }
+    func small() { page.pinch(withScale: 0.3, velocity: -3); rest(2.5); tell("SIZE two fingers together: bar \(box(bar)), arrow \(box(arrow))") }
+    look("home at first"); at(0.55, 0.19).doubleTap(); look("home two touches on words"); small()
+    page.pinch(withScale: 2, velocity: 2); look("home two fingers apart"); small()
+    _ = reach(web, "المترونوم", field(web)); look("metronome at first"); at(0.75, 0.115).doubleTap(); look("metronome two touches on its name"); small(); arrow.doubleTap(); look("two touches on the arrow"); small(); _ = reach(web, "الرئيسية", web.webViews.buttons["المترونوم"].firstMatch)
+    _ = reach(web, "المترونوم", field(web)); tell("a finger drawn up from a tile of the metronome"); at(0.5, 0.78).press(forDuration: 0.05, thenDragTo: at(0.5, 0.35)); rest(2); tell("a finger drawn down from a slider or a tile"); at(0.5, 0.45).press(forDuration: 0.05, thenDragTo: at(0.5, 0.85)); rest(2)
+    touch(web, field(web), 10); rest(3); look("metronome its number touched"); if let d = find(web, ["Done", "selected", "checkmark"], 4) { touch(web, d, 2) }; rest(1); small()
+    _ = reach(web, "الرئيسية", web.webViews.buttons["المترونوم"].firstMatch); _ = reach(web, "المكتبة", with(web, "أضف أول مقطوعة")); let write = with(web, "اكتبها نوتة نوتة"), hear = with(web, "اسمعها"); _ = lead(web, with(web, "أضف أول مقطوعة"), write, 120); guard lead(web, write, hear, 160) else { shot("no-reader"); return }
+    look("reader at first"); at(0.35, 0.42).doubleTap(); look("reader two touches on the notes"); small(); page.pinch(withScale: 2, velocity: 2); look("reader two fingers apart on the notes"); small()
+    _ = lead(web, hear, web.webViews.buttons["تشغيل"].firstMatch, 120); look("player at first"); at(0.35, 0.38).doubleTap(); look("player two touches on the notes"); small(); arrow.doubleTap(); look("player two touches on the arrow"); small(); tell("the end")
+  }
+
   func testInstall() throws {
     continueAfterFailure = true
     open(""); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 150), "the steps are not on the first page"); rest(2); closeTip(); shot("safari"); let words = quoted()
