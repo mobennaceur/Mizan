@@ -6,13 +6,19 @@ import { route } from '../nav.ts';
 /** The app stands by itself: on the Home Screen, or inside the iPhone app. */
 export const alone = (): boolean => (navigator as any).standalone === true || matchMedia('(display-mode: standalone)').matches || !!(globalThis as any).Capacitor?.isNativePlatform?.();
 const PLAIN = 'width=device-width, initial-scale=1, viewport-fit=cover', FIRM = PLAIN + ', maximum-scale=1', say = (s: string) => { const m = document.querySelector<HTMLMetaElement>('meta[name=viewport]'); if (m) m.content = s; };
-let firm = false, soon: any = 0;
+let firm = false, soon: any = 0, refused = false;
+/** Some browsers heed that line only when the page is laid out the next time: so it is, at once. */
+const anew = (s: string) => { say(s); const r = document.documentElement; r.style.paddingBottom = '1px'; void r.offsetHeight; r.style.paddingBottom = ''; };
 /** An enlarged page goes back to its size: the phone does it when it is told anew that a page has no more than that. */
-export function plain() { if ((window.visualViewport?.scale || 1) <= 1.01) return; say(PLAIN); requestAnimationFrame(() => { say(FIRM); if (!firm) setTimeout(() => say(PLAIN), 400); }); }
-/** Before the first picture. How fingers act on each part of the page is written in app.css. */
+export function plain() { if ((window.visualViewport?.scale || 1) <= 1.01) return; say(PLAIN); requestAnimationFrame(() => { anew(FIRM); if (!firm) setTimeout(() => anew(PLAIN), 400); }); }
+/** Before the first picture. How fingers act on each part of the page is written in app.css. A phone that enlarges the page all the same is answered twice: the page goes back, and the app refuses the
+    two fingers itself from then on. Not before that, because a page that may refuse them has to be asked before every finger that draws it. */
 export function keepSize() {
-  firm = alone(); if (firm) { document.documentElement.dataset.alone = ''; say(FIRM); for (const k of ['gesturestart', 'gesturechange']) document.addEventListener(k, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }); }
-  route.subscribe(() => plain()); window.visualViewport?.addEventListener('resize', () => { clearTimeout(soon); if (firm) soon = setTimeout(plain, 250); });
+  firm = alone(); if (firm) { document.documentElement.dataset.alone = ''; say(FIRM); }
+  route.subscribe(() => plain()); window.visualViewport?.addEventListener('resize', () => {
+    if (!firm || window.visualViewport!.scale <= 1.01) return; clearTimeout(soon); soon = setTimeout(plain, 250);
+    if (!refused) { refused = true; for (const k of ['gesturestart', 'gesturechange']) document.addEventListener(k, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }); }
+  });
 }
 
 /** Two fingers on notes or on a picture. What lies under them grows with them, around the place between them; the page may be drawn along with both, as with one. When they are lifted,
