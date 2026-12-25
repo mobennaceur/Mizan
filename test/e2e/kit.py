@@ -40,6 +40,18 @@ class Phone:
         s.pg.wait_for_timeout(350)
     def shot(s,name,full=False): s.pg.screenshot(path=f'{OUT}/{name}.png',full_page=full); return f'{OUT}/{name}.png'
     def tap(s,text,exact=False): s.pg.get_by_role('button',name=text,exact=exact).first.click()
+    # Real fingers, as the browser gets them from a screen (Chromium only): one that draws, and two that move apart or together around a place, from a to b dots away from it.
+    def fingers(s,kind,pts):
+        if getattr(s,'cdp',None) is None or s.cdp[0] is not s.pg: s.cdp=(s.pg,s.c.new_cdp_session(s.pg))
+        s.cdp[1].send('Input.dispatchTouchEvent',{'type':kind,'touchPoints':[{'x':x,'y':y,'id':i} for i,(x,y) in enumerate(pts)]})
+    def draw(s,x,y,dy,n=12):
+        s.fingers('touchStart',[(x,y)])
+        for k in range(1,n+1): s.fingers('touchMove',[(x,y+dy*k/n)]); s.pg.wait_for_timeout(16)
+        s.fingers('touchEnd',[]); s.pg.wait_for_timeout(700)
+    def pinch(s,x,y,a,b,n=14,lift=True):
+        s.fingers('touchStart',[(x-a,y)]); s.fingers('touchStart',[(x-a,y),(x+a,y)])
+        for k in range(1,n+1): d=a+(b-a)*k/n; s.fingers('touchMove',[(x-d,y),(x+d,y)]); s.pg.wait_for_timeout(16)
+        if lift: s.fingers('touchEnd',[(x-b,y)]); s.fingers('touchEnd',[]); s.pg.wait_for_timeout(500)
     def end(s):
         # an output of sound that stood still is written down by the app: no journey may meet one that it did not make itself
         try: lost=[x for x in json.loads(s.pg.evaluate("()=>localStorage.getItem('mizan.faults')||'[]'")) if x.get('kind')=='sound']

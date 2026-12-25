@@ -5,6 +5,7 @@ import { Btn, Icon, Note, Row, Stepper, cx, openSheet, useWidth } from './kit.ts
 import { type Line, type Report, type Tone, CHECKS, FROM_AR, SIZES, type SizeId, type Sizes, WOODS, type Kind, type Part, PART_AR, type State, sizesOf, suits, woodOf } from '../../engine/luthier.ts';
 import type { Marks, Pt, Shape } from '../../engine/outline.ts';
 import type { OudRec } from '../store.ts';
+import { usePinch } from './size.ts';
 
 /* ---------- points on the picture ---------- */
 export const POINTS: { k: keyof Marks; ar: string; how: string }[] = [
@@ -54,6 +55,7 @@ const BY = { pic: 'بالعين', hand: 'باليد', ear: 'بالأذن' }, SEE
 /** A picture that can be brought near, to answer from. */
 function Near({ src }: { src: string }) {
   const [z, setZ] = useState(2), box = useRef<HTMLDivElement>(null), at = useRef([0.5, 0.5]), put = () => { const b = box.current; if (b) { b.scrollLeft = at.current[0] * b.scrollWidth - b.clientWidth / 2; b.scrollTop = at.current[1] * b.scrollHeight - b.clientHeight / 2; } }, keep = () => { const b = box.current; if (b) at.current = [(b.scrollLeft + b.clientWidth / 2) / b.scrollWidth, (b.scrollTop + b.clientHeight / 2) / b.scrollHeight]; }; useLayoutEffect(put, [z]);
+  usePinch(box, () => box.current?.querySelector('img') || null, (k, x, y) => { const b = box.current!, r = b.getBoundingClientRect(); at.current = [(b.scrollLeft + x - r.left) / b.scrollWidth, (b.scrollTop + y - r.top) / b.scrollHeight]; setZ(Math.max(1, Math.min(6, Math.round(z * k)))); });
   return <div class="stack"><div class="zoomed" ref={box} tabIndex={0} role="group" aria-label="الصورة مكبّرة. حرّكها بإصبعك أو بالأسهم"><img src={src} alt="" style={{ width: z * 100 + '%' }} onLoad={put} /></div><div class="cols"><span class="fix">التكبير</span><Stepper value={z} min={1} max={6} onChange={(v) => { keep(); setZ(v); }} label="التكبير" /></div></div>;
 }
 export function CheckForm({ see, pics, set }: { see: Record<string, string>; pics: OudRec['pics']; set: (id: string, v: string | null) => void }) { return <div class="checks">{CHECKS.map((c) => { const p = c.pic && pics.find((x) => x.k === c.pic); return <fieldset><legend><b>{c.ar}</b> <span class="tag">{BY[c.by]}</span></legend><p class="small dimt">{c.how}{p && <> <button type="button" class="link" onClick={() => openSheet(c.ar, () => <Near src={p.src} />)}>قرّب {SEE[p.k]}</button></>}</p><div class="opts" role="radiogroup" aria-label={c.ar}>{c.opts.map((o) => <button type="button" role="radio" aria-checked={see[c.id] === o.id} class={cx('chip', see[c.id] === o.id && 'on')} onClick={() => set(c.id, see[c.id] === o.id ? null : o.id)}>{o.ar}</button>)}</div></fieldset>; })}</div>; }

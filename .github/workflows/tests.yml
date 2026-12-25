@@ -12,9 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # the same engine without Apple's sound and film parts: it needs no Mac, so its answer comes at once
-          # the engine of Safari. The microphone and two phones at once are tested in Chromium only
-          - { os: macos-15-intel, browser: webkit, tests: screens accounts }
+          - { os: macos-15-intel, browser: webkit, tests: practice size leaving }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env: { MIZAN_BROWSER: "${{ matrix.browser }}" }
