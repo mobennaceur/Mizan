@@ -28,12 +28,13 @@ const FAR: Record<Region, number> = { mashriq: 1, muwashshah: 1, mine: 1, tunisi
 const commonOf = (r: Iqa): number => (r.region === 'mine' ? 0.6 : (COMMON[baseId(r.id)] ?? 0.35 * FAR[r.region])) * OFTEN[r.src];
 
 /* ---------- what the sheet says ---------- */
-/** Words that name a rhythm, and forms that are written on one (those say less: a samai has a last part in another meter). Only whole words count, and common ones such as «وحدة» or «لف» only after «إيقاع» or «وزن». */
-const FORMS: [string, string[]][] = [['سماعي|samai|semai|semaisi|samaei', ['samai_thaqil', 'samai_darij', 'yuruk', 'samai_tayir']], ['لونغا|لونجا|لونقا|longa', ['fox', 'malfuf', 'ayyub']], ['سنباطي', ['sunbati']]];
+/** Words that name a rhythm, and forms that are written on one (those say less: a samai has a last part in another meter). Only whole words count. Those that also mean something else, such as «وحدة», «بلدي» or «أيوب», count only after a word that says a rhythm is meant. */
+const IQ = '(?:ايقاع|وزن|ضرب|رقص|iqa|rhythm) ';
+const FORMS: [string, string[]][] = [['سماعي|samai|semai|semaisi|samaei', ['samai_thaqil', 'samai_darij', 'yuruk', 'samai_tayir']], ['لونغا|لونجا|لونقا|longa', ['fox', 'malfuf', 'ayyub']]];
 const NAMES: [string, string[]][] = [
   ['سماعي ثقيل|sama[iy]* thaq\\w*', ['samai_thaqil']], ['سماعي دارج', ['samai_darij']], ['سماعي (?:طاير|طائر|سريع)', ['samai_tayir']], ['سربند', ['saraband']], ['سماعي اقصاق', ['samai_aqsaq']], ['سنكين|سنگين|sengin', ['sankin']], ['يورك|يوروك|yuruk', ['yuruk']],
-  ['مارش|march|بولكا|polka|فوكس|foxtrot', ['fox']], ['فالس|waltz|valse|vals', ['waltz']], ['مقسوم|maqs[ou]*m|maksoum|duyek', ['maqsum']], ['بلدي|baladi', ['baladi']], ['صعيدي|سعيدي|sa[iy]*di', ['saidi']], ['مصمودي|masmoudi|masmudi', ['masmudi_kabir', 'masmudi_saghir']],
-  ['(?:ايقاع|وزن|ضرب) وحده|wah?da', ['wahda', 'wahda_kabira']], ['ملفوف|malfou?f|(?:ايقاع|وزن|ضرب) لف', ['malfuf']], ['(?:ايقاع|وزن|ضرب) ايوب|ayy?ou?b', ['ayyub']], ['فلاحي|fellahi|fallahi', ['fallahi']], ['خليجي|khali[jg]i|khaleeji', ['khaliji']],
+  ['مارش|march|بولكا|polka|فوكس|foxtrot', ['fox']], ['فالس|waltz|valse|vals', ['waltz']], ['مقسوم|maqs[ou]*m|maksoum|duyek', ['maqsum']], [IQ + '(?:بلدي|baladi)', ['baladi']], ['صعيدي|' + IQ + 'sa[iy]*di', ['saidi']], ['مصمودي|masmoudi|masmudi', ['masmudi_kabir', 'masmudi_saghir']],
+  [IQ + '(?:وحده|wah?da)', ['wahda', 'wahda_kabira']], ['ملفوف|malfou?f|' + IQ + 'لف', ['malfuf']], [IQ + '(?:ايوب|ayy?ou?b)', ['ayyub']], ['فلاحي|fellahi|fallahi', ['fallahi']], ['خليجي|khali[jg]i|khaleeji', ['khaliji']],
   ['دبكه|نواري|dabke', ['nawari', 'sudasi', 'chobi']], ['زفه|zaffa', ['zaffa']], ['جوبي|chobi', ['chobi']], ['جورجينا|curcuna|jurjina', ['jurjina']], ['اقصاق|aksak', ['aqsaq', 'aghar_aqsaq']], ['دور هندي|devri? ?hindi', ['dawr_hindi']], ['نواخت|نوخت|nawakht', ['nawakht']],
   ['شفتتلي|ci?h?iftetelli', ['chiftetelli']], ['فزاني|fezzani', ['tn_fazzani']], ['سعداوي', ['tn_saadaoui']], ['بطايحي', ['tn_btayhi', 'dz_btayhi', 'ma_btayhi']], ['برول|براول', ['tn_barwal']], ['كناوه|gnawa', ['ma_gnawa']], ['بروالي|berwali', ['dz_berwali']],
 ];
