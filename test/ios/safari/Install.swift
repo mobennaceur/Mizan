@@ -95,6 +95,19 @@ final class Install: XCTestCase {
     _ = lead(web, hear, web.webViews.buttons["تشغيل"].firstMatch, 120); look("player at first"); page.pinch(withScale: 1.5, velocity: 1); look("player two fingers apart on the notes"); page.pinch(withScale: 0.4, velocity: -1); look("player two fingers together on the notes"); at(0.35, 0.30).doubleTap(); look("player two touches on the notes"); arrow.doubleTap(); look("player two touches on the arrow"); small(); tell("the end")
   }
 
+  /// Only in the trial: Safari itself. Two fingers enlarge the page there, and the next page comes at its own size.
+  func testTab() throws {
+    continueAfterFailure = true; let f = DateFormatter(); f.dateFormat = "HH:mm:ss"; f.timeZone = TimeZone(identifier: "UTC"); func tell(_ s: String) { say(f.string(from: Date()) + " " + s) }
+    open(""); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 150), "the steps are not on the first page"); rest(2); closeTip()
+    let page = safari.webViews.firstMatch, bar = safari.webViews.buttons["المكتبة"].firstMatch, arrow = safari.webViews.buttons["رجوع"].firstMatch
+    func box(_ e: XCUIElement) -> String { guard let r = place(e) else { return "gone" }; return "\(Int(r.minX)),\(Int(r.minY)) \(Int(r.width))x\(Int(r.height))" }
+    func look(_ what: String) { rest(2.5); notNow(safari); tell("SIZE \(what): bar \(box(bar)), arrow \(box(arrow))"); shot(what.replacingOccurrences(of: " ", with: "-")) }
+    guard lead(safari, with(safari, "أكمل داخل المتصفح"), safari.webViews.staticTexts["أنشئ حسابك"].firstMatch, 90) else { shot("no-entrance"); XCTFail("no entrance in the browser"); return }
+    account(safari); notNow(safari, 15); look("tab home at first")
+    safari.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.25)).doubleTap(); look("tab two touches on words")
+    for k in 1...2 { page.pinch(withScale: 2, velocity: 2); look("tab two fingers apart \(k)"); rest(14); look("tab the next page \(k)") }; tell("the end")
+  }
+
   func testInstall() throws {
     continueAfterFailure = true
     open(""); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 150), "the steps are not on the first page"); rest(2); closeTip(); shot("safari"); let words = quoted()

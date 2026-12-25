@@ -5,7 +5,7 @@ defaults: { run: { shell: bash } }
 concurrency: { group: debug-webkit, cancel-in-progress: true }
 jobs:
   leave: # L: the whole journey with touches. A: the page walks by itself and nothing is asked. B: the same, and the phone's question about the password is called forth on the page with the code
-    strategy: { fail-fast: false, matrix: { which: [N2, V0, N1, N3] } }
+    strategy: { fail-fast: false, matrix: { which: [N2, V0, N1, S1, N3] } }
     runs-on: macos-15-intel
     timeout-minutes: 75
     env: { W: "${{ matrix.which }}" }
@@ -16,7 +16,7 @@ jobs:
         run: |
           { echo "window.__T = '$W';"; cat app_pwa/probe.js; } > /tmp/p.js; cp /tmp/p.js app_pwa/probe.js; [ "$W" != V0 ] || cp app_old/* app_pwa/
           (cd app_pwa && nohup python3 -m http.server 8140 > /tmp/http.txt 2>&1 &) ; sleep 1; chmod +x test/ios/safari/*.sh; mkdir -p build/safari/out; (nohup test/ios/safari/watch2.sh "$PWD/build/safari/out" > /dev/null 2>&1 &)
-          ONLY=$([ "$W" = N2 ] && echo testInstall || echo testSize) PAGE=http://localhost:8140/ test/ios/safari/run.sh build || true
+          case $W in N2) T=testInstall;; S1) T=testTab;; *) T=testSize;; esac; ONLY=$T PAGE=http://localhost:8140/ test/ios/safari/run.sh build || true
           pkill -f watch2.sh || true; O=build/safari/out; rm -f $O/*.raw
           grep "log?" /tmp/http.txt | python3 -c "import sys,urllib.parse as u; [print(l.split(']')[0].split('[')[-1][-8:], u.unquote(l.split('log?')[1].split(' ')[0])) for l in sys.stdin]" > $O/page.txt || true
           perl -e 'alarm 420; exec @ARGV' xcrun simctl spawn booted log show --last 30m --style compact --info --predicate '(subsystem == "com.apple.WebKit" AND category == "ProcessSuspension") OR (process == "runningboardd" AND eventMessage CONTAINS "WebContent" AND (eventMessage CONTAINS "uspend" OR eventMessage CONTAINS "esum")) OR eventMessage CONTAINS[c] "save password" OR eventMessage CONTAINS "savePassword" OR eventMessage CONTAINS "SavePassword"' > /tmp/phone.txt 2>&1 || true; tail -c 2500000 /tmp/phone.txt > $O/phone.txt
@@ -27,4 +27,4 @@ jobs:
           cd build/safari 2>/dev/null || exit 0
           for f in *.png; do [ -e "$f" ] && sips -Z 900 "$f" > /dev/null; done; for f in out/*.jpg; do [ -e "$f" ] && sips -Z 520 "$f" > /dev/null; done
           U="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"; mkdir -p /tmp/keep && cp -R *.png *.log out /tmp/keep/ 2>/dev/null || true
-          for k in 1 2 3; do rm -rf /tmp/put; git init -q -b screens-probe /tmp/put; cd /tmp/put; D=''; git fetch -q --depth 1 "$U" screens-probe && D=$(git ls-tree --name-only FETCH_HEAD | grep -E '^(N[1-3]|V0)$' || true); [ -z "$D" ] || git checkout -q FETCH_HEAD -- $D || true; rm -rf ./$W; mkdir $W; cp -R /tmp/keep/* $W/; git add -A; git -c user.name=build -c user.email=build@users.noreply.github.com commit -q -m "Pictures of the trial, $W"; git push -q -f "$U" HEAD:refs/heads/screens-probe && break; sleep 5; done
+          for k in 1 2 3; do rm -rf /tmp/put; git init -q -b screens-probe /tmp/put; cd /tmp/put; D=''; git fetch -q --depth 1 "$U" screens-probe && D=$(git ls-tree --name-only FETCH_HEAD | grep -E '^(N[1-3]|V0|S1)$' || true); [ -z "$D" ] || git checkout -q FETCH_HEAD -- $D || true; rm -rf ./$W; mkdir $W; cp -R /tmp/keep/* $W/; git add -A; git -c user.name=build -c user.email=build@users.noreply.github.com commit -q -m "Pictures of the trial, $W"; git push -q -f "$U" HEAD:refs/heads/screens-probe && break; sleep 5; done
