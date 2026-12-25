@@ -1,9 +1,10 @@
 /* The pieces every screen is built from. */
 import { type ComponentChildren, type JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useErrorBoundary, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { Icon } from './icons.tsx';
 import { back, onBack, route } from '../nav.ts';
+import { fault } from '../faults.ts';
 import { type Page, blobOf } from '../data/vault.ts';
 export { Icon };
 type Kids = { children?: ComponentChildren };
@@ -67,20 +68,28 @@ export const Find = ({ value, onInput, label }: { value: string; onInput: (v: st
 export const Scroll = ({ children }: Kids) => <div class="scrollx">{children}</div>;
 
 /* ---------- things above the page ---------- */
-interface SheetState { title: string; body: () => ComponentChildren; full?: boolean; onClose?: () => void }
-const sheet = signal<SheetState | null>(null), toastMsg = signal<{ t: string; k: number; act?: { ar: string; go: () => void } } | null>(null); let tt: any = 0;
-export const openSheet = (title: string, body: () => ComponentChildren, o: { full?: boolean; onClose?: () => void } = {}) => { sheet.value = { title, body, ...o }; };
-export const closeSheet = () => { const s = sheet.value; sheet.value = null; s?.onClose?.(); };
+interface SheetState { title: string; body: () => ComponentChildren; full?: boolean; onClose?: () => void; /** the page it was opened on: it goes with it */ on: string; /** no two sheets share anything */ k: number }
+const sheet = signal<SheetState | null>(null), toastMsg = signal<{ t: string; k: number; act?: { ar: string; go: () => void } } | null>(null); let tt: any = 0, serial = 0;
+const pageNow = () => route.peek().name + '/' + route.peek().id, shut = (s: SheetState | null) => { try { s?.onClose?.(); } catch (e) { fault('sheet', e, s?.title); } };
+/** Opens a sheet. One that is open already is closed by it, and whoever waited for its answer gets one. */
+export const openSheet = (title: string, body: () => ComponentChildren, o: { full?: boolean; onClose?: () => void } = {}) => { const was = sheet.peek(); sheet.value = { title, body, ...o, on: pageNow(), k: ++serial }; shut(was); };
+export const closeSheet = () => { const s = sheet.peek(); sheet.value = null; shut(s); };
 export function toast(t: string, ms = 3400, act?: { ar: string; go: () => void }) { toastMsg.value = { t, k: Date.now(), act }; clearTimeout(tt); tt = setTimeout(() => { toastMsg.value = null; }, ms); }
-export const ask = (title: string, text: string, yes: string, danger = false) => new Promise<boolean>((res) => { let done = false; const end = (v: boolean) => { if (done) return; done = true; sheet.value = null; res(v); }; openSheet(title, () => <div class="stack"><p class="lead">{text}</p><div class="btns"><Btn kind={danger ? 'bad' : 'main'} onClick={() => end(true)}>{yes}</Btn><Btn kind="quiet" onClick={() => end(false)}>إلغاء</Btn></div></div>, { onClose: () => end(false) }); });
+export const ask = (title: string, text: string, yes: string, danger = false) => new Promise<boolean>((res) => { let v = false; openSheet(title, () => <div class="stack"><p class="lead">{text}</p><div class="btns"><Btn kind={danger ? 'bad' : 'main'} onClick={() => { v = true; closeSheet(); }}>{yes}</Btn><Btn kind="quiet" onClick={closeSheet}>إلغاء</Btn></div></div>, { onClose: () => res(v) }); });
+/* What stands in a sheet is a part of its own. When it fails, the sheet says so and can still be closed: the page under it, and every other sheet, go on as before. */
+function Words({ f }: { f: () => ComponentChildren }) { return <>{f()}</>; }
+function Inside({ s }: { s: SheetState }) { const [err] = useErrorBoundary((e) => fault('sheet', e, s.title)); return err ? <div class="stack"><Note kind="bad" box>توقفت هذه النافذة. بياناتك محفوظة كما هي. أغلقها وأعد المحاولة.</Note><Btn wide onClick={closeSheet}>أغلقها</Btn></div> : <Words f={s.body} />; }
 export function Overlay() {
   const s = sheet.value, t = toastMsg.value, at = route.value.key, ref = useRef<HTMLDivElement>(null), y0 = useRef<number | null>(null), [dy, setDy] = useState(0);
+  // a sheet leaves with the page it belongs to, however that page was left
+  useLayoutEffect(() => { const q = sheet.peek(); if (q && q.on !== pageNow()) closeSheet(); }, [at]);
   // what was said about one page leaves with it; what is said while the page changes, and what still has a button, stays
   useEffect(() => { const m = toastMsg.value; if (m && !m.act && Date.now() - m.k > 700) toastMsg.value = null; }, [at]);
-  useEffect(() => { if (!s) return; const last = document.activeElement as HTMLElement | null; ref.current?.focus(); setDy(0); const off = onBack(() => { closeSheet(); return true; }), key = (e: KeyboardEvent) => { if (e.key === 'Escape') closeSheet(); if (e.key !== 'Tab' || !ref.current) return; const L = [...ref.current.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex="0"]')].filter((x) => !(x as any).disabled && x.tabIndex >= 0 && x.getClientRects().length), a = document.activeElement; if (!L.length) return; if (e.shiftKey ? a === L[0] || a === ref.current : a === L[L.length - 1]) { e.preventDefault(); L[e.shiftKey ? L.length - 1 : 0].focus(); } }; document.addEventListener('keydown', key); document.body.classList.add('held'); return () => { off(); document.removeEventListener('keydown', key); document.body.classList.remove('held'); try { last?.focus?.({ preventScroll: true }); } catch { /* gone */ } }; }, [s]);
+  // the focus moves to the sheet before it is seen, and never away from a field in it that was touched at once
+  useLayoutEffect(() => { if (!s) return; const last = document.activeElement as HTMLElement | null; if (!ref.current?.contains(last)) ref.current?.focus(); setDy(0); const off = onBack(() => { closeSheet(); return true; }), key = (e: KeyboardEvent) => { if (e.key === 'Escape') closeSheet(); if (e.key !== 'Tab' || !ref.current) return; const L = [...ref.current.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex="0"]')].filter((x) => !(x as any).disabled && x.tabIndex >= 0 && x.getClientRects().length), a = document.activeElement; if (!L.length) return; if (e.shiftKey ? a === L[0] || a === ref.current : a === L[L.length - 1]) { e.preventDefault(); L[e.shiftKey ? L.length - 1 : 0].focus(); } }; document.addEventListener('keydown', key); return () => { off(); document.removeEventListener('keydown', key); try { last?.focus?.({ preventScroll: true }); } catch { /* gone */ } }; }, [s]);
   return <>{s && <div class="veil" onClick={(e) => e.target === e.currentTarget && closeSheet()}><div class={cx('sheet', s.full && 'full')} role="dialog" aria-modal="true" aria-label={s.title} tabIndex={-1} ref={ref} style={dy ? { transform: `translateY(${dy}px)`, transition: 'none' } : undefined}>
-    <div class="grab" onPointerDown={(e) => { y0.current = e.clientY; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }} onPointerMove={(e) => { if (y0.current != null) setDy(Math.max(0, e.clientY - y0.current)); }} onPointerUp={() => { if (dy > 90) closeSheet(); y0.current = null; setDy(0); }}><i /></div>
-    <div class="sheeth"><h2>{s.title}</h2><Tap n="close" label="إغلاق" onClick={closeSheet} /></div><div class="sheetb">{s.body()}</div></div></div>}
+    <div class="grab" onPointerDown={(e) => { y0.current = e.clientY; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }} onPointerMove={(e) => { if (y0.current != null) setDy(Math.max(0, e.clientY - y0.current)); }} onPointerUp={() => { if (dy > 90) closeSheet(); y0.current = null; setDy(0); }} onPointerCancel={() => { y0.current = null; setDy(0); }}><i /></div>
+    <div class="sheeth"><h2>{s.title}</h2><Tap n="close" label="إغلاق" onClick={closeSheet} /></div><div class="sheetb"><Inside s={s} key={s.k} /></div></div></div>}
     <div class="toasts" role="status" aria-live="polite">{t && <div class="toast" key={t.k}><span>{t.t}</span>{t.act && <button type="button" onClick={() => { toastMsg.value = null; t.act!.go(); }}>{t.act.ar}</button>}</div>}</div></>;
 }
 /** Small menu of actions in a sheet. */
@@ -91,15 +100,15 @@ export function useLeaving(on: boolean, leave: () => void, back: () => void = ()
 export function useFrame(f: (t: number) => void, on = true) { const r = useRef(f); r.current = f; useEffect(() => { if (!on) return; let id = 0; const k = (t: number) => { r.current(t); id = requestAnimationFrame(k); }; id = requestAnimationFrame(k); return () => cancelAnimationFrame(id); }, [on]); }
 export function useWidth(): [{ current: HTMLDivElement | null }, number] { const ref = useRef<HTMLDivElement>(null), [w, setW] = useState(0); useEffect(() => { const el = ref.current; if (!el) return; const f = () => setW(Math.round(el.clientWidth)); f(); const o = new ResizeObserver(f); o.observe(el); return () => o.disconnect(); }, []); return [ref, w]; }
 /** A local web address for a stored picture or film, released when the screen closes. */
-export function useBlobUrl(b: Page | Blob | null | undefined): string { const [u, setU] = useState(''); useEffect(() => { let x = '', live = true; setU(''); if (b) blobOf(b as Page).then((f) => { if (live) setU((x = URL.createObjectURL(f))); }).catch(() => {}); return () => { live = false; if (x) URL.revokeObjectURL(x); }; }, [b]); return u; }
+export function useBlobUrl(b: Page | Blob | null | undefined): string { const [u, setU] = useState(''); useEffect(() => { let x = '', live = true; setU(''); if (b) blobOf(b as Page).then((f) => { if (live) setU((x = URL.createObjectURL(f))); }).catch(() => {}); return () => { live = false; /* a picture that is just being opened still reads from its address after its page was left */ if (x) setTimeout(() => URL.revokeObjectURL(x), 5000); }; }, [b]); return u; }
 /** The address of a film that is shown. Safari sometimes leaves a film from the device unopened without a word, or refuses it although it is whole.
     It then gets a new address and is asked for again; a film that is still refused after that is said to be so, with a button to try once more. */
 export function useFilm(v: { current: HTMLVideoElement | null }, b: Page | Blob | null | undefined): { url: string; bad: boolean; again: () => void } {
-  const [k, setK] = useState(0), [url, setUrl] = useState(''), [bad, setBad] = useState(false), WAIT = [300, 1200, 3000, 6000], turn = k % 5;
-  useEffect(() => { let x = '', live = true; setUrl(''); if (b) blobOf(b as Page).then((f) => { if (live) setUrl((x = URL.createObjectURL(f))); }).catch(() => { if (live) setBad(true); }); return () => { live = false; if (x) URL.revokeObjectURL(x); }; }, [b, k]);
+  const [k, setK] = useState(0), [url, setUrl] = useState(''), [bad, setBad] = useState(false), WAIT = [300, 1500, 4000, 8000], turn = k % 5;
+  useEffect(() => { let x = '', live = true; setUrl(''); if (b) blobOf(b as Page).then((f) => { if (live) setUrl((x = URL.createObjectURL(turn ? f.slice(0, f.size, f.type) : f))); }).catch(() => { if (live) setBad(true); }); return () => { live = false; /* a film that is just being opened still reads from its address after it has left the page */ if (x) setTimeout(() => URL.revokeObjectURL(x), 5000); }; }, [b, k]);
   useEffect(() => {
     const e = v.current; if (!e || !url) return; let t: any = 0; const next = () => { if (turn < 4) { clearTimeout(t); t = setTimeout(() => setK(k + 1), WAIT[turn]); } }, no = () => { if (turn < 4) next(); else setBad(true); }, open = () => { clearTimeout(t); clearTimeout(still); setBad(false); }, still = setTimeout(() => { if (e.readyState === 0 && !e.error && e.paused) next(); }, 4500);
-    if (e.error) no(); e.addEventListener('error', no); e.addEventListener('loadedmetadata', open); return () => { clearTimeout(t); clearTimeout(still); e.removeEventListener('error', no); e.removeEventListener('loadedmetadata', open); };
+    if (e.error) no(); e.addEventListener('error', no); e.addEventListener('loadedmetadata', open); return () => { clearTimeout(t); clearTimeout(still); e.removeEventListener('error', no); e.removeEventListener('loadedmetadata', open); /* the page is left: Safari would go on reading the film for a player that nobody sees */ if (e.getAttribute('src') === url) { e.pause(); e.removeAttribute('src'); e.load(); } };
   }, [url]);
   return { url, bad, again: () => { setBad(false); setK(k - turn + 5); } };
 }

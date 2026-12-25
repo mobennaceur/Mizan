@@ -150,7 +150,13 @@ export function rhythmById(id: string): Iqa | null {
 }
 /** Names are compared without the article, the vowel signs and the letters that are written in more than one way. */
 export const foldName = (s: string): string => s.replace(/[أإآ]/g, 'ا').replace(/[ًٌٍَُِّْـ]/g, '').replace(/ة/g, 'ه').replace(/ى/g, 'ي').split(/\s+/).map((w) => w.replace(/^ال(?=..)/, '')).join(' ').trim();
-export const findRhythms = (list: Iqa[], q: string): Iqa[] => { const f = foldName(q); return f ? list.filter((r) => foldName(r.ar + ' ' + (r.alt || '') + ' ' + (r.genre || '') + ' ' + r.meter.join('/')).includes(f)) : list; };
+/* the other words by which people call the rhythms of a place, and words that say only that a rhythm is meant */
+const PLACE_WORDS: Partial<Record<Region, string>> = { mashriq: 'شرقي شرقية مشرقي مشرقية', muwashshah: 'موشح موشحات اندلسي اندلسية', tunisia: 'تونس تونسي تونسية', algeria: 'جزائر جزائري جزائرية', morocco: 'مغرب مغربي مغربية' }, EMPTY_WORDS = new Set(['ايقاع', 'ايقاعات', 'وزن', 'اوزان']);
+/** Rhythms that carry every word that was asked for: in their name, their other name, their kind, their place or their meter. The one that is called just so comes first. */
+export const findRhythms = (list: Iqa[], q: string): Iqa[] => {
+  const W = foldName(q).split(' ').filter((w) => w && !EMPTY_WORDS.has(w)), whole = W.join(' '); if (!W.length) return list; const near = (r: Iqa) => (foldName(r.ar) === whole ? 3 : (' ' + name(r) + ' ').includes(' ' + whole + ' ') ? 2 : +name(r).includes(whole)), name = (r: Iqa) => foldName(r.ar + ' ' + (r.alt || '') + ' ' + (r.genre || '') + ' ' + r.meter.join('/'));
+  return list.filter((r) => { const h = name(r) + ' ' + foldName(PLACE_WORDS[r.region] || ''); return W.every((w) => h.includes(w)); }).sort((a, b) => near(b) - near(a));
+};
 /** Where a cycle and the bars of a piece come together. Beyond a few bars they do not belong to each other, and the player is told so. */
 export function meets(r: Iqa, meter: Meter): { ok: boolean; every: number } {
   const c = Math.round(cycleTicks(r)), b = Math.round(barTicksOf(meter)), g = (x: number, y: number): number => (y ? g(y, x % y) : x), every = c / g(c, b); return { ok: c % b === 0 || b % c === 0, every };

@@ -9,6 +9,8 @@ final class Install: XCTestCase {
 
   func shot(_ name: String) { count += 1; let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = String(format: "%02d-%@", count, name); a.lifetime = .keepAlways; add(a) }
   func say(_ s: String) { print("MIZAN \(s)") }
+  /// A busy machine now and then does not give a picture of the screen. The picture is missing then; what was done and seen on the phone stands.
+  override func record(_ issue: XCTIssue) { if issue.compactDescription.contains("Failed to get screenshot") { say("a picture of the screen did not come"); return }; super.record(issue) }
   func tree(_ app: XCUIApplication, _ name: String) { print("TREE \(name) >>>\n\(app.debugDescription)\n<<< TREE \(name)") }
   func rest(_ s: Double) { Thread.sleep(forTimeInterval: s) }
   func within(_ seconds: Double, _ f: () -> Bool) -> Bool { let end = Date().addingTimeInterval(seconds); repeat { if f() { return true }; rest(0.4) } while Date() < end; return false }
@@ -23,10 +25,10 @@ final class Install: XCTestCase {
   /// Touches the middle of an element as soon as it stands on the screen. False when it does not come.
   @discardableResult func touch(_ app: XCUIApplication, _ e: XCUIElement, _ seconds: Double = 8) -> Bool {
     let all = app.frame; var f: CGRect?; _ = within(seconds) { if let r = place(e), all.contains(CGPoint(x: r.midX, y: r.midY)) { f = r; return true }; return false }
-    guard let r = f else { return false }; app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: r.midX, dy: r.midY)).tap(); return true
+    guard let r = f else { return false }; if (try? e.snapshot()) != nil && e.isHittable { e.tap() } else { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: r.midX, dy: r.midY)).tap() }; return true
   }
-  /// Writes into a field, once the keyboard is there.
-  func write(_ app: XCUIApplication, _ e: XCUIElement, _ text: String) -> Bool { for _ in 0..<3 { touch(app, e); if app.keyboards.firstMatch.waitForExistence(timeout: 6) { rest(0.8); app.typeText(text); rest(0.5); return true } }; return false }
+  /// Writes into a field. A simulated phone may take the keys of the Mac instead of showing its own keyboard, so it is the field that says whether the letters came.
+  func write(_ app: XCUIApplication, _ e: XCUIElement, _ text: String) -> Bool { for _ in 0..<3 { guard touch(app, e) else { continue }; rest(1.5); app.typeText(text); rest(0.8); if let v = (try? e.snapshot())?.value as? String, !v.isEmpty { return true } }; return false }
   /// The words between « » in the steps on the page: what the person is told to look for.
   func quoted() -> [String] {
     let all = safari.webViews.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " "), r = try! NSRegularExpression(pattern: "«\\s*([^«»]+?)\\s*»")
@@ -34,28 +36,34 @@ final class Install: XCTestCase {
   }
   /// The three dots beside the address. Their name changes with the language, so they are known by their place: the last round button at the bottom.
   func dots() -> XCUICoordinate? {
-    var got: [CGRect] = []; let h = safari.frame.height
-    func walk(_ e: XCUIElementSnapshot) { if e.elementType == .button, e.identifier.isEmpty, e.frame.midY > h - 90, e.frame.midY < h - 30, e.frame.width > 44, e.frame.width < 60 { got.append(e.frame) }; e.children.forEach(walk) }
-    _ = within(20) { got = []; if let s = try? safari.snapshot() { walk(s) }; return !got.isEmpty }; got.sort { $0.minX < $1.minX }
+    var got: [CGRect] = [], low: [String] = []; let h = safari.frame.height
+    func walk(_ e: XCUIElementSnapshot) { if e.elementType == .button, e.frame.midY > h - 100, e.frame.midY < h - 20 { low.append("\(e.identifier)|\(e.label) \(Int(e.frame.minX)),\(Int(e.frame.minY)) \(Int(e.frame.width))x\(Int(e.frame.height))"); if e.frame.width > 38, e.frame.width < 66, e.frame.height > 38, e.frame.height < 66 { got.append(e.frame) } }; e.children.forEach(walk) }
+    _ = within(20) { got = []; low = []; if let s = try? safari.snapshot() { walk(s) }; return !got.isEmpty }; if got.isEmpty { say("the buttons at the bottom of Safari: " + low.joined(separator: " ; ")) }; got.sort { $0.minX < $1.minX }
     guard let f = ProcessInfo.processInfo.environment["TAG"] == "ar" ? got.first : got.last else { return nil }
     return safari.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY))
   }
   func openIcon() -> Bool { let i = home.icons["ميزان"].firstMatch; for k in 0..<6 { XCUIDevice.shared.press(.home); rest(1.5); if k > 1 { home.swipeLeft(); rest(1.5) }; if i.exists && i.isHittable { i.tap(); return true } }; tree(home, "no-icon"); return false }
   /// Touches a button of the page until what it leads to is there.
-  func reach(_ app: XCUIApplication, _ button: String, _ goal: XCUIElement) -> Bool { for _ in 0..<5 { touch(app, app.webViews.buttons[button].firstMatch, 6); if goal.waitForExistence(timeout: 8) { return true }; if app == safari { closeTip() } }; return goal.exists }
-  /// Follows the steps up to the last button.
-  func follow(_ words: [String], _ tag: String, again: String? = nil) -> XCUIElement? {
+  func reach(_ app: XCUIApplication, _ button: String, _ goal: XCUIElement) -> Bool { for _ in 0..<5 { touch(app, app.webViews.buttons[button].firstMatch, 6); if goal.waitForExistence(timeout: 8) { return true }; if app == safari { closeTip() } else { notNow(app) } }; return goal.exists }
+  /// Follows the steps up to the last button. On a busy machine Safari sometimes opens its own sheets empty: it is then closed, and the steps are followed once more.
+  func follow(_ words: [String], _ tag: String, _ hash: String) -> XCUIElement? {
     guard words.count >= 3 else { XCTFail("\(tag): the page shows no steps, only \(words)"); return nil }
-    guard let d = dots() else { tree(safari, "no-dots-" + tag); XCTFail("\(tag): no three dots"); return nil }
-    d.tap(); rest(1.5); shot(tag + "-dots"); let share = safari.buttons[words[0]].firstMatch; guard share.waitForExistence(timeout: 8) else { tree(safari, "no-share-" + tag); XCTFail("\(tag): no «\(words[0])» in the menu"); return nil }
-    share.tap(); rest(4); shot(tag + "-share"); let row = safari.cells[words[1]].firstMatch
-    for _ in 0..<8 where !(row.exists && row.isHittable) { safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).press(forDuration: 0.05, thenDragTo: safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))); rest(1.5) }
-    shot(tag + "-list"); guard row.exists && row.isHittable else { tree(safari, "no-home-" + tag); XCTFail("\(tag): no «\(words[1])» in the list"); return nil }
-    row.tap(); let add = safari.buttons[words[2]].firstMatch; guard within(90, { add.exists && add.isEnabled }) else {
-      tree(safari, "no-add-" + tag); shot(tag + "-no-add"); guard let hash = again else { XCTFail("\(tag): no «\(words[2])»"); return nil }
-      say("\(tag): Safari left its sheet empty; closed and opened once more"); safari.terminate(); open(hash); guard safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 90) else { XCTFail("\(tag): the page does not open again"); return nil }; rest(2); closeTip(); return follow(words, tag)
+    for k in 0..<3 {
+      let (add, why) = steps(words, tag); if let add { say("\(tag): the phone has the words of the steps: \(words.prefix(3).joined(separator: ", "))"); return add }
+      tree(safari, "stopped-\(tag)-\(k)"); shot("\(tag)-stopped-\(k)"); if k == 2 { XCTFail("\(tag): \(why)"); return nil }
+      say("\(tag): \(why). Safari is closed and opened once more"); safari.terminate(); rest(3); open(hash)
+      guard safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 120) else { XCTFail("\(tag): the page does not open again"); return nil }; rest(2); closeTip()
     }
-    rest(1); shot(tag + "-add"); say("\(tag): the phone has the words of the steps: \(words.prefix(3).joined(separator: ", "))"); return add
+    return nil
+  }
+  func steps(_ words: [String], _ tag: String) -> (XCUIElement?, String) {
+    guard let d = dots() else { return (nil, "no three dots") }
+    d.tap(); rest(1.5); shot(tag + "-dots"); let share = safari.buttons[words[0]].firstMatch; guard share.waitForExistence(timeout: 10) else { return (nil, "no «\(words[0])» in the menu") }; share.tap()
+    rest(4); shot(tag + "-share"); let row = safari.cells[words[1]].firstMatch; _ = row.waitForExistence(timeout: 45)
+    for _ in 0..<8 where !(row.exists && row.isHittable) { safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).press(forDuration: 0.05, thenDragTo: safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))); rest(1.5) }
+    shot(tag + "-list"); guard row.exists && row.isHittable else { return (nil, "no «\(words[1])» in the list") }; row.tap() // the sheet belongs to another process: only its own way of touching finds the right row
+    let add = safari.buttons[words[2]].firstMatch; guard within(90, { add.exists && add.isEnabled }) else { return (nil, "no «\(words[2])»") }
+    rest(1); shot(tag + "-add"); return (add, "")
   }
   func open(_ hash: String) { safari.launch(); safari.open(URL(string: page + hash)!) }
   func closeTip() { if let x = find(safari, ["xmark.circle.fill"], 4) { x.tap(); rest(1) } }
@@ -63,12 +71,13 @@ final class Install: XCTestCase {
   func testInstall() throws {
     continueAfterFailure = true
     open(""); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 150), "the steps are not on the first page"); rest(2); closeTip(); shot("safari"); let words = quoted()
-    guard let add = follow(words, "en", again: "") else { return }; add.tap(); rest(4)
+    guard let add = follow(words, "en", "") else { return }; add.tap(); rest(4)
     let icon = home.icons["ميزان"]; if !icon.waitForExistence(timeout: 6) { XCUIDevice.shared.press(.home); rest(2); home.swipeLeft(); rest(1) }
     guard icon.waitForExistence(timeout: 8) else { shot("no-icon"); XCTFail("no icon on the Home Screen"); return }
     shot("icon"); icon.tap(); XCTAssertTrue(web.webViews.staticTexts["أنشئ حسابك"].waitForExistence(timeout: 90), "the installed copy did not open at its entrance"); rest(2); shot("installed"); account(web); rest(2); shot("home"); XCTAssertFalse(web.webViews.staticTexts["ثبّت ميزان أولاً"].exists, "the installed copy still asks to be installed"); say("opened from its icon, frame \(web.webViews.firstMatch.frame)")
+    notNow(web, 12); leave(web)
     // the number pad
-    XCTAssertTrue(reach(web, "المترونوم", field(web)), "the metronome does not open"); rest(1); let was = speed(web); say("in the installed copy the speed was \(was)"); type(web, "100"); shot("metronome"); XCTAssertEqual(speed(web), "100", "the typed speed"); XCTAssertTrue(reach(web, "تشغيل", web.webViews.buttons["إيقاف"].firstMatch), "the metronome does not start"); rest(2); XCTAssertTrue(reach(web, "إيقاف", web.webViews.buttons["تشغيل"].firstMatch), "the metronome does not stop"); say("the metronome starts and stops")
+    XCTAssertTrue(reach(web, "المترونوم", field(web)), "the metronome does not open"); notNow(web, 12); let was = speed(web); say("in the installed copy the speed was \(was)"); type(web, "100"); shot("metronome"); XCTAssertEqual(speed(web), "100", "the typed speed"); XCTAssertTrue(reach(web, "تشغيل", web.webViews.buttons["إيقاف"].firstMatch), "the metronome does not start"); rest(2); XCTAssertTrue(reach(web, "إيقاف", web.webViews.buttons["تشغيل"].firstMatch), "the metronome does not stop"); say("the metronome starts and stops")
     // sound behind the lock
     if let b = find(web, ["شغّله في الخلفية"], 4) ?? { web.swipeUp(); return find(web, ["شغّله في الخلفية"], 4) }() { touch(web, b, 3); rest(6); shot("behind"); let lock = NSSelectorFromString("pressLockButton"); if XCUIDevice.shared.responds(to: lock) { XCUIDevice.shared.perform(lock); rest(6); XCUIDevice.shared.perform(lock); rest(2); shot("locked"); tree(home, "locked"); XCUIDevice.shared.press(.home); rest(1); home.swipeUp(); rest(2) }; web.activate(); rest(2); shot("unlocked") } else { say("no button for the background") }
     // the microphone
@@ -76,6 +85,20 @@ final class Install: XCTestCase {
     _ = reach(web, "رجوع", web.webViews.buttons["الموالف"]); XCTAssertTrue(reach(web, "الموالف", web.webViews.buttons["شغّل الموالف"]), "the tuner does not open"); rest(1); touch(web, web.webViews.buttons["شغّل الموالف"].firstMatch)
     for k in 0..<4 { let ask = find(home, ["Allow", "OK"], 3) ?? find(web, ["Allow", "OK"], 2); if let ask { shot("microphone-\(k)"); if place(ask) != nil { ask.tap() }; rest(1.5) } else { break } }
     rest(4); shot("tuner"); let on = web.webViews.buttons.matching(NSPredicate(format: "label CONTAINS %@", "أوقف")).firstMatch.exists; say(on ? "the tuner listens" : "the tuner: " + web.webViews.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
+  }
+  /// The way out, with real touches: the arrow of a page that is scrolled down, two touches in a row (the phone answers late, and only once for two steps back), and the phone's own sheet for a file, after which the app is still there.
+  func leave(_ app: XCUIApplication) {
+    let w = app.webViews, arrow = w.buttons["رجوع"].firstMatch, play = w.buttons["تشغيل"].firstMatch, library = with(app, "أضف مقطوعة"); func free() -> Bool { arrow.exists && arrow.isHittable }
+    // on this machine the phone can take more than half a minute to read a new page out to the test, long after a person sees it; and a step that is missed must not stand in the way of the next ones
+    func missed(_ why: String) { XCTFail(why + ": " + texts(app)); shot("leave-missed"); app.terminate(); _ = openIcon(); _ = w.buttons["الموالف"].firstMatch.waitForExistence(timeout: 90) }
+    guard reach(app, "المكتبة", with(app, "أضف أول مقطوعة")) else { missed("the library does not open"); return }; touch(app, with(app, "أضف أول مقطوعة"), 6); let write = with(app, "اكتبها نوتة نوتة"); guard write.waitForExistence(timeout: 90) else { missed("the ways to add a piece do not open"); return }; touch(app, write, 6)
+    let hear = with(app, "اسمعها"); guard hear.waitForExistence(timeout: 150) else { missed("a new piece does not open"); return }; rest(1); touch(app, hear, 6); guard play.waitForExistence(timeout: 120) else { missed("the player does not open"); return }
+    rest(1); app.swipeUp(); rest(1); shot("leave-scrolled"); XCTAssertTrue(within(40, free), "the arrow is out of reach in the player"); arrow.tap(); XCTAssertTrue(hear.waitForExistence(timeout: 90), "the arrow does not lead out of the player: " + texts(app)); rest(1)
+    touch(app, hear, 6); _ = play.waitForExistence(timeout: 120); rest(1); if within(40, free) { arrow.doubleTap() }; _ = library.waitForExistence(timeout: 60); rest(3); shot("leave-two-touches"); XCTAssertTrue(library.exists && !play.exists && !hear.exists, "two quick touches end at: " + texts(app)); if library.exists { say("two quick touches on the arrow lead two pages back, and stay there") }
+    touch(app, with(app, "مقطوعة جديدة"), 8); let start = with(app, "ابدأ التدريب"); guard start.waitForExistence(timeout: 120) else { missed("the card does not open"); return }; touch(app, start, 6); _ = w.buttons["خيارات"].firstMatch.waitForExistence(timeout: 120); rest(2); touch(app, w.buttons["خيارات"].firstMatch, 8); let midi = with(app, "صدّر ملف MIDI"); guard midi.waitForExistence(timeout: 90) else { missed("no menu in the player"); return }; touch(app, midi, 6); rest(6); shot("leave-file")
+    for _ in 0..<4 where !free() { let x = find(app, ["Close", "header.closeButton", "xmark"], 2); if let x { x.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98))) }; rest(2) }
+    shot("leave-after-file"); XCTAssertTrue(within(60, free), "after a file was given the app does not come back: " + texts(app)); if free() { say("the phone's sheet for a file closes, and the app is where it was") }
+    for _ in 0..<6 where free() { arrow.tap(); rest(1.5) }; XCTAssertTrue(reach(app, "الرئيسية", w.buttons["الموالف"].firstMatch), "the way home is lost: " + texts(app))
   }
   /// The entrance: a name, a login and a password, the recovery code, then the first page.
   /// A part of the page whose name holds these words; names of rows carry their second line too.
@@ -88,18 +111,22 @@ final class Install: XCTestCase {
     for _ in 0..<4 where !w.buttons["ابدأ"].firstMatch.exists { touch(app, w.buttons["تابع"].firstMatch, 4); _ = w.buttons["ابدأ"].firstMatch.waitForExistence(timeout: 8) }; shot("about"); touch(app, w.buttons["ابدأ"].firstMatch, 4)
     let first = with(app, "أضف أول مقطوعة").waitForExistence(timeout: 40); shot("after-entrance"); XCTAssertTrue(first, "the first page does not open after the entrance: " + texts(app)); if first { say("an account was made in the installed copy, and the first page is open") }
   }
+  /// After an account is made the phone asks, some seconds later, whether it should keep the password. Its question covers the whole page.
+  /// On a slow machine it comes much later than twelve seconds, so it is also looked for wherever a part of the page is missed.
+  @discardableResult func notNow(_ app: XCUIApplication) -> Bool { for a in [app, home] { let b = a.buttons["Not Now"].firstMatch; if b.exists && b.isHittable { b.tap(); rest(1.5); return true } }; return false }
+  func notNow(_ app: XCUIApplication, _ seconds: Double) { _ = within(seconds) { notNow(app) } }
   func field(_ app: XCUIApplication) -> XCUIElement { app.webViews.textFields["السرعة"].firstMatch }
   /// The page is drawn anew when it opens; its field is asked for its value only once it stands there.
-  func speed(_ app: XCUIApplication) -> String { var v: String?; _ = within(24) { if let s = try? field(app).snapshot() { v = s.value as? String ?? ""; return true }; return false }; if v == nil { tree(app, "no-speed"); shot("no-speed"); XCTFail("the field with the speed is gone: " + texts(app)) }; return v ?? "" }
+  func speed(_ app: XCUIApplication) -> String { var v: String?; _ = within(40) { if let s = try? field(app).snapshot() { v = s.value as? String ?? ""; return true }; notNow(app); return false }; if v == nil { tree(app, "no-speed"); shot("no-speed"); XCTFail("the field with the speed is gone: " + texts(app)) }; return v ?? "" }
   func type(_ app: XCUIApplication, _ s: String) {
-    for _ in 0..<3 { touch(app, field(app), 10); if app.keyboards.firstMatch.waitForExistence(timeout: 6) { break } }; rest(1.5); if s == "100" { shot("keypad") }
-    for c in s { if !touch(app, app.keys[String(c)], 3), app.keyboards.firstMatch.exists { app.typeText(String(c)) } }
+    _ = within(30) { if place(field(app)) != nil { return true }; notNow(app); return false }; guard touch(app, field(app), 15) else { return }; rest(2); if notNow(app) { touch(app, field(app), 15); rest(1) }; if s == "100" { shot("keypad") }
+    for c in s { if !touch(app, app.keys[String(c)], 3) { app.typeText(String(c)) } }
     if let d = find(app, ["Done", "selected", "checkmark"], 4) { touch(app, d, 2) } else { tree(app, "keyboard"); touch(app, app.webViews.staticTexts["المترونوم"].firstMatch, 3) }; rest(1)
   }
 
   /// The steps name the phone's own words, so they are read against the menus of the same phone in another language.
   func testWords() throws {
     let tag = ProcessInfo.processInfo.environment["TAG"] ?? "xx"
-    open("?words"); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 150), "the steps are not on the first page"); rest(2); closeTip(); shot(tag + "-steps"); _ = follow(quoted(), tag, again: "?words")
+    open("?words"); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 150), "the steps are not on the first page"); rest(2); closeTip(); shot(tag + "-steps"); _ = follow(quoted(), tag, "?words")
   }
 }

@@ -14,7 +14,8 @@ WATCH="""(()=>{const P=window.__pend=new Map();let n=0;const add=(w)=>{const k=+
 const T=IDBDatabase.prototype.transaction;IDBDatabase.prototype.transaction=function(s,m,...a){const t=T.call(this,s,m,...a),end=add('transaction '+this.name+' '+[].concat(s).join('+')+' '+(m||'readonly'));for(const e of ['complete','error','abort'])t.addEventListener(e,end);return t};
 for(const f of ['open','deleteDatabase']){const o=IDBFactory.prototype[f];IDBFactory.prototype[f]=function(...a){const q=o.apply(this,a),end=add(f+' '+a[0]);for(const e of ['success','error'])q.addEventListener(e,end);q.addEventListener('blocked',()=>add('blocked: '+f+' '+a[0]));return q}}
 const C=SubtleCrypto.prototype;for(const f of ['deriveBits','deriveKey','encrypt','decrypt','importKey','exportKey','wrapKey','unwrapKey']){const o=C[f];if(o)C[f]=function(...a){const p=o.apply(this,a),end=add(f);p.then(end,end);return p}}
-window.__waits=()=>[...P.values()].map(x=>x.w+' for '+Math.round(performance.now()-x.at)+' ms').concat([...document.querySelectorAll('[aria-busy=true],.busy')].map(b=>'busy: '+b.innerText.slice(0,30)),[...document.querySelectorAll('video')].map(v=>'video: ready '+v.readyState+' network '+v.networkState+(v.error?' error '+v.error.code+' '+v.error.message:'')+' '+(v.currentSrc||'no source').slice(0,14)))})()"""
+window.__acts=[];for(const k of ['click','submit','invalid'])document.addEventListener(k,(e)=>{const t=e.target;window.__acts.push(k+' '+((t.getAttribute&&t.getAttribute('aria-label'))||(t.innerText||'').trim().slice(0,24)||t.tagName));if(window.__acts.length>8)window.__acts.shift()},true);
+window.__waits=()=>[...P.values()].map(x=>x.w+' for '+Math.round(performance.now()-x.at)+' ms').concat([...document.querySelectorAll('.sheet input,.gform input')].map(i=>'field '+(i.getAttribute('aria-label')||i.type)+': '+i.value.length+' letters'+(i.checkValidity()?'':', '+i.validationMessage)),document.querySelector('.sheet')?['last: '+window.__acts.join(' > ')]:[],[...document.querySelectorAll('[aria-busy=true],.busy')].map(b=>'busy: '+b.innerText.slice(0,30)),[...document.querySelectorAll('video')].map(v=>'video: ready '+v.readyState+' network '+v.networkState+(v.error?' error '+v.error.code+' '+v.error.message:'')+' '+(v.currentSrc||'no source').slice(0,14)))})()"""
 class Phone:
     def __init__(s,cfg=None,claude=True,extra=(),w=390,h=844,url=None,**more):
         s.url=url or URL; s.p=running(); s.b=s.p.chromium.launch(args=ARGS+list(extra)) if BROWSER=='chromium' else getattr(s.p,BROWSER).launch(); s.c=s.b.new_context(viewport={'width':w,'height':h},device_scale_factor=2,locale='ar-TN',has_touch=True,is_mobile=True,accept_downloads=True,**more); s.errs=[]; s.said=[]; s.cfg=cfg or {}; s.claude=claude; OPEN.append(s); s.page()
@@ -22,7 +23,7 @@ class Phone:
         s.pg=s.c.new_page()
         if s.claude: s.pg.add_init_script('window.__CFG='+json.dumps(s.cfg)+';'+STUB)
         s.pg.add_init_script(EAR); s.pg.add_init_script(WATCH)
-        s.pg.on('pageerror',lambda e: s.errs.append(str(e)[:500])); s.pg.on('console',lambda m: (s.errs if m.type=='error' and not any(x in m.text for x in ('WebGL: context lost','active WebGL contexts','loseContext')) else s.said).append('C '+m.text[:300]) if m.type in ('error','warning') else None); return s.pg
+        s.pg.on('pageerror',lambda e: s.errs.append(str(e)[:500])); s.pg.on('console',lambda m: (s.errs if m.type=='error' and not any(x in m.text for x in ('WebGL: context lost','active WebGL contexts','loseContext')) else s.said).append('C '+m.text[:300]+(' @ '+(m.location.get('url') or '')[:90]+' on '+s.pg.url.split('#')[-1][:40] if m.type=='error' else '')) if m.type in ('error','warning') else None); return s.pg
     def enter(s,name='سامي',login='sami',pw='oud-2026-test',tick=True):
         """Makes an account at the entrance, as a person does the first time. Returns the recovery code."""
         pg=s.pg; pg.wait_for_selector('.gform'); pg.wait_for_timeout(250); b=pg.get_by_role('button',name='أكمل داخل المتصفح')
@@ -67,3 +68,12 @@ def onsets(y,sr,thr=9,gap=0.05,band=None):
             while j<i+4 and e[j]<e[i:i+4].max()-6: j+=1
             out.append(j*0.001)
     return np.array(out)
+THREAD=open(os.path.join(ROOT,'test/e2e/thread.js'),encoding='utf-8').read()
+def beatsheard(pg):
+    """The beats that left the app since __hearThread(), taken on the sound thread: each with its moment on the sound clock and its strength, and how early the page asked for its sounds."""
+    r=pg.evaluate("()=>window.__takeThread()"); y=np.frombuffer(base64.b64decode(r['b64']),np.float32).astype(float); sr=r['sr']; k=np.arange(-64,65)/sr; z=np.convolve(y,np.hanning(129)*(1e4*np.sinc(1e4*k)-1200*np.sinc(1200*k))/sr,'same') # from 600 to 5000 Hz, where the clicks are
+    H=max(1,int(sr*.0005)); n=len(z)//H; e=np.sqrt((z[:n*H].reshape(n,H)**2).mean(1))+1e-7; top=np.percentile(e,99.9); L=[]; i=12
+    while i<n-12:
+        if e[i]>top*.02 and e[i:i+6].max()>4*e[i-12:i].max(): k=i*H; L.append(((r['at'][k//4096]+k%4096)/sr,20*np.log10(e[i:i+24].max()))); i+=60
+        else: i+=1
+    return L,[a for _,a in r['ask']]

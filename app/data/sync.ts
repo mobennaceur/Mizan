@@ -11,7 +11,7 @@ export const sync = signal<SyncState>({ state: 'none', where: '', why: '', last:
 const put = (p: Partial<SyncState>) => { sync.value = { ...sync.value, ...p }; };
 interface Place { where: 'claude' | 'server'; list(c: string): Promise<any[]>; set(c: string, id: string, d: any): Promise<void>; del(c: string, id: string): Promise<void>; upload(b: Blob, type: string): Promise<string>; fetch(id: string): Promise<Blob>; drop(id: string): Promise<void>; film(m: any): string | null; max: number }
 /** Names of the collections are those of version 2, so what it saved is found again. */
-const COLL: Partial<Record<Store, string>> = { pieces: 'pieces', analyses: 'analyses', psrc: 'sources', vmeta: 'videos', sessions: 'sessions', drills: 'drills', rhythms: 'rhythms', kv: 'kv' };
+const COLL: Partial<Record<Store, string>> = { pieces: 'pieces', analyses: 'analyses', hears: 'hears', ouds: 'ouds', psrc: 'sources', vmeta: 'videos', sessions: 'sessions', drills: 'drills', rhythms: 'rhythms', kv: 'kv' };
 const OK_ID = /^[A-Za-z0-9_.~:@+-]{1,120}$/, code = (e: any) => String(e?.code || e?.name || ''), nap = (ms: number) => new Promise((r) => setTimeout(r, ms)), size = (o: any) => new TextEncoder().encode(JSON.stringify(o)).length;
 const note = (t: string) => { if (!sync.value.notes.includes(t)) put({ notes: [...sync.value.notes, t] }); };
 
@@ -36,7 +36,7 @@ async function send(s: Store, id: string) {
   if (s === 'kv') { if (id === 'v3' || id === 'server') return; d = { id, v: r.v, upd: r.upd || 0 }; }
   if (s === 'psrc') { let pages: string[] = r.cloud?.pages || []; if ((!pages.length || r.cloud?.at !== p.where) && r.pages?.length) { pages = []; for (const q of r.pages) { const b = await blobOf(q); pages.push(img(b) ? await p.upload(b, img(b)) : ''); } await db.patch('psrc', id, { cloud: { pages, at: p.where } }, true); } d = { ...r, pages }; delete d.thumb; delete d.cloud; delete d.orig; }
   if (s === 'vmeta') { const c = r.cloud?.at === p.where || (p.where === 'claude' && r.cloud && !r.cloud.at) ? { ...r.cloud } : {}; if (c.asset === undefined) { const t = p.film(r); let a = ''; if (t && r.size <= p.max) { const b = await db.get('vblob', id); if (b?.blob) a = await p.upload(await blobOf(b.blob), t); } c.asset = a; if (!a) note(p.where === 'claude' ? 'الفيديو بصيغة mov أو الأكبر من 32 م.ب يبقى على الهاتف، ويُحفظ تحليله كاملاً في حسابك.' : 'فيديو أكبر من حد الخادم بقي على الهاتف، وحُفظ تحليله.'); } if (c.poster === undefined) { const b = toBlob(r.poster); c.poster = b ? await p.upload(b, b.type) : ''; } c.at = p.where; await db.patch('vmeta', id, { cloud: c }, true); d = { ...r, poster: c.poster, asset: c.asset }; delete d.cloud; }
-  if (s === 'analyses' && size(d) > 240000) { delete d.heard; delete d.ex; } if (s === 'rhythms' && d.audio) { d = { ...d }; } if (size(d) > 250000) { note('عنصر كبير بقي على الهاتف ولم يُرسل.'); return; } await p.set(COLL[s]!, id, JSON.parse(JSON.stringify(d)));
+  if (s === 'analyses' && size(d) > 240000) { delete d.heard; delete d.ex; } if (s === 'ouds' && size(d) > 240000) { d.pics = []; note('صور فحص العود بقيت على الهاتف، وحُفظ التقرير نفسه.'); } if (size(d) > 250000) { note('عنصر كبير بقي على الهاتف ولم يُرسل.'); return; } await p.set(COLL[s]!, id, JSON.parse(JSON.stringify(d)));
 }
 async function kick() {
   if (running || !P) return; running = true;
@@ -54,7 +54,7 @@ async function level(p: Place): Promise<number> {
     const [far, near] = await Promise.all([p.list(COLL[s]!), db.all(s)]), mine = new Map(near.map((r) => [r.id, r])), theirs = new Set(far.map((d) => d.id));
     for (const d of far) {
       if (dead()[s + ':' + d.id]) continue; const l = mine.get(d.id); if (l && (d.upd || 0) <= (l.upd || 0) + 1000) { if ((l.upd || 0) > (d.upd || 0) + 1000) add(s, d.id, 'put'); else if (s === 'psrc' && !l.pages?.length && d.pages?.length) fill.push({ id: d.id, pages: d.pages }); continue; }
-      if (s === 'analyses' && (!Array.isArray(d.n) || !d.sm || typeof d.text !== 'string')) continue; if (s === 'pieces' && typeof d.text !== 'string') continue; const r = { ...d };
+      if (s === 'analyses' && (!Array.isArray(d.n) || !d.sm || typeof d.text !== 'string')) continue; if (s === 'pieces' && typeof d.text !== 'string') continue; if (s === 'hears' && !Array.isArray(d.T)) continue; const r = { ...d }; if (s === 'ouds' && !r.pics?.length && l?.pics?.length) r.pics = l.pics;
       if (s === 'psrc') { r.cloud = { pages: d.pages || [], at: p.where }; r.pages = l?.pages || []; r.orig = l?.orig || null; r.thumb = l?.thumb || ''; if (!r.pages.length && d.pages?.length) fill.push({ id: d.id, pages: d.pages }); } if (s === 'vmeta') { r.cloud = { asset: d.asset || '', poster: d.poster || '', at: p.where }; r.poster = l?.poster || ''; delete r.asset; if (!r.poster && d.poster) try { r.poster = await urlOf(await p.fetch(d.poster)); } catch { /* list without a still */ } } await db.put(s, r, true); if (!l && s !== 'kv') back++;
     }
     for (const l of near) if (!theirs.has(l.id) && !(s === 'kv' && (l.id === 'v3' || l.id === 'server'))) { const g = gone.get(s + ':' + l.id); if (g && g > (l.upd || 0)) { await db.del(s, l.id, true); if (s === 'vmeta') await db.del('vblob', l.id, true); } else add(s, l.id, 'put'); }

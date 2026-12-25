@@ -1,11 +1,12 @@
 /* Metronome timing: an endless sequence of clicks with accents, subdivisions, count-in and tempo ramps. Pure, no audio API. */
 import { renderClick, type ClickVoice } from './percussion.ts';
+import { type ShapeId, clicksOf, fits } from './pulse.ts';
 
 /** 0 silent, 1 light, 2 normal, 3 strong. */
 export type Accent = 0 | 1 | 2 | 3;
 export interface Ramp { on: boolean; mode: 'step' | 'smooth'; to: number; step: number; every: number }
 export interface MetroConfig {
-  bpm: number; beats: number; unit: 4 | 8 | 2; accents: Accent[]; sub: 1 | 2 | 3 | 4; shuffle: boolean;
+  bpm: number; beats: number; unit: 4 | 8 | 2; accents: Accent[]; sub: 1 | 2 | 3 | 4; /** the note shape that says when it clicks; without it the older number of parts holds */ shape?: string | null; shuffle: boolean;
   voice: ClickVoice; countIn: number; ramp: Ramp;
 }
 export const BPM_MIN = 20, BPM_MAX = 320;
@@ -19,27 +20,30 @@ export const defaultAccents = (beats: number, unit = 4): Accent[] => {
 };
 export const defaultMetro = (): MetroConfig => ({ bpm: 80, beats: 4, unit: 4, accents: defaultAccents(4), sub: 1, shuffle: false, voice: 'wood', countIn: 0, ramp: { on: false, mode: 'step', to: 120, step: 5, every: 4 } });
 
+/** The shape in use: the one chosen when it goes into this bar, else what the older number of parts meant for this unit. */
+export function metroShape(c: Pick<MetroConfig, 'beats' | 'unit' | 'sub' | 'shape'>): ShapeId { if (c.shape && fits([c.beats, c.unit], c.shape as ShapeId)) return c.shape as ShapeId; return (({ 2: ['h', 'q', 'e3', 'e'], 4: ['q', 'e', 'e3', 's'], 8: ['e', 's', 's', 't'] } as Record<number, ShapeId[]>)[c.unit] || ['q', 'e', 'e3', 's'])[(c.sub || 1) - 1]; }
+/** What happens inside one beat of the bar: where, whether it clicks, and whether it is a beat of its own. The beat itself is always there, silent when the shape passes over it. */
+export function cellsOf(c: MetroConfig, bar: number, beat: number): { f: number; hit: boolean; lvl: 0 | 1 | 2; held?: boolean }[] {
+  const u = 192 / c.unit, { span, list } = clicksOf([c.beats, c.unit], metroShape(c)), q = ((((bar * c.beats + beat) * u) % span) + span) % span, own = list.filter((h) => h.at >= q - 1e-6 && h.at < q + u - 1e-6).map((h) => ({ f: (h.at - q) / u, hit: true, lvl: h.lvl, held: h.held })); if (c.shuffle && own.length === 2 && Math.abs(own[1].f - 0.5) < 1e-6) own[1].f = 2 / 3;
+  return own.length && own[0].f < 1e-6 ? own : [{ f: 0, hit: false, lvl: 0 }, ...own];
+}
 export interface Tick { t: number; dur: number; bar: number; beat: number; sub: number; level: 0 | 1 | 2; silent: boolean; countIn: boolean; bpm: number }
 
 /** Produces clicks one after the other. Changes of cfg.bpm take effect at the next beat, changes of beats at the next bar. */
 export class BeatClock {
   cfg: MetroConfig; t = 0; bar: number; beat = 0; sub = 0; bpm: number;
   private beatStart = 0; private barsDone = 0; private beats: number;
-  constructor(cfg: MetroConfig) { this.cfg = cfg; this.bpm = clampBpm(cfg.bpm); this.bar = -Math.max(0, cfg.countIn); this.beats = cfg.beats; }
+  constructor(cfg: MetroConfig) { this.cfg = cfg; this.bpm = clampBpm(cfg.bpm); this.bar = cfg.countIn > 0 ? -cfg.countIn : 0; this.beats = cfg.beats; }
   /** Sets the tempo from outside: the ramp, if any, goes on from here. */
   setBpm(b: number) { this.cfg.bpm = clampBpm(b); this.bpm = this.cfg.bpm; }
   next(): Tick {
-    const c = this.cfg, n = c.sub, beatDur = 60 / this.bpm;
-    const frac = n === 2 && c.shuffle ? [0, 2 / 3][this.sub] : this.sub / n;
-    const following = this.sub + 1 < n ? (n === 2 && c.shuffle ? 2 / 3 : (this.sub + 1) / n) : 1;
-    const acc = this.bar < 0 ? (this.beat === 0 ? 3 : 2) : c.accents[this.beat] ?? 2;
+    const c = this.cfg, beatDur = 60 / this.bpm, count = this.bar < 0, L = count ? [{ f: 0, hit: true, lvl: 1 as const, held: false }] : cellsOf(c, this.bar, this.beat), k = Math.min(this.sub, L.length - 1), x = L[k], end = L[k + 1]?.f ?? 1, acc = count ? (this.beat === 0 ? 3 : 2) : c.accents[this.beat] ?? 2; // the count-in falls on the beats only
     const tick: Tick = {
-      t: this.beatStart + frac * beatDur, dur: (following - frac) * beatDur, bar: this.bar, beat: this.beat, sub: this.sub,
-      level: this.sub > 0 ? 0 : acc === 3 ? 2 : acc === 1 ? 0 : 1, silent: acc === 0, countIn: this.bar < 0, bpm: this.bpm,
+      t: this.beatStart + x.f * beatDur, dur: (end - x.f) * beatDur, bar: this.bar, beat: this.beat, sub: k,
+      level: x.f > 0 ? (x.lvl ? 1 : 0) : acc === 3 ? (x.held && this.beat === 0 ? 1 : 2) : acc === 1 || x.held ? 0 : 1, /* a beat inside a long note is softer than its beginning, unless the player has made it a strong one */ silent: !x.hit || (x.f === 0 && acc === 0), countIn: count, bpm: this.bpm,
     };
-    if (this.bar < 0 && this.sub > 0) tick.silent = true; // count-in on the beats only
-    this.sub++;
-    if (this.sub >= n) {
+    this.sub = k + 1;
+    if (this.sub >= L.length) {
       this.sub = 0; this.beatStart += beatDur; this.beat++;
       if (this.beat >= this.beats) { this.beat = 0; this.bar++; this.beats = c.beats; if (this.bar > 0) { this.barsDone++; this.rampBar(); } }
       else if (this.bar >= 0) this.rampBeat();

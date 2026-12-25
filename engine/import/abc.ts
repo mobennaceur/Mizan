@@ -16,7 +16,7 @@ function keyOf(s: string): Record<string, Acc> {
   return k;
 }
 export function importAbc(src: string): ImportResult {
-  let title = '', composer = '', meter: Meter = [4, 4], unit = 0, bpm = 90, key: Record<string, Acc> = {}, body = '', started = false; const out: string[] = [];
+  let title = '', composer = '', meter: Meter = [4, 4], unit = 0, bpm = 90, beat: [number, number] | undefined, key: Record<string, Acc> = {}, body = '', started = false; const out: string[] = [];
   for (const raw of src.replace(/\r/g, '').split('\n')) {
     const line = raw.replace(/(^|[^\\])%.*$/, '$1'), h = /^([A-Za-z]):\s*(.*)$/.exec(line);
     if (h && !(started && /[|:]\s*$/.test(line) && !/^[KMLQVwWTC]:/.test(line))) {
@@ -25,7 +25,7 @@ export function importAbc(src: string): ImportResult {
       if (h[1] === 'T' && !title) title = v; else if (h[1] === 'C') composer = v;
       else if (h[1] === 'M') { const m: Meter = v === 'C' ? [4, 4] : v === 'C|' ? [2, 2] : (v.split('/').map((x) => x.split('+').reduce((s, y) => s + +y, 0)) as Meter); if (m[0] && m[1]) { if (started) body += ' [M:' + m.join('/') + '] '; else meter = m; } }
       else if (h[1] === 'L') { const [a, b] = v.split('/').map(Number); unit = (4 * TPQ * a) / b; }
-      else if (h[1] === 'Q') { const q = /(?:(\d+)\/(\d+)\s*=\s*)?(\d+)/.exec(v.replace(/"[^"]*"/g, '')); if (q) bpm = +q[3] * (q[1] ? (+q[1] / +q[2]) * 4 : 1); }
+      else if (h[1] === 'Q') { const q = /(?:(\d+)\/(\d+)\s*=\s*)?(\d+)/.exec(v.replace(/"[^"]*"/g, '')); if (q) { bpm = +q[3] * (q[1] ? (+q[1] / +q[2]) * 4 : 1); beat = { '1/1': [1, 0], '3/4': [2, 1], '1/2': [2, 0], '3/8': [4, 1], '1/8': [8, 0], '3/16': [8, 1], '1/16': [16, 0] }[q[1] + '/' + q[2]] as [number, number] | undefined; } }
       else if (h[1] === 'K') { if (!started) key = keyOf(v); started = true; }
       continue;
     }
@@ -81,5 +81,5 @@ export function importAbc(src: string): ImportResult {
   close('|');
   if (!ms.length) throw new Error('لا توجد نغمات في ملف ABC');
   const segs = playOrder(ms, flow);
-  return { piece: makePiece({ title: title || 'مقطوعة ABC', composer: composer || undefined, meter, key, bpm: Math.round(bpm), measures: ms, ...(segs ? { formSegs: segs, hasForm: true } : {}) }), info: { kind: 'abc', parts: [{ id: '1', name: title || 'ABC', notes: ms.reduce((s, x) => s + x.notes.length, 0) }], part: '1', notes: out } };
+  return { piece: makePiece({ title: title || 'مقطوعة ABC', composer: composer || undefined, meter, key, bpm: Math.round(bpm), ...(beat ? { beat } : {}), measures: ms, ...(segs ? { formSegs: segs, hasForm: true } : {}) }), info: { kind: 'abc', parts: [{ id: '1', name: title || 'ABC', notes: ms.reduce((s, x) => s + x.notes.length, 0) }], part: '1', notes: out } };
 }

@@ -1,0 +1,21 @@
+name: Which version sounds
+on: { push: { branches: [diag] } }
+permissions: { contents: read }
+defaults: { run: { shell: bash } }
+concurrency: { group: diag, cancel-in-progress: true }
+jobs:
+  sound:
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run ios
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_[0-9]*.app | grep -vi beta | sort -V | tail -1)" && xcodebuild -version
+      - run: mkdir -p build && xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build | tail -5
+      - name: The old and the new version, one after the other
+        run: test/ios/ab.sh build/sim/Build/Products/Debug-iphonesimulator/App.app build old_ios
+      - name: The whole check of the new version
+        run: test/ios/run.sh build/sim/Build/Products/Debug-iphonesimulator/App.app build

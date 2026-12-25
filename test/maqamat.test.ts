@@ -1,12 +1,12 @@
 /* The window of the maqamat: true distances, ajnas that agree with the scale, any tonic, several tunings. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FAMILIES, MAQAMS, SYSTEMS, degreesOn, distance, hzOf, infoOfGuess, jinsById, kinOf, maqamByName, maqamInfo, onOud, partsOf, scale, scaleText, seat, tonicKey, tonicsFor, tradName } from '../engine/maqam.ts';
+import { FAMILIES, MAQAMS, SYSTEMS, degreesOn, distance, hzOf, jinsById, kinOf, maqamByName, maqamInfo, onOud, partsOf, scale, scaleText, seat, tonicKey, tonicsFor, tradName } from '../engine/maqam.ts';
 import { TUNINGS, coursesOf } from '../engine/tuner.ts';
 import { parse, performance } from '../engine/score.ts';
 import { exampleOf, wayOf } from '../engine/example.ts';
-import { detectMaqam } from '../engine/theory.ts';
-const DIRS = ['up', 'down'] as const, FROM = (id?: string) => infoOfGuess(id || '')?.id;
+import { judgePiece } from '../engine/verdict.ts';
+const DIRS = ['up', 'down'] as const;
 test('every maqam closes on the octave and its ajnas agree with its degrees, up and down', () => {
   assert.ok(MAQAMS.length >= 30); for (const m of MAQAMS) { assert.ok(FAMILIES.includes(m.family), m.ar); for (const d of DIRS) { const s = scale(m, d); assert.equal(s.length, 8); assert.equal(s[7].q - s[0].q, 24, m.ar + ' ' + d); for (const [j, g, n] of partsOf(m, d)) { let q = s[g - 1].q; for (let k = 1; k < n; k++) { q += jinsById(j).q[k - 1]; assert.equal(s[g - 1 + k].q, q, m.ar + ': ' + jinsById(j).ar + ' on ' + g); } } } assert.ok(m.sign && m.sayr && m.ghammaz >= 3 && m.ghammaz <= 6); }
 });
@@ -35,7 +35,7 @@ test('every maqam has an example that rests on its ghammaz, comes down to its to
   for (const m of MAQAMS) {
     for (const t of tonicsFor(m)) { const T = seat(t), e = exampleOf(m, T), r = parse(e.text), p = r.piece, E = performance(p).events; assert.deepEqual([r.errors, r.warnings], [[], []], m.ar); assert.equal(p.measures.length, 8); assert.ok(p.measures.every((x) => !x.warn)); assert.equal(E.length, e.cents.length); E.forEach((x, i) => assert.ok(Math.abs(1200 * Math.log2(x.freq / hzOf(T, e.cents[i], 'q24'))) < 1.5, m.ar + ' ' + tonicKey(t) + ' ' + i)); assert.equal(e.cents[e.cents.length - 1], 0, 'it ends on the tonic'); }
     const e = exampleOf(m, m.home), g = scale(m, 'up')[m.ghammaz - 1].cents, rests = parse(e.text).piece.measures.map((x) => x.notes).reduce((a, n) => [...a, ...n.map((y) => y.ticks)], [] as number[]).flatMap((k, i) => (k >= 96 ? [e.cents[i]] : [])); assert.ok(rests.filter((c) => c === g).length >= 2, m.ar + ' rests on ' + rests);
-    const found = detectMaqam(parse(e.text).piece)[0], id = FROM(found?.maqam.id); if (id && root(id) === root(m.id)) known++;
+    const v = judgePiece(parse(e.text).piece); if (v && root(v.id) === root(m.id) && tonicKey(v.tonic) === tonicKey(m.home)) known++;
   }
   assert.ok(known >= MAQAMS.length - 2, known + ' of ' + MAQAMS.length + ' are heard as their own family'); assert.equal(wayOf(maqamInfo('muhayyar')!), 'high4');
   const rast = maqamInfo('rast')!, third = (s: any, own?: number[]) => exampleOf(rast, rast.home, s, own).cents[3]; assert.equal(third('q24'), 350); assert.notEqual(third('turk'), 350); assert.equal(third('q24', [0, 0, 10, 0, 0, 0, 0]), 360);

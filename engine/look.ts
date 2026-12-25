@@ -2,19 +2,19 @@
    practise with, the grouping of uneven meters, the rhythms that fit, and the bars that will give trouble. Every value is a proposal
    that the player can change; each one is computed from the notes, never guessed by name. */
 import { type Meter, type Piece, SIGN_AR, TPQ, barTicksOf, noteName, performance, writtenCents } from './score.ts';
-import { detectMaqam, maqamConfidence } from './theory.ts';
-import { infoOfGuess, maqamByName, tonicKey } from './maqam.ts';
+import { judgePiece, type Level } from './verdict.ts';
+import { maqamByName, tonicKey } from './maqam.ts';
 import { type Region, suggest } from './iqa.ts';
 import { placeOf } from './errors.ts';
 import type { Course } from './tuner.ts';
 
 export interface HardSpot { from: number; to: number; v: number; why: string }
 export interface Look {
-  v: number; of: string; maqam: { id: string; ar: string; tonic: string; tonicAr: string; sure: boolean; from: 'sheet' | 'notes' } | null;
+  v: number; of: string; maqam: { id: string; ar: string; tonic: string; tonicAr: string; sure: boolean; from: 'sheet' | 'notes'; /** how likely it is among all, and how sure the first jins is */ p: number; level: Level; root: string; rootSure: boolean } | null;
   points: number; level: 1 | 2 | 3 | 4 | 5; why: { ar: string; v: number }[]; bpm: number; rate: number; peak: number; /** notes a second in most of the bars: what the tempo to begin with is computed from */ dense: number; meter: Meter; groups: number[]; sub: 1 | 2 | 3 | 4; subWhy: string;
   rhythms: { id: string; ar: string; why: string }[]; hard: HardSpot[]; bars: number; notes: number; secs: number; low: string; high: string; bar: number[];
 }
-export const LOOK_V = 2, LEVELS = ['', 'سهلة جداً', 'سهلة', 'متوسطة', 'صعبة', 'صعبة جداً'];
+export const LOOK_V = 3, LEVELS = ['', 'سهلة جداً', 'سهلة', 'متوسطة', 'صعبة', 'صعبة جداً'];
 export type Pace = 'slow' | 'mid' | 'fast'; export const PACE_AR: Record<Pace, string> = { slow: 'بطيئة', mid: 'متوسطة', fast: 'سريعة' };
 export const paceOf = (bpm: number, rate: number): Pace => (rate >= 5 || bpm > 116 ? 'fast' : rate < 2.4 && bpm < 84 ? 'slow' : 'mid');
 const hash = (s: string) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
@@ -25,7 +25,7 @@ const lim = (v: number, a: number, b: number) => Math.max(0, Math.min(1, (v - a)
 interface BarLoad { speed: number; leap: number; hand: number; cross: number; rhythm: number; signs: number; peak: number; big: number; trip: boolean; synco: boolean; total: number }
 const PART: { k: 'speed' | 'leap' | 'hand' | 'cross' | 'rhythm' | 'signs'; ar: string; w: number }[] = [{ k: 'speed', ar: 'كثافة النغمات', w: 0.36 }, { k: 'rhythm', ar: 'تعقيد الزمن', w: 0.17 }, { k: 'hand', ar: 'مواضع بعيدة على الزند', w: 0.16 }, { k: 'leap', ar: 'قفزات واسعة', w: 0.13 }, { k: 'cross', ar: 'تغيير الأوتار', w: 0.1 }, { k: 'signs', ar: 'علامات عارضة', w: 0.08 }];
 
-function loads(p: Piece, courses: Course[], a4: number): BarLoad[] {
+function loads(p: Piece, courses: Pick<Course, 'i' | 'ar' | 'freq'>[], a4: number): BarLoad[] {
   const spt = 60 / p.bpm / TPQ; return p.measures.map((m, mi) => {
     let t = 0; const N: { t: number; d: number; c: number; course: number; semis: number; sign: number; tup: boolean }[] = []; const beat = m.meter[1] === 8 && m.meter[0] % 3 === 0 && m.meter[0] > 3 ? 72 : (TPQ * 4) / m.meter[1] < TPQ ? TPQ / 2 : TPQ;
     m.notes.forEach((n) => { if (n.kind === 'n') { const c = writtenCents(n) + p.transpose * 100, pl = placeOf(c, courses, a4); N.push({ t, d: n.ticks, c, course: pl?.course ?? 0, semis: pl?.semis ?? 0, sign: (n.acc ?? 0) !== (p.key[n.step!] ?? 0) ? 1 : 0, tup: !!n.tup }); } t += n.ticks; });
@@ -37,6 +37,12 @@ function loads(p: Piece, courses: Course[], a4: number): BarLoad[] {
     return { ...L, peak, big, trip, synco, total: PART.reduce((s, q) => s + q.w * L[q.k], 0) };
   });
 }
+/** How hard a melody is, 0 to 100: its hardest quarter weighs more than the rest. */
+function pointsFrom(sorted: number[]): number { const q = Math.max(1, Math.ceil(sorted.length / 4)), mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0); return Math.round(100 * Math.min(1, (0.6 * mean(sorted.slice(0, q)) + 0.4 * mean(sorted)) * 1.45)); }
+/** The same for a piece that has no analysis kept with it, such as the sheet an old film was measured against. */
+export const pointsOf = (p: Piece, courses: Pick<Course, 'i' | 'ar' | 'freq'>[], a4 = 440): number => pointsFrom(loads(p, courses, a4).filter((_, i) => p.measures[i].notes.some((n) => n.kind === 'n')).map((b) => b.total).sort((a, b) => b - a));
+/** The borders between the five difficulties of a piece. The five levels of the player stand on the same ones. */
+export const BORDERS = [0, 16, 31, 47, 64], hardAt = (points: number): Look['level'] => (points < BORDERS[1] ? 1 : points < BORDERS[2] ? 2 : points < BORDERS[3] ? 3 : points < BORDERS[4] ? 4 : 5);
 /** Where the strong beats of an uneven meter fall, read from the long notes: 7/8 as 3+2+2 or 2+2+3, 10/8 as 3+2+2+3... */
 export function groupsOf(p: Piece): number[] {
   const [n, d] = p.meter; if (d !== 8 || n % 3 === 0) return []; const opts: number[][] = []; const go = (left: number, a: number[]) => { if (!left) { opts.push(a); return; } for (const k of [2, 3]) if (left >= k) go(left - k, [...a, k]); }; go(n, []); if (!opts.length) return []; const W = new Float64Array(n * 2), bt = barTicksOf(p.meter);
@@ -47,12 +53,12 @@ export function groupsOf(p: Piece): number[] {
 export function startTempo(l: Pick<Look, 'dense' | 'bpm'>, level: 'new' | 'mid' | 'adv'): number { const ease = { new: 2.8, mid: 4.6, adv: 7 }[level], t = Math.min(l.bpm * 0.85, l.dense > ease ? (l.bpm * ease) / l.dense : l.bpm * 0.85); return Math.max(40, Math.min(l.bpm, Math.round(t / 5) * 5)); }
 
 export function look(p: Piece, o: { courses: Course[]; a4?: number; regions?: Region[]; key: string }): Look {
-  const B = loads(p, o.courses, o.a4 ?? 440), tot = B.map((b) => b.total), full = B.filter((_, i) => p.measures[i].notes.some((n) => n.kind === 'n')), sorted = full.map((b) => b.total).sort((a, b) => b - a), q = Math.max(1, Math.ceil(sorted.length / 4)), mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0), raw = 0.6 * mean(sorted.slice(0, q)) + 0.4 * mean(sorted), points = Math.round(100 * Math.min(1, raw * 1.45)), level = (points < 16 ? 1 : points < 31 ? 2 : points < 47 ? 3 : points < 64 ? 4 : 5) as Look['level'];
+  const B = loads(p, o.courses, o.a4 ?? 440), tot = B.map((b) => b.total), full = B.filter((_, i) => p.measures[i].notes.some((n) => n.kind === 'n')), sorted = full.map((b) => b.total).sort((a, b) => b - a), q = Math.max(1, Math.ceil(sorted.length / 4)), mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0), points = pointsFrom(sorted), level = hardAt(points);
   const once = performance(p, { mode: 'once' }), all = performance(p), secs = (all.totalTicks / TPQ) * (60 / p.bpm), ns = once.events, C = ns.map((e) => e.cents), lo = ns[C.indexOf(Math.min(...C))], hi = ns[C.indexOf(Math.max(...C))];
   // maqam: what the sheet says, else what the notes say
-  let maqam: Look['maqam'] = null; const said = maqamByName(p.maqam || ''), g = detectMaqam(p), conf = maqamConfidence(g), same = said && g.find((x) => infoOfGuess(x.maqam.id)?.id === said.id), top = same || g[0]; const end = top?.tonic; if (said) maqam = { id: said.id, ar: said.ar, tonic: tonicKey(same ? same.tonic : said.home), tonicAr: same ? same.tonic.ar : noteName(said.home), sure: true, from: 'sheet' }; else if (g[0]) { const i = infoOfGuess(g[0].maqam.id); if (i) maqam = { id: i.id, ar: i.ar, tonic: tonicKey(end!), tonicAr: end!.ar, sure: conf >= 0.35, from: 'notes' }; }
+  let maqam: Look['maqam'] = null; const said = maqamByName(p.maqam || ''), g = (said && judgePiece(p, { id: said.id })) || judgePiece(p); if (g) maqam = { id: said ? said.id : g.id, ar: said ? said.ar : g.ar, tonic: tonicKey(g.tonic), tonicAr: g.on, sure: !!said || g.level === 'sure' || g.level === 'likely', from: said ? 'sheet' : 'notes', p: Math.round(100 * g.p) / 100, level: g.level, root: g.rootAr, rootSure: g.lRoot === 'sure' };
   // the division of the beat
-  const comp = p.meter[1] === 8 && p.meter[0] % 3 === 0 && p.meter[0] > 3, cnt = { t: 0, s: 0, e: 0, n: 0 }; p.measures.forEach((m) => m.notes.forEach((n) => { if (n.kind !== 'n') return; cnt.n++; if (n.tup) cnt.t++; else if (n.den >= 16) cnt.s++; else if (n.den === 8) cnt.e++; })); const r = (x: number) => x / Math.max(1, cnt.n); const sub: 1 | 2 | 3 | 4 = comp ? 3 : r(cnt.t) > 0.2 && cnt.t > cnt.s ? 3 : r(cnt.s) > 0.14 ? 4 : r(cnt.e) > 0.12 ? 2 : 1; const subWhy = comp ? 'النبضة سوداء منقوطة، فتُقسم ثلاثة' : sub === 3 ? 'فيها ثلاثيات كثيرة' : sub === 4 ? 'فيها دبل كروش' : sub === 2 ? 'أغلبها كروش' : 'أغلبها سوداء وما فوقها';
+  const comp = p.meter[1] === 8 && p.meter[0] % 3 === 0 && p.meter[0] > 3, cnt = { t: 0, s: 0, e: 0, n: 0 }; p.measures.forEach((m) => m.notes.forEach((n) => { if (n.kind !== 'n') return; cnt.n++; if (n.tup) cnt.t++; else if (n.den >= 16) cnt.s++; else if (n.den === 8) cnt.e++; })); const r = (x: number) => x / Math.max(1, cnt.n); const sub: 1 | 2 | 3 | 4 = comp ? 3 : r(cnt.t) > 0.2 && cnt.t > cnt.s ? 3 : r(cnt.s) > 0.14 ? 4 : r(cnt.e) > 0.12 ? 2 : 1; const subWhy = comp ? 'النبضة نوار منقوط، فتُقسم ثلاثة' : sub === 3 ? 'فيها ثلاثيات كثيرة' : sub === 4 ? 'فيها دوبل كروش' : sub === 2 ? 'أغلبها كروش' : 'أغلبها نوار وما فوقه';
   // hard places: bars well above the rest of this very piece
   const mid = sorted[Math.floor(sorted.length / 2)] || 0, cut = Math.max(mid * 1.22, sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.22))] || 0, 0.12), runs: [number, number][] = []; tot.forEach((v, i) => { if (v < cut || v <= mid + 0.02) return; const l = runs[runs.length - 1]; if (l && i - l[1] <= 1 && i - l[0] < 4) l[1] = i; else runs.push([i, i]); });
   const say = (b: BarLoad): string => { const w: [number, string][] = [[b.speed * 0.36, Math.round(b.peak) + ' نغمات في الثانية على السرعة المكتوبة'], [b.leap * 0.13, b.big >= 12 ? 'قفزة ديوان أو أكثر' : 'قفزة واسعة'], [b.hand * 0.16, 'موضع بعيد عن رأس العود'], [b.cross * 0.1, 'تنقل كثير بين الأوتار'], [b.rhythm * 0.17, b.trip ? 'ثلاثية وسط تقسيم آخر' : b.synco ? 'نغمات تبدأ بين النبضات' : 'مدد متنوعة متجاورة'], [b.signs * 0.08, 'علامات عارضة خارج الدليل']]; const s = w.sort((x, y) => y[0] - x[0]).filter((x) => x[0] > 0.03).slice(0, 2).map((x) => x[1]); return s.join('، ') || 'أكثف من بقية المقطوعة'; };

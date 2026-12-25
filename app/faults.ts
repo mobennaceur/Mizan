@@ -1,0 +1,34 @@
+/* What went wrong, kept on this device only, so that a fault can be found afterwards: when, on which kind of page, the words of the fault and its place in the program.
+   Nothing that a person wrote, played or filmed goes there: a page is kept without its address, and a fault without the data it was about. */
+import { signal } from '@preact/signals';
+import { route } from './nav.ts';
+declare const __VERSION__: string;
+export type FaultKind = 'page' | 'sheet' | 'late' | 'still' | 'work' | 'app';
+export interface Fault { ts: number; page: string; kind: FaultKind; what: string; where: string; v: string; /** how many times in a row */ n: number }
+const KEY = 'mizan.faults', MOST = 40, V = typeof __VERSION__ === 'undefined' ? '' : __VERSION__;
+const read = (): Fault[] => { try { const L = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(L) ? L.filter((f) => f && typeof f.ts === 'number' && typeof f.what === 'string') : []; } catch { return []; } };
+export const faults = signal<Fault[]>(read());
+/** What the system says of its own business and what harms nobody: a sound or a share that was called off, a size that was measured twice. */
+const calm = (e: any) => e?.name === 'AbortError' || /ResizeObserver loop|interrupted by a (call|new)|The operation was aborted|closed$/i.test(String(e?.message || e));
+const placeOf = (e: any) => String(e?.stack || '').split('\n').filter((l) => /\.js/.test(l)).slice(0, 3).map((l) => l.replace(/https?:\/\/[^\s)]*\//g, '').trim()).join(' < ').slice(0, 300);
+let quiet = 0; /** called for a fault that nothing on the page has answered for, at most once in twenty seconds */ export const onFault: { f: ((x: Fault) => void) | null } = { f: null };
+/** Writes a fault down. The same one several times in a row is one line with a number. */
+export function fault(kind: FaultKind, e: any, note = ''): void {
+  try {
+    if (calm(e)) return; if (kind !== 'still') console.error(e); const f: Fault = { ts: Date.now(), page: route.peek().name, kind, what: ((note ? note + ': ' : '') + String(e?.message || e)).slice(0, 220), where: placeOf(e), v: V, n: 1 }, L = faults.peek().slice(), a = L[L.length - 1];
+    if (a && a.what === f.what && a.page === f.page && a.kind === f.kind) L[L.length - 1] = { ...f, n: a.n + 1 }; else L.push(f); faults.value = L.slice(-MOST); try { localStorage.setItem(KEY, JSON.stringify(faults.value)); } catch { /* it is known until the app closes */ }
+    if ((kind === 'app' || kind === 'late') && Date.now() - quiet > 20000) { quiet = Date.now(); onFault.f?.(f); }
+  } catch { /* the one who writes down faults makes none */ }
+}
+export const clearFaults = () => { faults.value = []; try { localStorage.removeItem(KEY); } catch { /* none */ } };
+const KIND_AR: Record<FaultKind, string> = { page: 'توقفت صفحة', sheet: 'توقفت نافذة', late: 'عمل لم يكتمل', still: 'توقفت الواجهة عن الاستجابة', work: 'توقف عمل في الخلفية', app: 'خطأ غير متوقع' };
+export const kindAr = (f: Fault) => KIND_AR[f.kind] || KIND_AR.app;
+/** The whole list as text, for whoever is asked to look at it. */
+export const faultsText = () => ['ميزان ' + V, navigator.userAgent, ...faults.peek().map((f) => [new Date(f.ts).toISOString(), f.v, f.page, f.kind, f.n > 1 ? '×' + f.n : '', f.what, f.where].filter(Boolean).join(' | '))].join('\n');
+
+/** Listens for what nobody has caught, and for a page that does not answer. */
+export function watch(): void {
+  window.addEventListener('error', (e) => { if (e.error || e.message) fault('app', e.error || new Error(e.message)); }); window.addEventListener('unhandledrejection', (e) => fault('late', (e as PromiseRejectionEvent).reason));
+  // a beat every second: when the next one comes many seconds late although the app was on show all the time, the page stood still
+  let last = performance.now(), away = document.hidden; document.addEventListener('visibilitychange', () => { away = true; }); setInterval(() => { const n = performance.now(), gap = n - last - 1000; last = n; if (gap > 4000 && !away && !document.hidden) fault('still', new Error(Math.round(gap / 1000) + ' s')); away = document.hidden; }, 1000);
+}
