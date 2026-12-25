@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LIBRARY, REGIONS, cycleTicks, hitsOf, renderRhythm, toQuarterBpm, partOf, suggest, slotTick, patternFromHits, plain, rhythmById } from '../engine/iqa.ts';
+import { suggest } from '../engine/suits.ts';
+import { LIBRARY, REGIONS, cycleTicks, hitsOf, renderRhythm, toQuarterBpm, partOf, slotTick, patternFromHits, plain, rhythmById } from '../engine/iqa.ts';
 import { INSTRUMENTS, renderStroke, CLICK_VOICES, renderClick } from '../engine/percussion.ts';
 import { BeatClock, renderMetronome, defaultMetro, defaultAccents, tapTempo, toWav, readWav } from '../engine/metronome.ts';
 import { TPQ, barTicksOf, parse } from '../engine/score.ts';

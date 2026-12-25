@@ -4,6 +4,7 @@ import { OUD, OUD_VB, ROSETTE_LG, ROSETTE_SM, WORD, WORD_VB } from './brand.ts';
 import { cx, useBlobUrl, useFrame, useWidth } from './kit.tsx';
 import type { Page } from '../data/vault.ts';
 import { type Engraving, engrave } from '../../engine/engrave.ts';
+import { layOver } from '../../engine/suits.ts';
 import type { Performance, Piece } from '../../engine/score.ts';
 import { type Rail, groundOf, railAt, railOf, stopsOf } from '../../engine/rail.ts';
 import { bringIn } from './open.ts';
@@ -21,6 +22,11 @@ export const SEV = ['', 'var(--l2)', 'var(--l2)', 'var(--l3)', 'var(--l4)'];
 export const scoreColor = (v: number) => (v >= 85 ? 'var(--ok)' : v >= 65 ? 'var(--gold)' : v >= 45 ? 'var(--mid)' : 'var(--bad)');
 const kindOfStroke = (c: string) => (c === 'D' ? 'D' : /[TSX]/.test(c) ? 'T' : /[KktJjxo]/.test(c) ? 't' : '');
 export const Strip = ({ r }: { r: Iqa }) => { const per = Math.max(1, Math.round((r.beat || 48) / r.slot)); return <span class="strip" aria-hidden="true">{[...r.base].flatMap((c, i) => (i && i % per === 0 ? [<b />, <i class={kindOfStroke(c)} />] : [<i class={kindOfStroke(c)} />]))}</span>; };
+/** The melody over the strokes of a cycle, from left to right: a column is as high as the notes that begin there are long, and gold where a stroke stands under it. */
+export function Over({ piece, r }: { piece: Piece; r: Iqa }) {
+  const o = useMemo(() => layOver(piece, r), [piece, r.id]); if (!o) return null;
+  return <figure class="over"><div role="img" aria-label={'طول نغمات اللحن فوق ضربات ' + r.ar}>{o.weight.map((v, i) => <span class={cx(o.strokes[i] && 'on', i > 0 && i % o.per === 0 && 'gap')}><b style={{ height: Math.round(4 + 36 * v) + 'px' }} /><span class="strip"><i class={kindOfStroke(o.strokes[i])} /></span></span>)}</div><figcaption class="small dimt">الأعمدة طول نغمات اللحن في كل موضع، وتحتها ضربات {r.ar}.</figcaption></figure>;
+}
 const pol = (a: number, r: number) => [Math.sin(a) * r, -Math.cos(a) * r] as const;
 /** One cycle as a circle, as the old treatises drew the adwar: low strokes full, high strokes open, read clockwise from the top. */
 export function Wheel({ r, pos, on, children }: { r: Iqa; pos: () => number | null; on: boolean; children?: any }) {

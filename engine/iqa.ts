@@ -2,7 +2,7 @@
    Every cycle carries the state of its notation: 'doc' = strokes found in published notations (MaqamWorld, Frishkopf 2009, Jas's
    Middle Eastern Rhythm List, Play Darbuka library), 'meter' = the meter is documented and the strokes are a plain teaching form on it,
    'draft' = a first form still to be corrected by ear. Nothing is presented as documented when it is not. */
-import { TPQ, type Meter, type Piece, performance, barTicksOf } from './score.ts';
+import { TPQ, type Meter, barTicksOf } from './score.ts';
 import { INSTRUMENTS, instById, type InstId, rng, renderStroke, soft } from './percussion.ts';
 
 export type Region = 'mashriq' | 'muwashshah' | 'tunisia' | 'algeria' | 'morocco' | 'mine';
@@ -244,59 +244,6 @@ export function renderRhythm(r: Iqa, bpm: number, cycles: number, fs: number, op
   });
   const vol = opt.vol ?? 0.6; for (let i = 0; i < y.length; i++) y[i] = soft(y[i]) * vol;
   return y;
-}
-
-/* ---------- which cycle suits a piece ---------- */
-const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
-const mod = (v: number, m: number) => ((v % m) + m) % m;
-export function candidates(meter: Meter, region?: Region): Iqa[] {
-  const bt = barTicksOf(meter), compound = meter[1] >= 8 && meter[0] % 3 === 0 && meter[0] > 3;
-  const out = allRhythms().filter((r) => {
-    if (r.audio) return false;
-    const C = cycleTicks(r), rc = r.beat === 72;
-    return (C % bt === 0 || bt % C === 0) && rc === compound && (!region || r.region === region);
-  });
-  return out.length ? out : [plain(meter)];
-}
-export interface RhythmFit { rhythm: Iqa; score: number; reasons: string[]; dumHit: number; dumTotal: number; onGridPct: number }
-const PRIOR: Record<string, number> = { maqsum: 0.85, baladi: 0.8, saidi: 0.65, wahda: 0.65, malfuf: 0.8, ayyub: 0.75, samai_thaqil: 0.95, samai_aqsaq: 0.05, waltz: 0.7, samai_darij: 0.75, yuruk: 0.8, tn_btayhi: 0.6, tn_barwal: 0.55, tn_khatm: 0.55, dz_berwali: 0.6, ma_chaabi: 0.6, masmudi_kabir: 0.6, fallahi: 0.7 };
-const SRC_BONUS: Record<Source, number> = { doc: 0.03, meter: 0.01, draft: -0.02, user: 0.02 };
-
-/** Ranks the cycles that fit the meter by how the melody falls on their strokes. Regions the user prefers get a small lead. */
-export function suggest(piece: Piece, bpm = piece.bpm, prefer: Region[] = []): RhythmFit[] {
-  const perf = performance(piece, { mode: 'once' }), on = perf.events;
-  if (!on.length) return [];
-  const meter = piece.meter, bt = barTicksOf(meter), total = perf.totalTicks;
-  const m0 = piece.measures[0], origin = m0 && m0.ticks < bt - 1 ? m0.ticks : 0; // pick-up bar
-  const core = on.filter((o) => o.dur >= 18).length >= Math.min(8, on.length) ? on.filter((o) => o.dur >= 18) : on;
-  const isBar = new Set(on.filter((o) => mod(o.tick - origin, bt) < 3));
-  const melRate = on.length / Math.max(1, total / TPQ), last = on[on.length - 1];
-  return candidates(meter).map((r) => {
-    const C = cycleTicks(r), hits = r.base.split('').map((s, i) => ({ s, o: slotTick(r, i) })).filter((h) => h.s !== '.');
-    const tol = Math.min(6, r.slot / 4);
-    const near = (p: number) => { let b: any = null, bd = 1e9; for (const h of hits) { const d = Math.min(Math.abs(p - h.o), C - Math.abs(p - h.o)); if (d < bd) { bd = d; b = h; } } return bd <= tol ? b : null; };
-    let sw = 0, sc = 0, grid = 0;
-    core.forEach((o) => { const w = clamp(o.dur / 24, 0.5, 3), h = near(mod(o.tick - origin, C)); sw += w; if (h) { grid++; sc += w * (h.s === 'D' ? (o.dur >= 30 ? 1 : 0.85) : o.dur >= 30 ? 0.55 : 1); } });
-    let dt = 0, dh = 0, ds = 0;
-    for (let c = -1; c * C + origin < total; c++) for (const h of hits) {
-      if (h.s !== 'D') continue;
-      const t = origin + c * C + h.o; if (t < 0 || t >= total) continue;
-      dt++;
-      const hit = on.find((o) => Math.abs(o.tick - t) <= tol), held = on.some((o) => o.tick < t && o.tick + o.dur > t + 6);
-      if (hit) { dh++; ds += hit.dur >= 30 || isBar.has(hit) ? 1 : 0.75; } else ds += held ? 0.5 : 0.2;
-    }
-    const f1 = sw ? sc / sw : 0, f2 = dt ? ds / dt : 0;
-    const drumRate = hits.filter((h) => h.s !== 'K').length / (C / TPQ);
-    const f4 = Math.exp(-Math.pow(Math.log(drumRate / melRate) - Math.log(0.7), 2) / 1.3);
-    const hl = near(mod(last.tick - origin, C)), f5 = !hl ? 0 : hl.s === 'D' ? 1 : 0.6;
-    const q = fromQuarterBpm(r, bpm), [lo, hi] = r.tempo, ft = q >= lo && q <= hi ? 1 : Math.exp(-2.5 * Math.pow(Math.log2(q < lo ? q / lo : q / hi), 2));
-    const score = 0.3 * f1 + 0.29 * f2 + 0.1 * f4 + 0.05 * f5 + 0.16 * ft + 0.07 * (PRIOR[r.id] ?? 0.45) + SRC_BONUS[r.src] + (prefer.includes(r.region) ? 0.05 : 0) - (C > 16 * TPQ ? 0.05 : 0);
-    const bars = C / bt, reasons: string[] = [];
-    reasons.push(bars === 1 ? 'دورته مازورة كاملة من ' + meter[0] + '/' + meter[1] : bars > 1 ? 'دورته ' + (bars === 2 ? 'مازورتان' : bars + ' مازورات') + ' من ' + meter[0] + '/' + meter[1] : 'تتكرر دورته ' + (Math.round(1 / bars) === 2 ? 'مرتين' : Math.round(1 / bars) + ' مرات') + ' في المازورة');
-    if (dt) reasons.push(dh + ' من ' + dt + ' ضربة دم تقع على بداية نغمة');
-    if (ft < 0.6) reasons.push('سرعة المقطوعة خارج مجاله المعتاد');
-    return { rhythm: r, score, reasons, dumHit: dh, dumTotal: dt, onGridPct: Math.round((100 * grid) / core.length) };
-  }).sort((a, b) => b.score - a.score);
 }
 
 /* ---------- a cycle taken from a recording ---------- */
