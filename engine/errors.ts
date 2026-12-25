@@ -8,12 +8,12 @@ export type Kind = 'wrong' | 'miss' | 'extra' | 'late' | 'early' | 'high' | 'low
 export interface Finding {
   id: string; kind: Kind; sev: 1 | 2 | 3 | 4; title: string; detail: string; cause: string; sure: 'proven' | 'likely';
   at: { mi: number; ni: number; i: number }[]; bars: number[]; n: number; of: number; by: 'audio' | 'video';
-  data: { from?: number; to?: number; cents?: number; value?: number; mi?: number; course?: number };
+  data: { from?: number; to?: number; cents?: number; value?: number; mi?: number; course?: number; /** the sign on the sheet should be looked at again */ key?: boolean };
 }
 export interface Place { course: number; semis: number; open: boolean; finger: string; name: string }
 const FINGERS = ['مطلق', 'السبابة', 'الوسطى', 'البنصر', 'الخنصر'];
 /** Where a sounding pitch is usually played in first position, for a given tuning. */
-export function placeOf(cents: number, courses: Course[], a4 = 440): Place | null {
+export function placeOf(cents: number, courses: Pick<Course, 'i' | 'ar' | 'freq'>[], a4 = 440): Place | null {
   if (!courses.length) return null; const c = courses.map((q) => ({ i: q.i, ar: q.ar, c: 6900 + 1200 * Math.log2(q.freq / a4) })).sort((a, b) => a.c - b.c); let s = c[0];
   for (const q of c) if (q.c <= cents + 40) s = q; const semis = Math.round((cents - s.c) / 50) / 2; if (semis < -0.5) return null;
   const f = semis < 0.75 ? 0 : semis <= 1.5 ? 1 : semis <= 2.5 ? 2 : semis <= 3.5 ? 3 : 4; return { course: s.i, semis, open: f === 0, finger: FINGERS[f], name: s.ar };
@@ -58,7 +58,10 @@ export function findings(r: Assessment, courses: Course[], a4 = 440): Finding[] 
   byP.forEach((g, c) => {
     const med = median(g.map((n) => n.rel!)), p = placeOf(c, courses, a4), bad = g.filter((n) => Math.abs(n.rel!) > 25); if (g.length < 2 || Math.abs(med) < 20) return;
     if (p && p.open) { tuned.add(p.course); add({ kind: 'string', sev: Math.abs(med) > 35 ? 3 : 2, title: 'وتر ' + p.name + ' ' + (med > 0 ? 'مشدود' : 'مرخي') + ' بنحو ' + ct(med), detail: 'قيس على ' + times(g.length) + ' والوتر مطلق.', cause: 'نغمة الوتر المطلق لا يغيّرها إلا الملوى. اضبط الوتر قبل التسجيل التالي.', sure: 'proven', at: pos(g), bars: uniq(g.map((n) => n.mi)), n: g.length, of: g.length, data: { cents: c, value: med, course: p.course } }); return; }
-    const near = Math.abs(Math.abs(med) - 50) < 16; add({ kind: med > 0 ? 'high' : 'low', sev: sevOf(g.map((n) => n.lp || 0)), title: '«' + g[0].name + '» ' + (med > 0 ? 'أعلى' : 'أخفض') + ' من موضعها', detail: 'بنحو ' + ct(med) + ' في المتوسط على ' + times(g.length) + (near ? '، أي ربع صوت تقريبًا' : '') + '.', cause: (p ? 'إصبع ' + p.finger + ' على وتر ' + p.name + ' يقع ' : 'الإصبع يقع ') + (med > 0 ? 'أقرب إلى الفرس مما يلزم.' : 'أبعد عن الفرس مما يلزم.'), sure: 'proven', at: pos(bad.length ? bad : g), bars: uniq((bad.length ? bad : g).map((n) => n.mi)), n: bad.length || g.length, of: g.length, data: { cents: c, value: med } });
+    const near = Math.abs(Math.abs(med) - 50) < 16; // always a quarter tone off, and evenly: the finger may be right and the sign on the sheet a half-flat that was read as a flat, or not read
+    const nm = g[0].name, half = near && g.length >= 4 && median(g.map((n) => Math.abs(n.rel! - med))) < 14 && !/نصف/.test(nm) ? (med > 0 && / بيمول$/.test(nm) ? 'نصف بيمول' : med < 0 && /^(مي|سي|لا|ري)$/.test(nm) ? 'نصف بيمول' : med > 0 && /^(فا|دو|صول)$/.test(nm) ? 'نصف دييز' : '') : '';
+    if (half) { add({ kind: med > 0 ? 'high' : 'low', sev: 2, title: '«' + nm + '» تُسمع ' + half + ' في كل مرة', detail: 'أبعد من المكتوب بنحو ' + ct(med) + ' على ' + times(g.length) + ' وبالتساوي.', cause: 'انظر إلى علامتها في الورقة: إن كانت ' + half + ' فعزفك صحيح، والقراءة هي الخطأ. صحّح الدليل في قارئ النوتة ثم أعد التقييم.', sure: 'likely', at: pos(bad.length ? bad : g), bars: uniq(g.map((n) => n.mi)), n: g.length, of: g.length, data: { cents: c, value: med, key: true } }); return; }
+    add({ kind: med > 0 ? 'high' : 'low', sev: sevOf(g.map((n) => n.lp || 0)), title: '«' + g[0].name + '» ' + (med > 0 ? 'أعلى' : 'أخفض') + ' من موضعها', detail: 'بنحو ' + ct(med) + ' في المتوسط على ' + times(g.length) + (near ? '، أي ربع صوت تقريبًا' : '') + '.', cause: (p ? 'إصبع ' + p.finger + ' على وتر ' + p.name + ' يقع ' : 'الإصبع يقع ') + (med > 0 ? 'أقرب إلى الفرس مما يلزم.' : 'أبعد عن الفرس مما يلزم.'), sure: 'proven', at: pos(bad.length ? bad : g), bars: uniq((bad.length ? bad : g).map((n) => n.mi)), n: bad.length || g.length, of: g.length, data: { cents: c, value: med } });
   });
   // ---- one kind of move that comes late or early again and again
   const mv = new Map<string, { a: NoteGrade; b: NoteGrade }[]>(); for (let i = 1; i < r.notes.length; i++) { const a = r.notes[i - 1], b = r.notes[i]; if (a.unplayed || b.unplayed || a.cents === b.cents || a.tick + a.dur !== b.tick) continue; const q = a.cents + '>' + b.cents; mv.set(q, [...(mv.get(q) || []), { a, b }]); }

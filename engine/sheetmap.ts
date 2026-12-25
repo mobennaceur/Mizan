@@ -1,30 +1,31 @@
 /* Finds the written notes on the picture of a score, so that the playing cursor and the marks of a take can be laid on the original sheet.
    Classic image steps: local threshold, levelling, staff lines, note heads, then an order-keeping match with the notes already read.
    When too few heads agree with the reading, it says so and the picture is not used for marks. */
-import { type Piece, STEP_IDX } from './score.ts';
+import { CLEFS, type Piece, STEP_IDX } from './score.ts';
 
 export interface SheetNote { mi: number; ni: number; x: number; y: number; sys: number; sure: boolean }
 export interface SheetSystem { x0: number; x1: number; top: number; bottom: number; s: number }
-export interface SheetMap { w: number; h: number; notes: SheetNote[]; systems: SheetSystem[]; ratio: number; ok: boolean; heads: number; shear: number; bars?: number[][] }
+export interface SheetMap { w: number; h: number; notes: SheetNote[]; systems: SheetSystem[]; ratio: number; ok: boolean; heads: number; shear: number; bars?: number[][]; /** where the rests stand, when the reading of the picture says so */ rests?: { mi: number; ni: number; x: number; sys: number }[] }
 interface Head { x: number; y: number; sys: number; p: number; open: boolean }
 
-function binarize(g: Uint8Array | Uint8ClampedArray, w: number, h: number): Uint8Array {
+export function binarize(g: Uint8Array | Uint8ClampedArray, w: number, h: number): Uint8Array {
   const I = new Float64Array((w + 1) * (h + 1)), r = Math.max(8, Math.round(w / 45)), b = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) { let s = 0; for (let x = 0; x < w; x++) { s += g[y * w + x]; I[(y + 1) * (w + 1) + x + 1] = I[y * (w + 1) + x + 1] + s; } }
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1), y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1), m = (I[y1 * (w + 1) + x1] - I[y0 * (w + 1) + x1] - I[y1 * (w + 1) + x0] + I[y0 * (w + 1) + x0]) / ((x1 - x0) * (y1 - y0)); b[y * w + x] = g[y * w + x] < m * 0.86 - 4 ? 1 : 0; }
   return b;
 }
 /** Slope of the staff lines, from the sharpest horizontal projection. */
-function findShear(b: Uint8Array, w: number, h: number): number {
+export function findShear(b: Uint8Array, w: number, h: number): number {
   const xs: number[] = [], ys: number[] = []; for (let y = 0; y < h; y++) { let run = 0; for (let x = 0; x <= w; x++) { if (x < w && b[y * w + x]) run++; else { if (run > w * 0.02) for (let q = x - run; q < x; q += 5) { xs.push(q - w / 2); ys.push(y); } run = 0; } } }
   if (xs.length < 50) return 0; let best = 0, bs = -1, s0 = 0; const H = new Float64Array(h * 2 + 2);
   for (let k = -32; k <= 32; k++) { const t = k * 0.002; H.fill(0); for (let i = 0; i < xs.length; i++) H[Math.round((ys[i] + t * xs[i]) * 1) + (h >> 1)]++; let s = 0; for (const v of H) s += v * v; if (k === 0) s0 = s; if (s > bs) { bs = s; best = t; } }
   return bs > s0 * 1.04 ? best : 0;
 }
-function level(b: Uint8Array, w: number, h: number, t: number): Uint8Array { if (!t) return b; const o = new Uint8Array(w * h); for (let x = 0; x < w; x++) { const d = Math.round(t * (x - w / 2)); for (let y = 0; y < h; y++) { const q = y - d; if (q >= 0 && q < h) o[y * w + x] = b[q * w + x]; } } return o; }
+export function level(b: Uint8Array, w: number, h: number, t: number): Uint8Array { if (!t) return b; const o = new Uint8Array(w * h); for (let x = 0; x < w; x++) { const d = Math.round(t * (x - w / 2)); for (let y = 0; y < h; y++) { const q = y - d; if (q >= 0 && q < h) o[y * w + x] = b[q * w + x]; } } return o; }
 
-interface Staff { ys: number[]; x0: number; x1: number; s: number; t: number }
-function staves(b: Uint8Array, w: number, h: number): Staff[] {
+export interface Staff { ys: number[]; x0: number; x1: number; s: number; t: number }
+/** `not` leaves out what looks like a staff but is not one, such as five of the six lines of a tablature. */
+export function staves(b: Uint8Array, w: number, h: number, not: (s: Staff) => boolean = () => false): Staff[] {
   const P = new Float64Array(h), L = new Int32Array(h).fill(w), R = new Int32Array(h), minRun = Math.max(24, Math.round(w * 0.025));
   for (let y = 0; y < h; y++) { let run = 0, gap = 0; for (let x = 0; x <= w; x++) { const on = x < w && b[y * w + x]; if (on) { run += 1 + gap; gap = 0; } else if (run && gap < 2 && x < w) gap++; else { if (run >= minRun) { P[y] += run; if (x - gap - run < L[y]) L[y] = x - gap - run; if (x - gap > R[y]) R[y] = x - gap; } run = 0; gap = 0; } } }
   const top = Math.max(...P); if (top < w * 0.2) return []; const lines: { y: number; t: number; p: number; l: number; r: number }[] = [];
@@ -35,11 +36,11 @@ function staves(b: Uint8Array, w: number, h: number): Staff[] {
     let found: Staff | null = null; const near = (y: number) => { let v = 0; for (let q = Math.max(0, Math.round(y) - 2); q <= Math.min(h - 1, Math.round(y) + 2); q++) v = Math.max(v, P[q]); return v; };
     for (let j = i + 1; j < Math.min(lines.length, i + 4) && !found; j++) { // the first gap sets the spacing, the others must repeat it; one line may be hidden
       const s = lines[j].y - lines[i].y; if (s < 4 || s > h * 0.05) continue; const ys: number[] = [lines[i].y, lines[j].y], got = [lines[i], lines[j]]; let miss = -1;
-      for (let k = 2; k < 5; k++) { const g = (ys[k - 1] - ys[0]) / (k - 1), e = ys[k - 1] + g, q = lines.find((l) => l.y > ys[k - 1] + 0.5 * g && Math.abs(l.y - e) <= Math.max(1.7, s * 0.17)); if (q) { ys.push(q.y); got.push(q); } else if (miss < 0) { miss = k; ys.push(e); } else { miss = 9; break; } }
+      for (let k = 2; k < 5; k++) { const g = (ys[k - 1] - ys[0]) / (k - 1), e = ys[k - 1] + g, q = lines.find((l) => l.y > ys[k - 1] + 0.5 * g && Math.abs(l.y - e) <= Math.max(1.7, s * 0.09)); if (q) { ys.push(q.y); got.push(q); } else if (miss < 0) { miss = k; ys.push(e); } else { miss = 9; break; } }
       if (miss === 9) continue; const sp = (ys[4] - ys[0]) / 4; if (miss === 4 && near(ys[0] - sp) > near(ys[4]) * 1.1) { ys.pop(); ys.unshift(ys[0] - sp); }
       const ls = got.map((q) => q.l).sort((a, c) => a - c), rs = got.map((q) => q.r).sort((a, c) => a - c), m = got.length >> 1; if (rs[m] - ls[m] > w * 0.15) found = { ys, x0: ls[m], x1: rs[m], s: sp, t: Math.max(1, Math.round(got.reduce((a, q) => a + q.t, 0) / got.length)) };
     }
-    if (found) { out.push(found); const lim = found.ys[4] + found.s * 0.5; while (i < lines.length && lines[i].y <= lim) i++; } else i++;
+    if (found) { if (!not(found)) out.push(found); const lim = found.ys[4] + found.s * 0.5; while (i < lines.length && lines[i].y <= lim) i++; } else i++;
   }
   if (out.length > 1) { const m = out.map((q) => q.s).sort((a, c) => a - c)[out.length >> 1]; return out.filter((q) => Math.abs(q.s / m - 1) < 0.25); }
   return out;
@@ -89,11 +90,11 @@ export function mapSheet(gray: Uint8Array | Uint8ClampedArray, w: number, h: num
   const raw = binarize(gray, w, h), shear = findShear(raw, w, h), b = level(raw, w, h, shear), st = staves(b, w, h), none: SheetMap = { w, h, notes: [], systems: [], ratio: 0, ok: false, heads: 0, shear }; if (!st.length) return none;
   const heads: Head[] = []; st.forEach((q, k) => { const up = k ? (st[k - 1].ys[4] + q.ys[0]) / 2 : q.ys[0] - 6 * q.s, dn = st[k + 1] ? (q.ys[4] + st[k + 1].ys[0]) / 2 : q.ys[4] + 6 * q.s; heads.push(...headsOf(b, w, h, q, k, Math.max(up, q.ys[0] - 5 * q.s), Math.min(dn, q.ys[4] + 5 * q.s))); });
   // clef, key signature and meter are not notes, nor is the text above the staff
-  const ps = piece.measures.slice(from, to + 1).flatMap((m) => m.notes).filter((n) => n.kind === 'n').map((n) => STEP_IDX[n.step!] + 7 * n.oct! - 30), pLo = Math.min(...ps) - 1.3, pHi = Math.max(...ps) + 1.3;
+  const ps = piece.measures.slice(from, to + 1).flatMap((m) => m.notes).filter((n) => n.kind === 'n').map((n) => STEP_IDX[n.step!] + 7 * n.oct! - CLEFS[piece.clef]), pLo = Math.min(...ps) - 1.3, pHi = Math.max(...ps) + 1.3;
   const keyN = Object.keys(piece.key || {}).length, head = (k: number) => st[k].x0 + (3.1 + 0.95 * keyN + (k === 0 ? 1.8 : 0)) * st[k].s;
   for (let k = heads.length - 1; k >= 0; k--) if (heads[k].x < head(heads[k].sys) || heads[k].p < pLo || heads[k].p > pHi) heads.splice(k, 1);
   heads.sort((x, y) => x.sys - y.sys || x.x - y.x);
-  const E: { mi: number; ni: number; p: number; open: boolean; tick: number }[] = []; let tick = 0; for (let mi = from; mi <= to; mi++) { let t = tick; piece.measures[mi].notes.forEach((n, ni) => { if (n.kind === 'n') E.push({ mi, ni, p: STEP_IDX[n.step!] + 7 * n.oct! - 30, open: n.den <= 2, tick: t }); t += n.ticks; }); tick = t; }
+  const E: { mi: number; ni: number; p: number; open: boolean; tick: number }[] = []; let tick = 0; for (let mi = from; mi <= to; mi++) { let t = tick; piece.measures[mi].notes.forEach((n, ni) => { if (n.kind === 'n') E.push({ mi, ni, p: STEP_IDX[n.step!] + 7 * n.oct! - CLEFS[piece.clef], open: n.den <= 2, tick: t }); t += n.ticks; }); tick = t; }
   const N = E.length, M = heads.length; if (!N || !M) return { ...none, heads: M };
   const bars = st.map((q, k) => barLines(b, w, h, q, heads.filter((x) => x.sys === k))), inBar = heads.map((q) => bars[q.sys].filter((x) => x < q.x).length);
   // three states: head found, written note without a head, head without a written note. Bar lines must fall where the reading has them,
@@ -120,4 +121,12 @@ export function mapSheet(gray: Uint8Array | Uint8ClampedArray, w: number, h: num
   }
   notes.forEach((n) => { n.y = Math.round(back(n.x, n.y) * 10) / 10; n.x = Math.round(n.x * 10) / 10; }); const ratio = good / N;
   return { w, h, notes, systems: st.map((q) => ({ x0: q.x0, x1: q.x1, top: q.ys[0], bottom: q.ys[4], s: q.s })), ratio, ok: ratio >= 0.6, heads: M, shear, bars };
+}
+
+/** The part of the picture that holds one bar, with a little of what stands around it. at is a place that must be seen as well, in parts of the width and the height. */
+export function barBox(map: SheetMap, mi: number, at?: [number, number] | null, half: [number, number] = [0, 0]): { x0: number; y0: number; x1: number; y1: number; s: number } | null {
+  const all: { mi: number; x: number; y?: number; sys: number }[] = [...map.notes, ...(map.rests || [])], own = all.filter((q) => q.mi === mi), a = at ? [at[0] * map.w, at[1] * map.h] : null, near = all.slice().sort((p, q) => Math.abs(p.mi - mi) - Math.abs(q.mi - mi))[0], far = (k: number) => { const S = map.systems[k]; return a ? Math.max(0, S.top - a[1], a[1] - S.bottom) : 0; };
+  const k = own[0]?.sys ?? (a && map.systems.length ? map.systems.map((_, i) => i).reduce((x, y) => (far(y) < far(x) ? y : x)) : near?.sys), S = k == null ? null : map.systems[k]; if (!S) return null; const s = S.s, row = all.filter((q) => q.sys === k), before = Math.max(-1, ...row.filter((q) => q.mi < mi).map((q) => q.x)), after = Math.min(Infinity, ...row.filter((q) => q.mi > mi).map((q) => q.x)), xs = [...own.map((q) => q.x), ...(a ? [a[0]] : [])], lo = xs.length ? Math.min(...xs) : before >= 0 ? before + 3 * s : S.x0 + 6 * s, hi = xs.length ? Math.max(...xs) : isFinite(after) ? after - 3 * s : S.x1 - 2 * s;
+  let x0 = before >= 0 ? Math.max((before + lo) / 2 - 1.4 * s, lo - 9 * s) : lo - S.x0 < 15 * s ? S.x0 - 0.6 * s : lo - 6 * s, x1 = isFinite(after) ? Math.min((hi + after) / 2 + 1.4 * s, hi + 9 * s) : Math.min(S.x1 + 0.8 * s, hi + 9 * s); const thin = 13 * s - (x1 - x0); if (thin > 0) { x0 -= thin / 2; x1 += thin / 2; }
+  const lean = -(map.shear || 0) * ((x0 + x1) / 2 - map.w / 2), ys = [...own.flatMap((q) => (q.y == null ? [] : [q.y])), ...(a ? [a[1] - half[1] * map.h, a[1] + half[1] * map.h] : [])]; if (a && half[0]) { x0 = Math.min(x0, a[0] - half[0] * map.w - 1.5 * s); x1 = Math.max(x1, a[0] + half[0] * map.w + 1.5 * s); } return { x0: Math.max(0, x0), x1: Math.min(map.w, x1), y0: Math.max(0, Math.min(S.top + lean - 3 * s, ...ys.map((y) => y - 2 * s))), y1: Math.min(map.h, Math.max(S.bottom + lean + 3 * s, ...ys.map((y) => y + 2 * s))), s };
 }

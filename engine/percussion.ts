@@ -148,6 +148,10 @@ export function renderStroke(inst: string, stroke: string, fs: number, variant =
   return y;
 }
 
+/** Several drums struck together peak far higher than they sound. This curve rounds those peaks, so the drums stay as loud to the ear
+    and never push the oud down in the common limiter. The live sound and the rendered tracks go through the same curve. */
+export const soft = (x: number): number => 0.9 * Math.tanh(x / 0.8);
+
 /* ---------- metronome voices ---------- */
 export type ClickVoice = 'wood' | 'click' | 'bell' | 'riqq' | 'darbuka';
 export const CLICK_VOICES: { id: ClickVoice; ar: string }[] = [
@@ -155,16 +159,16 @@ export const CLICK_VOICES: { id: ClickVoice; ar: string }[] = [
 ];
 /** level: 2 bar accent, 1 beat, 0 subdivision. */
 export function renderClick(voice: ClickVoice, level: 0 | 1 | 2, fs: number): Float32Array {
-  const g = level === 2 ? 1 : level === 1 ? 0.72 : 0.4;
+  const g = level === 2 ? 1 : level === 1 ? 0.72 : 0.5; // three clicks that are told apart by their pitch as well: high, middle, low. The soft one is six decibels under the strong one, so that it is still heard beside a drum
   if (voice === 'riqq' || voice === 'darbuka') {
     const y = renderStroke(voice, level === 2 ? 'D' : level === 1 ? 'T' : 'K', fs)!;
-    for (let i = 0; i < y.length; i++) y[i] *= level === 0 ? 0.6 : 1;
+    for (let i = 0; i < y.length; i++) y[i] *= level === 0 ? 0.75 : 1;
     return y;
   }
   const sp: Spec = voice === 'wood'
-    ? { len: 0.09, modes: (level === 2 ? [[1320, 1, 0.012], [2240, 0.5, 0.008], [3580, 0.25, 0.005]] : [[930, 1, 0.012], [1610, 0.45, 0.008], [2600, 0.2, 0.005]]) as Mode[], noise: [{ fc: 3000, q: 0.8, amp: 0.25, tau: 0.002 }], peak: 0.95 * g }
+    ? { len: 0.09, modes: (level === 2 ? [[1320, 1, 0.012], [2240, 0.5, 0.008], [3580, 0.25, 0.005]] : level === 1 ? [[930, 1, 0.012], [1610, 0.45, 0.008], [2600, 0.2, 0.005]] : [[760, 1, 0.012], [1330, 0.6, 0.009], [2180, 0.3, 0.006]]) as Mode[], noise: [{ fc: 3000, q: 0.8, amp: 0.25, tau: 0.002 }], peak: 0.95 * g }
     : voice === 'bell'
-      ? { len: 0.6, modes: (level === 2 ? [[1568, 1, 0.12], [3150, 0.4, 0.08], [4720, 0.25, 0.05]] : [[1175, 1, 0.08], [2360, 0.35, 0.05], [3540, 0.2, 0.03]]) as Mode[], peak: 0.8 * g }
-      : { len: 0.05, modes: [[level === 2 ? 1900 : 1250, 1, 0.009]], peak: 0.95 * g };
+      ? { len: 0.6, modes: (level === 2 ? [[1568, 1, 0.12], [3150, 0.4, 0.08], [4720, 0.25, 0.05]] : level === 1 ? [[1175, 1, 0.08], [2360, 0.35, 0.05], [3540, 0.2, 0.03]] : [[880, 1, 0.07], [1765, 0.45, 0.05], [2650, 0.25, 0.03]]) as Mode[], peak: 0.8 * g }
+      : { len: 0.05, modes: [[level === 2 ? 1900 : level === 1 ? 1250 : 940, 1, 0.009]], peak: 0.95 * g };
   return renderSpec(sp, fs, 11 + level);
 }

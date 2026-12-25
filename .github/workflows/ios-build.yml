@@ -1,0 +1,50 @@
+name: iPhone build
+# Builds the app, tries it on a simulated iPhone and keeps the pictures. ios.yml says on which machine.
+on:
+  workflow_call:
+    inputs:
+      mac: { description: 'The machine', type: string, required: true }
+permissions: { contents: read }
+defaults: { run: { shell: bash } } # a failure inside a pipe stops the job
+jobs:
+  build:
+    runs-on: ${{ inputs.mac }}
+    timeout-minutes: 90
+    permissions: { contents: write } # only for the branch with the pictures
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run ios
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_[0-9]*.app | grep -vi beta | sort -V | tail -1)" && xcodebuild -version
+      - name: Build for the simulator
+        run: mkdir -p build && xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build | tee build/simulator.log | tail -40
+      - name: Try the app on a simulated iPhone
+        run: test/ios/run.sh build/sim/Build/Products/Debug-iphonesimulator/App.app build
+      - name: Keep the pictures in the branch "screens"
+        if: always()
+        run: |
+          cd build/shots 2>/dev/null || exit 0
+          for f in *.png; do [ -e "$f" ] && sips -Z 1000 "$f" > /dev/null; done
+          cp ../selfcheck*.json . || true
+          git init -q -b screens-probe && git add . && git -c user.name=build -c user.email=build@users.noreply.github.com commit -q -m "Pictures from the simulated iPhone, ${{ github.sha }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" screens-probe
+      - name: Build for iPhone, not signed
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/dev CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} build | tee build/device.log | tail -40
+          mkdir -p build/Payload && cp -R build/dev/Build/Products/Release-iphoneos/App.app build/Payload/ && cd build && zip -qry Mizan-unsigned.ipa Payload
+      - name: Name the compiler's errors
+        if: failure()
+        run: |
+          grep -hE "error: |BUILD FAILED" build/*.log | sort -u | head -20 | sed 's/^/::error title=xcodebuild::/' || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mizan-iphone
+          path: |
+            build/Mizan-unsigned.ipa
+            build/shots
+            build/selfcheck*.json

@@ -2,13 +2,13 @@
    Two rules hold everywhere: a judgement needs evidence in the sound, and a doubtful detection never becomes a heavy fault. */
 import { mean, median, resample, std, medfilt } from './dsp.ts';
 import { TPQ, type Acc, type Meter, type Performance, type PerfEvent, type Step, noteName, pitchSettings, spell } from './score.ts';
-import { clickGrid, combSeries, evidence, exactOnset, fineCents, type Grid, type Hearing, listen, pause, type Pluck, probe, ownNoise } from './listen.ts';
+import { clickGrid, combSeries, evidence, exactOnset, fineCents, bandEnergy, ownOnset, slopeOf, type Grid, type Hearing, listen, pause, type Pluck, probe, ownNoise } from './listen.ts';
 
 export type Conf = 'high' | 'mid' | 'low';
 export interface NoteGrade {
   i: number; bar: number; pass: number; mi: number; ni: number; name: string; step: Step; oct: number; acc: Acc; tick: number; dur: number; cents: number; cont: { mi: number; ni: number }[]; pick: 'd' | 'u' | null;
   te: number; t: number | null; dev: number | null; miss: boolean; wrong: boolean; unplayed: boolean; heard: string; heardOff: number;
-  rise: number; ev: number; conf: Conf; rel: number | null; lead: number | null; hold: number | null; level: number | null;
+  rise: number; ev: number; conf: Conf; rel: number | null; lead: number | null; hold: number | null; level: number | null; /** how fast the note dies while it is held, in dB a second: a string that is not pressed down dies much faster than its neighbours */ fall?: number | null;
   lt: number; lp: number | null; lh: number | null; lc: number; cap: boolean;
 }
 export interface Extra { t: number; name: string; cents: number; after: number; same: boolean; rise: number }
@@ -146,6 +146,10 @@ export async function assess(pcm: Float32Array, sr: number, perf: Performance, o
     const j = m.pick[i], p = j >= 0 ? pl[j] : null; if (n.t == null || (p && (p.tone >= 0.7 || (n.ev < 0.62 && p.conf > 0.16 && p.harm > 0.7)))) return; let nx = duration; for (let k = i + 1; k < N; k++) if (notes[k].t != null) { nx = notes[k].t!; break; }
     if (probe(h, n.t, Math.min(0.2, nx - n.t), freqs[pk[i]]).own < 0.5) { n.miss = true; n.t = null; n.ev = 0; m.pick[i] = -1; }
   });
+  // A drum struck just before a note gives that note its own moment. The partials of the string come in a little after the pluck, by about the same time all through a take. Where they
+  // come clearly later, and the plectrum is heard at that later moment as well, there were two strokes, and the second one is the note.
+  { const own = notes.map((n, i) => { if (n.t == null) return null; const p = m.pick[i] >= 0 ? pl[m.pick[i]] : null; return ownOnset(h.x8, p && n.ev < 0.62 && p.conf > 0.16 ? a4 * Math.pow(2, (p.top - 6900) / 1200) : freqs[pk[i]], n.t); }), D = own.flatMap((q, i) => (q == null ? [] : [q - notes[i].t!]));
+    if (D.length > 7) { const lag = median(D), high = slopeOf(bandEnergy(x16, 1500, 6000)); own.forEach((q, i) => { const t = notes[i].t!, d = q == null ? 0 : q - lag - t; if (d < 0.009 || d > 0.045) return; const a = Math.round((q! - lag - 0.009) * 1000), b = Math.round((q! - lag + 0.007) * 1000), k0 = Math.round(t * 1000); let best = 0, at = -1; for (let k = Math.max(a, k0 + 7); k <= b; k++) { const v = high[k] || 0; if (v > best && v >= (high[k - 1] || 0) && v >= (high[k + 1] || 0)) { best = v; at = k; } } if (at > 0 && best > 0.25) notes[i].t = at / 1000; }); } }
   notes.forEach((n, i) => { if (n.miss && (i < firstI || i > lastI)) n.unplayed = true; });
   if (firstI <= 2) for (let i = 0; i < firstI; i++) notes[i].unplayed = false; if (N - 1 - lastI <= 2) for (let i = lastI + 1; i < N; i++) notes[i].unplayed = false;
   // ---- pitch
@@ -168,6 +172,8 @@ export async function assess(pcm: Float32Array, sr: number, perf: Performance, o
     const seg = Array.from(totS.subarray(fr(at[i] + 0.05), Math.max(fr(at[i] + 0.05) + 1, fr(at[i] + 0.25)))).sort((a, b) => a - b), ref = seg[Math.floor(0.9 * (seg.length - 1))] || 0, kE = fr(at[i + 1] - 0.03), k0 = fr(at[i] + 0.1);
     X.lead = 0; if (kE <= k0) continue; const gone = (k: number) => Cm[ky][k] > Cm[kx][k] + 3 && totS[k] > 0.1 * ref; if (!gone(kE)) continue; let k = kE; while (k > k0 && gone(k - 1)) k--; X.lead = Math.max(0, (at[i + 1] - k * STEP) * 1000);
   }
+  // ---- how long the string sings while the finger holds it: the fall of its own partials from sixty thousandths after the stroke to the next stroke, three tenths at the most
+  for (let i = 0; i < N; i++) { const X = notes[i]; X.fall = null; if (X.miss || X.wrong || X.unplayed) continue; const b = Math.min(at[i] + 0.36, end(i) - 0.035), a = at[i] + 0.06, s = Cm[pk[i]], f0 = Math.round(a / STEP), f1 = Math.min(s.length - 1, Math.round(b / STEP)), n = f1 - f0 + 1; if (n < 13) continue; let sx = 0, sy = 0, sxx = 0, sxy = 0; for (let f = f0; f <= f1; f++) { const x = (f - f0) * STEP; sx += x; sy += s[f]; sxx += x * x; sxy += x * s[f]; } X.fall = Math.round(-(n * sxy - sx * sy) / (n * sxx - sx * sx)); }
   // ---- grades
   say('التقييم', 0.92); await pause();
   const dv = notes.filter((n) => n.t != null && !n.unplayed).map((n) => (n.t! - n.te) * 1000), bias = grid ? 0 : dv.length ? median(dv) : 0;
@@ -181,7 +187,7 @@ export async function assess(pcm: Float32Array, sr: number, perf: Performance, o
   // ---- plucks nobody wrote
   const extras: Extra[] = [], t0 = at[firstI] - 0.05, t1 = at[lastI] + 0.35;
   pl.forEach((p, j) => {
-    if (used.has(j) || p.t < t0 || p.t > t1 || p.rise < (p.tone > 0.9 && p.harm > 0.75 && p.conf > 0.4 ? 6 : 8) || p.conf < 0.2 || p.level < lvMed - 13) return; // a clear string needs a smaller jump in loudness
+    if (used.has(j) || p.t < t0 || p.t > t1 || p.rise < (p.conf > 0.4 && ((p.tone > 0.9 && p.harm > 0.75) || (p.tone > 0.8 && p.harm > 0.9)) ? 6 : 8) || p.conf < 0.2 || p.level < lvMed - 13) return; // a clear string needs a smaller jump in loudness
     if ((p.harm < 0.75 && p.tone < 0.7) || p.tone < 0.15 || p.fresh < frRef - 22) return; // nothing was written here, so the string itself must be beyond doubt: a drum over a ringing string is not a stroke
     let a = -1; for (let i = 0; i < N; i++) if (notes[i].t != null && notes[i].t! <= p.t + 0.02) a = i; if (a < 0) return;
     if (Math.abs(p.t - notes[a].t!) < 0.09 || (a + 1 < N && notes[a + 1].t != null && Math.abs(notes[a + 1].t! - p.t) < 0.09)) return;
@@ -200,6 +206,16 @@ export async function assess(pcm: Float32Array, sr: number, perf: Performance, o
   res.quality = { snr, clip: h.clip, peakDb: Math.round(h.peakDb), plucks: pl.length, matched: I.length, warn }; res.sum = summarize(res); say('تم', 1); return res;
 }
 
+/** Is this another piece? Some notes of any recording fall in with any score, more of them the shorter the score and the longer the recording. Two shares are weighed: how much of what
+    was played or written agrees, and how much is right on the way from the first to the last note that agrees. On that way about half is right by chance alone. Tried on real films with
+    94 tunes in the same maqam that were not played there: none passes. The piece itself passes whole, in part, begun again and in noise, and 23 of 24 made
+    takes pass that are slower than asked or have up to four notes in ten wrong. The player can always say that it is the piece. */
+export function foreign(r: Pick<Assessment, 'notes' | 'quality'>): { heard: number; agree: number } | null { const seen = r.notes.filter((n) => !n.unplayed); return astray(r.notes.length, seen.length, seen.filter((n) => !n.miss && !n.wrong).length, r.quality.plucks, r.quality.matched); }
+/** The same question put to the numbers that every saved report holds: notes written, notes on the way, notes right, strokes heard, strokes that agree. */
+export function astray(written: number, seen: number, ok: number, plucks: number, matched: number): { heard: number; agree: number } | null {
+  const k = Math.max(1, seen), both = matched / Math.max(1, Math.min(written, plucks)) + (0.5 * ok) / k;
+  return (2 * ok - k) / Math.sqrt(k) >= 3 || both >= 1.4 || (both >= 1 && plucks <= 2 * written) ? null : { heard: plucks, agree: matched };
+}
 const pct = (a: number, b: number) => (b ? Math.round((100 * a) / b) : 0);
 export function summarize(r: Pick<Assessment, 'notes' | 'extras' | 'tempo'>): Summary {
   const all = r.notes.filter((n) => !n.unplayed), N = all.length, counts = [0, 0, 0, 0, 0]; all.forEach((n) => counts[n.lc]++);

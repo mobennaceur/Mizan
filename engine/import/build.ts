@@ -1,5 +1,5 @@
 /* Shared helpers of the importers: from timed notes to bars of the score model. */
-import { TPQ, type Acc, type Measure, type Meter, type Piece, type ScoreNote, type Step, barTicksOf, pitchSettings } from '../score.ts';
+import { TPQ, type Acc, type Measure, type Meter, type Piece, type ScoreNote, type Step, barTicksOf, soundsAt } from '../score.ts';
 
 export interface RawNote { tick: number; dur: number; step?: Step; acc?: Acc; oct?: number; rest?: boolean; tie?: boolean; pick?: 'd' | 'u' | null }
 export interface ImportInfo { kind: 'musicxml' | 'midi' | 'abc' | 'text'; parts: { id: string; name: string; notes: number }[]; part: string; notes: string[] }
@@ -60,13 +60,13 @@ export function toMeasures(raw: RawNote[], meters: { tick: number; meter: Meter 
 }
 
 export function makePiece(o: Partial<Piece> & { measures: Measure[] }): Piece {
-  return { title: 'مقطوعة', maqam: '', key: {}, bpm: 80, form: [], formSegs: [], clef: 'G', transpose: pitchSettings.transpose, text: '', ...o, meter: o.meter || o.measures[0]?.meter || [4, 4] };
+  return { title: 'مقطوعة', maqam: '', key: {}, bpm: 80, form: [], formSegs: [], clef: 'G', transpose: soundsAt(o.clef), text: '', ...o, meter: o.meter || o.measures[0]?.meter || [4, 4] };
 }
 /** The oud reads an octave above its sound. Files written at sounding pitch are lifted so that both views agree. */
 export function liftIfSounding(ms: Measure[]): boolean {
   const o = ms.flatMap((m) => m.notes).filter((n) => n.kind === 'n').map((n) => n.oct! * 7 + 'CDEFGAB'.indexOf(n.step!)).sort((a, b) => a - b);
   if (!o.length || o[o.length >> 1] >= 4 * 7 - 1) return false;
-  ms.forEach((m) => m.notes.forEach((n) => { if (n.kind === 'n') n.oct!++; })); return true;
+  ms.forEach((m) => m.notes.forEach((n) => { if (n.kind === 'n') { n.oct!++; n.grace?.forEach((g) => { g.oct++; }); } })); return true;
 }
 
 /** Playing order from repeats, first and second endings, D.C., D.S., Fine and Coda. Returns null when the plain repeat signs are enough. */

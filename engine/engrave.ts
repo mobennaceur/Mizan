@@ -1,13 +1,14 @@
 /* SVG music engraver for the score model: treble staff, koron and sori, repeats, ties, triplets, picking signs, changes of meter.
    Returns the drawing together with the place of every note and bar, so a cursor or marks can be laid over it. */
-import { type Meter, type Piece, STEP_IDX } from './score.ts';
+import { CLEFS, type Clef, type Meter, type Piece, STEP_IDX } from './score.ts';
 import { glyphs } from './glyphs.ts';
+import { groupsOf } from './pulse.ts';
 
 export interface NoteBox { si: number; mi: number; ni: number; x: number; y: number; x0: number; x1: number; sys: number; rest: boolean }
 export interface SystemBox { si: number; y0: number; top: number; bottom: number; x0: number; x1: number; bars: { mi: number; x0: number; x1: number }[] }
-export interface Engraving { svg: string; width: number; height: number; sp: number; boxes: NoteBox[]; systems: SystemBox[] }
+export interface Engraving { svg: string; width: number; height: number; sp: number; boxes: NoteBox[]; systems: SystemBox[]; /** where the tempo ends, and its middle: a sign can stand beside it */ mark?: { x: number; y: number } }
 export interface EngraveOpt {
-  sp?: number; width?: number; numbers?: boolean; segments?: { label: string; measures: number[] }[];
+  sp?: number; width?: number; numbers?: boolean; /** the tempo, over the first line, as it is printed */ tempo?: boolean; /** false: without the time signature, for a bar that is shown alone */ time?: boolean; segments?: { label: string; measures: number[] }[];
   colors?: (si: number, mi: number, ni: number) => string | null; labels?: (si: number, mi: number, ni: number) => { text: string; color: string } | null;
 }
 
@@ -16,18 +17,20 @@ const STAFF = '#8C7A63', MUTED = '#8A7761';
 const FLAT_POS: Record<string, number> = { B: 4, E: 7, A: 3, D: 6, G: 2, C: 5, F: 1 };
 const SHARP_POS: Record<string, number> = { F: 8, C: 5, G: 9, D: 6, A: 3, E: 7, B: 4 };
 const ACCN: Record<string, string> = { '-2': 'flat', '-1': 'koron', '0': 'natural', '1': 'sori', '2': 'sharp' };
-const E4IDX = 2 + 7 * 4;
+/** Each clef: its sign, the line of the staff it stands on (from the top, in spaces), and how far the signs of the key stand from their places under the treble clef. */
+const CLEF: Record<Clef, [string, number, number]> = { G: ['gClef', 3, 0], G8: ['gClef8', 3, 0], F: ['fClef', 1, -2], C: ['cClef', 2, -1] };
 const r2 = (v) => Math.round(v * 100) / 100;
 const esc = (s: unknown): string => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as Record<string, string>)[c]);
 
 export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
-  const G = glyphs;
+  const G = glyphs, low = CLEFS[piece.clef] ?? CLEFS.G, [clefSign, clefLine, keyShift] = CLEF[piece.clef] || CLEF.G;
   const sp = opt.sp || 8;
   const W = Math.max(220, opt.width || 360);
   const k = sp / 250;
   const kf = k.toFixed(5);
   const meter = piece.meter || [4, 4];
-  const beatOf = (m: Meter) => (m[1] >= 8 && m[0] > 3 && m[0] % 3 === 0 ? 72 : 48);
+  /* where the beams of a bar break: at its beats; eighths of a bar in halves or in three are joined over two or three beats, as they are printed */
+  const beatsOf = (m: Meter): number[] => { let t = 0; const at = [0]; for (const g of m[1] < 8 ? Array(Math.ceil((m[0] * 4) / m[1])).fill(48) : groupsOf(m)) at.push((t += g)); return at; }, beatAt = (B: number[], t: number) => { let i = 0; while (i + 1 < B.length && B[i + 1] <= t) i++; return i; };
   const keyList = Object.keys(piece.key || {}).map((s) => [s, piece.key[s]] as [string, number]);
   const segs: { label: string; measures: number[] }[] = opt.segments && opt.segments.length ? opt.segments : [{ label: '', measures: piece.measures.map((_, i) => i) }];
   const colorOf = opt.colors || (() => null), labelOf = opt.labels || (() => null);
@@ -45,7 +48,7 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
 
   /* ----- prefix: clef, key signature, time signature ----- */
   function prefixWidth(withTime) {
-    let w = 0.5 * sp + adv('gClef') + 0.9 * sp;
+    let w = 0.5 * sp + adv(clefSign) + 0.9 * sp;
     if (keyList.length) { keyList.forEach(([, a]) => { w += adv(ACCN[a]) + 0.35 * sp; }); w += 0.6 * sp; }
     if (withTime) w += timeW() + 1.0 * sp;
     return w;
@@ -59,12 +62,12 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
   }
   function drawPrefix(y0, withTime) {
     let x = 0.5 * sp, s = '<g fill="' + INK + '">';
-    s += glyph('gClef', x, y0 + 3 * sp);
-    x += adv('gClef') + 0.9 * sp;
+    s += glyph(clefSign, x, y0 + clefLine * sp);
+    x += adv(clefSign) + 0.9 * sp;
     if (keyList.length) {
       const neg = keyList.some(([, a]) => a < 0);
       keyList.forEach(([st, a]) => {
-        const p = (neg ? FLAT_POS : SHARP_POS)[st];
+        const p = (neg ? FLAT_POS : SHARP_POS)[st] + keyShift;
         s += glyph(ACCN[a], x, dY(p, y0));
         x += adv(ACCN[a]) + 0.35 * sp;
       });
@@ -79,20 +82,20 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
 
   /* ----- measure layout ----- */
   function mlayout(mi: number): any {
-    const m = piece.measures[mi], beatT = beatOf(m.meter || meter);
+    const m = piece.measures[mi], mt: Meter = m.meter || meter, B = beatsOf(mt);
     const state: Record<string, number> = {};
     const items: any[] = [];
     let tick = 0;
     m.notes.forEach((n: any, ni) => {
       const it: any = { n, ni, kind: n.kind, tick, ticks: n.ticks, den: n.den, dots: n.dots || 0, tup: n.tup };
       if (n.kind === 'n') {
-        it.p = STEP_IDX[n.step] + 7 * n.oct - E4IDX;
+        it.p = STEP_IDX[n.step] + 7 * n.oct - low;
         const key = n.step + n.oct;
         const eff = key in state ? state[key] : (piece.key || {})[n.step] || 0;
         it.showAcc = n.acc !== eff;
         state[key] = n.acc;
         it.accName = ACCN[n.acc];
-        it.accW = it.showAcc ? adv(it.accName) + 0.3 * sp : 0;
+        it.grW = n.grace && n.grace.length ? n.grace.length * 1.15 * sp + 0.25 * sp : 0; it.accW = (it.showAcc ? adv(it.accName) + 0.3 * sp : 0) + it.grW;
         it.head = n.den === 1 ? 'noteheadWhole' : n.den === 2 ? 'noteheadHalf' : 'noteheadBlack';
         it.hw = adv(it.head);
       } else { it.accW = 0; it.hw = adv(n.den === 1 ? 'restWhole' : n.den === 2 ? 'restHalf' : 'restQuarter'); }
@@ -107,10 +110,11 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
     items.forEach((it) => {
       const ok = it.kind === 'n' && it.den >= 8;
       if (!ok) { cur = null; return; }
-      const beat = Math.floor(it.tick / beatT);
+      const beat = beatAt(B, it.tick);
       if (cur && ((it.tup && cur.tup && it.tup.id === cur.tup.id) || (!it.tup && !cur.tup && cur.beat === beat))) cur.items.push(it);
       else { cur = { items: [it], beat, tup: it.tup }; groups.push(cur); }
     });
+    if (mt[1] === 4) { const plain = (g: any) => !g.tup && g.items.length === 2 && g.items.every((it) => it.den === 8 && !it.dots), wide = mt[0] === 3 ? 3 : 2; for (let i = 0; i + 1 < groups.length; ) { const a = groups[i], b = groups[i + 1], last = a.items[a.items.length - 1]; if ((a.wide || plain(a)) && plain(b) && b.items[0].tick === last.tick + last.ticks && (mt[0] === 3 || Math.floor(a.beat / wide) === Math.floor(b.beat / wide))) { a.items.push(...b.items); a.wide = true; groups.splice(i + 1, 1); } else i++; } }
     groups.forEach((g) => { if (g.items.length >= 2) g.items.forEach((it) => { it.grp = g; }); else g.items[0].flag = true; });
     const chg = m.meterChange ? m.meter : null, chgW = chg ? Math.max(digitsW(chg[0]), digitsW(chg[1])) + 1.2 * sp : 0;
     const lpad = 1.0 * sp + (m.rs ? 1.8 * sp : 0) + chgW, rpad = 0.9 * sp;
@@ -119,12 +123,18 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
     return { mi, m, items, groups: groups.filter((g) => g.items.length >= 2), lpad, rpad, fixed, scal, chg, chgW };
   }
 
+  /* ----- what stands over the bars: signs of return, words, and the brackets of the endings ----- */
+  const SIGN = /^(segno|coda)$/i, END = /^(\d)\.$/, words = (m: any): string[] => (m.annot || []).filter((a: string) => !SIGN.test(a) && !END.test(a)), marksOf = (m: any): string[] => (m.annot || []).filter((a: string) => SIGN.test(a)).map((a: string) => a.toLowerCase());
+  const ends = new Map<number, { n: string; first: boolean; last: boolean; shut: boolean }>(); piece.measures.forEach((m: any, i) => { const n = (m.annot || []).map((a: string) => END.exec(a)?.[1]).find(Boolean); if (!n) return; let j = i; const stop = (k: number) => { const q: any = piece.measures[k]; return q.re || q.fin || q.dbl; }, start = (k: number) => (piece.measures[k] as any).annot?.some((a: string) => END.test(a)); while (j + 1 < piece.measures.length && !stop(j) && !start(j + 1) && j - i < 7) j++; if (!(piece.measures[j] as any).re && !(j + 1 < piece.measures.length && start(j + 1)) && (!stop(j) || j - i > 1)) j = i; /* a second ending is marked over its first bar only */ for (let k = i; k <= j; k++) ends.set(k, { n, first: k === i, last: k === j, shut: stop(j) }); });
+
   /* ----- drawing state ----- */
   const out: string[] = [];
-  const ties: any[] = [];
   const boxes: NoteBox[] = [], systems: SystemBox[] = [];
-  let Y = 0.7 * sp;
+  let Y = 0.7 * sp, mark: Engraving['mark'];
   const labelsH = 2.7 * sp;
+  if (opt.tempo && piece.bpm) { // the tempo as it is printed: the note it counts, and how many of them in a minute
+    const y = Y + 2.5 * sp, k2 = k * 0.78, hx = 0.6 * sp, [den, dots] = piece.beat || [4, 0], head = G[den === 1 ? 'noteheadWhole' : den === 2 ? 'noteheadHalf' : 'noteheadBlack'], w = head.b[2] * k2, put = (n: string, x: number, yy: number) => '<path d="' + G[n].d + '" transform="translate(' + r2(x) + ' ' + r2(yy) + ') scale(' + k2.toFixed(5) + ' -' + k2.toFixed(5) + ')"/>', flag = den >= 8 ? (den > 8 ? 'flag16thUp' : 'flag8thUp') : '', ext = Math.max(flag ? G[flag].b[2] * k2 : 0, dots ? 0.75 * sp : 0); Y += 1.7 * sp;
+    out.push('<g fill="' + INK + '">' + put(den === 1 ? 'noteheadWhole' : den === 2 ? 'noteheadHalf' : 'noteheadBlack', hx, y) + (den > 1 ? rect(hx + w - 0.11 * sp, y - 2.55 * sp, 0.11 * sp, 2.45 * sp) : '') + (flag ? put(flag, hx + w - 0.11 * sp, y - 2.55 * sp) : '') + (dots ? put('dot', hx + w + 0.35 * sp, y - 0.05 * sp) : '') + text('= ' + Math.round(piece.bpm / ((4 / den) * (dots ? 1.5 : 1))), hx + w + ext + 0.55 * sp, y + 0.18 * sp, 1.5 * sp, INK, 'start', ' font-weight="600" class="tempo"') + '</g>'); mark = { x: hx + w + ext + (1.9 + 0.86 * String(Math.round(piece.bpm / ((4 / den) * (dots ? 1.5 : 1)))).length) * sp, y: y - 0.4 * sp }; }
 
   segs.forEach((seg, si) => {
     if (seg.label) {
@@ -134,7 +144,7 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
       Y += labelsH;
     }
     const mls = seg.measures.map(mlayout);
-    let idx = 0, first = true;
+    let idx = 0, first = opt.time !== false;
     const segFlat: any[] = [];
     while (idx < mls.length) {
       const pw = prefixWidth(first);
@@ -169,7 +179,8 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
             '<circle cx="' + r2(mx + 1.55 * sp) + '" cy="' + r2(y0 + 2.5 * sp) + '" r="' + r2(0.2 * sp) + '" fill="' + INK + '"/>');
         }
         if (showNums) body.push(text(String(q.mi + 1), mx + (m.rs ? 2.0 : 0.5) * sp, y0 - 3.1 * sp, 1.15 * sp, MUTED, 'start', ' font-weight="600"'));
-        if (m.annot && m.annot.length) body.push(text(m.annot.join(' · '), xEnd - 0.4 * sp, y0 - 3.1 * sp, 1.3 * sp, INK, 'end', ' font-style="italic"'));
+        { const w = words(m); if (w.length) body.push(text(w.join(', '), xEnd - 0.4 * sp, y0 - 3.1 * sp, 1.35 * sp, INK, 'end', ' font-style="italic" font-weight="600"')); let gx = mx + (m.rs ? 3.5 : 2.4) * sp + (showNums ? 0.6 * sp * String(q.mi + 1).length : 0); for (const a of marksOf(m)) { const g0 = G[a], k2 = k * (a === 'coda' ? 0.62 : 0.8); body.push('<path class="sign" data-sign="' + a + '" d="' + g0.d + '" transform="translate(' + r2(gx) + ' ' + r2(y0 - 1.75 * sp) + ') scale(' + k2.toFixed(5) + ' -' + k2.toFixed(5) + ')" fill="' + INK + '"/>'); gx += g0.b[2] * k2 + 0.6 * sp; }
+          const e = ends.get(q.mi); if (e) { const yy = y0 - 4.15 * sp, th = 0.12 * sp, a = mx + (e.first ? 0.25 * sp : 0), b = xEnd - (e.last ? 0.25 * sp : 0); body.push('<g class="ending" fill="' + INK + '">' + rect(a, yy, b - a, th) + (e.first ? rect(a, yy, th, 2 * sp) + text(e.n + '.', a + (showNums ? 1.9 : 0.6) * sp + 0.55 * sp * (showNums ? String(q.mi + 1).length : 0), yy + 1.55 * sp, 1.35 * sp, INK, 'start', ' font-weight="600"') : '') + (e.last && e.shut ? rect(b - th, yy, th, 2 * sp) : '') + '</g>'); } }
         if (q.chg) { const cx = mx + 0.8 * sp + (m.rs ? 1.8 * sp : 0) + q.chgW / 2 - 0.3 * sp; body.push('<g fill="' + INK + '">' + drawDigits(q.chg[0], cx, y0 + 2 * sp) + drawDigits(q.chg[1], cx, y0 + 4 * sp) + '</g>'); }
         // hit area for the whole measure
         body.push('<rect class="mh" data-s="' + si + '" data-m="' + q.mi + '" x="' + r2(mx) + '" y="' + r2(y0 - 3.4 * sp) + '" width="' + r2(mw) + '" height="' + r2(10.2 * sp) + '" fill="transparent"/>');
@@ -225,7 +236,7 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
             const yA = Math.min(it.sy, it.tip), yB = Math.max(it.sy, it.tip);
             parts.push(rect(it.sx - 0.06 * sp, yA, 0.12 * sp, yB - yA));
             if (it.flag) {
-              const nm = (it.den >= 16 ? 'flag16th' : 'flag8th') + (it.up ? 'Up' : 'Down');
+              const nm = (it.den >= 32 ? 'flag32nd' : it.den >= 16 ? 'flag16th' : 'flag8th') + (it.up ? 'Up' : 'Down');
               parts.push(glyph(nm, it.sx - 0.06 * sp, it.tip));
             }
           }
@@ -233,13 +244,20 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
           // pick marks
           if (it.n.pick) {
             const top = it.up && it.den >= 2 ? Math.min(it.tip, it.y) : it.y;
-            const py = Math.max(y0 - 2.4 * sp, Math.min(y0 - 1.0 * sp, top - 1.0 * sp));
+            const py = Math.max(y0 - 4.6 * sp, Math.min(y0 - 1.0 * sp, top - 1.45 * sp));
             const px = it.hx + it.hw / 2;
             const pd = it.n.pick === 'd'
               ? 'M' + r2(px - 0.5 * sp) + ' ' + r2(py + 0.75 * sp) + 'V' + r2(py) + 'H' + r2(px + 0.5 * sp) + 'V' + r2(py + 0.75 * sp)
               : 'M' + r2(px - 0.5 * sp) + ' ' + r2(py) + 'L' + r2(px) + ' ' + r2(py + 0.85 * sp) + 'L' + r2(px + 0.5 * sp) + ' ' + r2(py);
             body.push('<path d="' + pd + '" fill="none" stroke="' + INK + '" stroke-width="' + r2(0.15 * sp) + '" stroke-linejoin="miter"/>');
           }
+          // signs of the note: articulation next to the head, ornaments and holds above, loudness below
+          { const n = it.n, mid = it.hx + it.hw / 2, hi = Math.min(y0 - 0.4 * sp, it.up && it.den >= 2 ? it.tip - 0.35 * sp : it.y - 0.75 * sp), lo = Math.max(y0 + 4.4 * sp, !it.up && it.den >= 2 ? it.tip + 0.35 * sp : it.y + 0.75 * sp), put = (nm: string, x: number, y: number, k2 = 1) => { const g = G[nm]; return '<path d="' + g.d + '" transform="translate(' + r2(x - ((g.b[0] + g.b[2]) / 2) * k * k2) + ' ' + r2(y) + ') scale(' + (k * k2).toFixed(5) + ' -' + (k * k2).toFixed(5) + ')" fill="' + INK + '"/>'; }; let above = hi;
+            if (n.mark === 'st' || n.mark === 'te' || n.mark === 'ac') { const below = it.up, yy = below ? it.y + 1.05 * sp + (it.p % 2 === 0 && it.p >= 0 ? 0.45 * sp : 0) : it.y - 1.05 * sp - (it.p % 2 === 0 && it.p <= 8 ? 0.45 * sp : 0); body.push(put(n.mark === 'st' ? 'staccato' : n.mark === 'te' ? 'tenuto' : 'accent', mid, yy + (n.mark === 'ac' ? 0.45 * sp : 0.1 * sp))); }
+            if (n.pick) above -= 1.3 * sp; if (n.mark === 'ma') { body.push(put('marcato', mid, above)); above -= 1.3 * sp; } if (n.orn && n.orn !== 'tm') { body.push(put({ tr: 'trill', mo: 'mordent', im: 'mordentInv', tu: 'turn' }[n.orn as string]!, mid, above)); above -= 1.4 * sp; } if (n.mark === 'fe') body.push(put('fermata', mid, above));
+            if (n.orn === 'tm' && it.den >= 2) { const cy = it.up ? (it.sy + it.tip) / 2 - 0.2 * sp : (it.sy + it.tip) / 2 + 0.2 * sp; for (let d = -1; d <= 1; d++) body.push('<path d="M' + r2(it.sx - 0.6 * sp) + ' ' + r2(cy + d * 0.62 * sp + 0.24 * sp) + 'L' + r2(it.sx + 0.6 * sp) + ' ' + r2(cy + d * 0.62 * sp - 0.24 * sp) + '" stroke="' + INK + '" stroke-width="' + r2(0.34 * sp) + '"/>'); }
+            if (n.dyn) { const yy = lo + 1.75 * sp; if (n.dyn === 'cr' || n.dyn === 'de') { const a = mid, b = mid + Math.max(2.6 * sp, it.slotW * 0.95), o = 0.55 * sp, up2 = n.dyn === 'cr'; body.push('<path d="M' + r2(up2 ? b : a) + ' ' + r2(yy - 0.45 * sp - o) + 'L' + r2(up2 ? a : b) + ' ' + r2(yy - 0.45 * sp) + 'L' + r2(up2 ? b : a) + ' ' + r2(yy - 0.45 * sp + o) + '" fill="none" stroke="' + INK + '" stroke-width="' + r2(0.13 * sp) + '"/>'); } else { let x = mid - ([...n.dyn].reduce((w: number, c: string) => w + (G['dyn' + c.toUpperCase()].b[2] - G['dyn' + c.toUpperCase()].b[0]) * k * 0.82, 0)) / 2; for (const c of n.dyn as string) { const g = G['dyn' + c.toUpperCase()]; body.push('<path d="' + g.d + '" transform="translate(' + r2(x - g.b[0] * k * 0.82) + ' ' + r2(yy) + ') scale(' + (k * 0.82).toFixed(5) + ' -' + (k * 0.82).toFixed(5) + ')" fill="' + INK + '"/>'); x += (g.b[2] - g.b[0]) * k * 0.82; } } }
+            (n.grace || []).forEach((g: any, gi: number) => { const p2 = STEP_IDX[g.step as 'C'] + 7 * g.oct - low, gx = it.hx - it.accW + 0.15 * sp + gi * 1.15 * sp, gy = dY(p2, y0), s2 = 0.62; body.push('<g fill="' + INK + '"><path d="' + G.noteheadBlack.d + '" transform="translate(' + r2(gx) + ' ' + r2(gy) + ') scale(' + (k * s2).toFixed(5) + ' -' + (k * s2).toFixed(5) + ')"/>' + rect(gx + adv('noteheadBlack') * s2 - 0.1 * sp, gy - 2.1 * sp, 0.09 * sp, 2.05 * sp) + '<path d="M' + r2(gx + 0.1 * sp) + ' ' + r2(gy - 0.8 * sp) + 'L' + r2(gx + 1.25 * sp) + ' ' + r2(gy - 1.75 * sp) + '" stroke="' + INK + '" stroke-width="' + r2(0.09 * sp) + '"/></g>'); if (p2 <= -2) for (let p = -2; p >= p2; p -= 2) body.push(rect(gx - 0.2 * sp, dY(p, y0) - 0.05 * sp, 1.1 * sp, 0.1 * sp, ' fill="' + INK + '"')); if (p2 >= 10) for (let p = 10; p <= p2; p += 2) body.push(rect(gx - 0.2 * sp, dY(p, y0) - 0.05 * sp, 1.1 * sp, 0.1 * sp, ' fill="' + INK + '"')); }); }
           const lb = labelOf(si, q.mi, it.ni); if (lb) body.push(text(lb.text, it.cx, y0 + 6.5 * sp, 1.3 * sp, lb.color, 'middle', ' font-weight="600" direction="rtl"'));
           segFlat.push({ it, sys: sysId, y0, mi: q.mi, tie: !!it.n.tie, xr: 0 });
         });
@@ -310,6 +328,9 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
         if (b) tieSvg.push(arc(b.prefixEnd + 0.1 * sp, b.it.hx - 0.12 * sp, b.it.y + sgn * 0.55 * sp, b.it.y + sgn * 0.55 * sp, b.it.y + sgn * 0.55 * sp));
       }
     }
+    for (let i = 0; i < segFlat.length; i++) { const a = segFlat[i], o = a.it.n.slur; if (!o || o === 'z') continue; let j = i + 1; while (j < segFlat.length && !/z/.test(segFlat[j].it.n.slur || '') && j - i < 40) j++; if (j >= segFlat.length || j - i >= 40) continue; const b = segFlat[j], run = segFlat.slice(i, j + 1), over = run.filter((q) => q.it.up).length * 2 < run.length ? -1 : 1; // below when most stems go up
+      const part = (l: any[], x1: number, x2: number) => { const base = over > 0 ? Math.max(...l.map((q) => q.it.y)) + 1.1 * sp : Math.min(...l.map((q) => q.it.y)) - 1.1 * sp, y1 = l[0].it.y + over * 0.95 * sp, y2 = l[l.length - 1].it.y + over * 0.95 * sp, h = over * Math.min(1.7 * sp, 0.5 * sp + 0.09 * (x2 - x1)), cy = (over > 0 ? Math.max(base, (y1 + y2) / 2) : Math.min(base, (y1 + y2) / 2)) + h; tieSvg.push('<path d="M' + r2(x1) + ' ' + r2(y1) + 'Q' + r2((x1 + x2) / 2) + ' ' + r2(cy) + ' ' + r2(x2) + ' ' + r2(y2) + 'Q' + r2((x1 + x2) / 2) + ' ' + r2(cy - over * 0.36 * sp) + ' ' + r2(x1) + ' ' + r2(y1) + 'Z" fill="' + INK + '"/>'); };
+      if (a.sys === b.sys) part(run, a.it.cx, b.it.cx); else { const f = run.filter((q) => q.sys === a.sys), l = run.filter((q) => q.sys === b.sys); part(f, a.it.cx, a.sysEnd - 0.2 * sp); part(l, b.prefixEnd + 0.1 * sp, b.it.cx); } }
     out.push(tieSvg.join(''));
     Y += 0.5 * sp;
   });
@@ -317,5 +338,5 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
   const H = Math.ceil(Y + 0.4 * sp);
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" class="mz-staff" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H +
     '" direction="ltr" font-family="IBM Plex Sans Arabic, Arial, sans-serif">' + out.join('') + '</svg>';
-  return { svg, width: W, height: H, sp, boxes, systems };
+  return { svg, width: W, height: H, sp, boxes, systems, ...(mark ? { mark } : {}) };
 }

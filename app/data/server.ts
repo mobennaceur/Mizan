@@ -1,11 +1,15 @@
 /* The app's own server (optional): account, saved data, files, and Claude without any key on the phone. */
 import { signal } from '@preact/signals';
+import { db } from './db.ts';
 export interface ServerState { url: string; token: string; email: string; ai?: boolean; state: 'off' | 'on' | 'offline' }
-const KEY = 'mizan.v3.server'; const load = (): ServerState => { try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s?.token) return { ...s, state: 'on' }; } catch { /* none */ } return { url: '', token: '', email: '', state: 'off' }; };
-export const server = signal<ServerState>(typeof localStorage === 'undefined' ? { url: '', token: '', email: '', state: 'off' } : load());
-const save = (s: ServerState) => { server.value = s; try { if (s.token) localStorage.setItem(KEY, JSON.stringify({ url: s.url, token: s.token, email: s.email, ai: s.ai })); else localStorage.removeItem(KEY); } catch { /* private mode */ } };
+const NONE: ServerState = { url: '', token: '', email: '', state: 'off' };
+export const server = signal<ServerState>(NONE);
+const save = (s: ServerState) => { server.value = s; db.put('kv', { id: 'server', v: s.token ? { url: s.url, token: s.token, email: s.email, ai: s.ai } : { url: s.url, email: s.email } }, true).catch(() => {}); };
+/** The server a person had joined is remembered inside their own archive. */
+export async function loadServer() { let v: any = null; try { v = (await db.get('kv', 'server'))?.v; if (!v) { const old = localStorage.getItem('mizan.v3.server'); if (old && db.locked) { v = JSON.parse(old); localStorage.removeItem('mizan.v3.server'); if (v?.token) await db.put('kv', { id: 'server', v }, true); } } } catch { /* none */ } server.value = v ? { url: v.url || '', token: v.token || '', email: v.email || '', ai: v.ai, state: v.token ? 'on' : 'off' } : NONE; }
+export const dropServer = () => { server.value = NONE; };
 export const cleanUrl = (u: string) => { let s = u.trim().replace(/\/+$/, ''); if (s && !/^https?:\/\//.test(s)) s = 'https://' + s; return s; };
-const MSG: Record<string, string> = { bad_login: 'البريد أو كلمة المرور غير صحيحة.', taken: 'هذا البريد مسجّل من قبل.', weak_password: 'كلمة المرور قصيرة: 10 أحرف على الأقل.', bad_email: 'اكتب بريداً صحيحاً.', closed: 'التسجيل مغلق في هذا الخادم.', too_many: 'محاولات كثيرة. انتظر قليلاً.', too_large: 'الملف أكبر من الحد المسموح في الخادم.', space: 'امتلأت مساحتك في الخادم.' };
+const MSG: Record<string, string> = { bad_login: 'البريد أو كلمة المرور غير صحيحة.', taken: 'هذا البريد مسجّل من قبل.', weak_password: 'كلمة المرور قصيرة: 10 أحرف على الأقل.', bad_email: 'اكتب بريداً صحيحاً.', closed: 'التسجيل مغلق في هذا الخادم.', too_many: 'محاولات كثيرة. انتظر قليلاً.', too_large: 'الملف أكبر من الحد المسموح في الخادم.', space: 'امتلأت مساحتك في الخادم.', bad_code: 'رمز الاستعادة غير صحيح.', no_code: 'لم يُنشأ رمز استعادة لهذا الحساب.' };
 async function call(path: string, init: RequestInit = {}, base = server.value.url, token = server.value.token): Promise<Response> { let r: Response; try { r = await fetch(base + path, { ...init, headers: { ...(token ? { authorization: 'Bearer ' + token } : {}), ...(init.headers || {}) } }); } catch (e: any) { if (e?.name === 'AbortError') throw e; if (server.value.token) server.value = { ...server.value, state: 'offline' }; throw Object.assign(new Error('لا يوجد اتصال بالخادم الآن.'), { code: 'offline' }); } if (server.value.state === 'offline') server.value = { ...server.value, state: 'on' }; if (!r.ok) { const j = await r.json().catch(() => null), code = j?.error || 'http_' + r.status; if (r.status === 401 && token && base === server.value.url) save({ url: base, token: '', email: server.value.email, state: 'off' }); throw Object.assign(new Error(MSG[code] || 'ردّ الخادم بخطأ (' + r.status + ').'), { code }); } return r; }
 const J = { 'content-type': 'application/json' };
 export const api = {
@@ -18,3 +22,6 @@ export async function signIn(url: string, email: string, password: string, fresh
 export async function signOut(all = false) { try { await api.post('/v1/auth/logout', { all }); } catch { /* the local session ends anyway */ } save({ ...server.value, token: '', state: 'off' }); }
 export async function checkServer() { if (!server.value.token) return; try { const j = await api.get('/v1/me'); save({ ...server.value, email: j.email, ai: j.ai, state: 'on' }); } catch { /* shown as offline */ } }
 export async function eraseAccount(password: string) { await api.post('/v1/me/delete', { password }); save({ url: server.value.url, token: '', email: '', state: 'off' }); }
+export async function changeServerPassword(old: string, next: string) { const j = await api.post('/v1/me/password', { old, next }); if (j.token) save({ ...server.value, token: j.token }); }
+export const serverCode = async (password: string): Promise<string> => (await api.post('/v1/me/recovery', { password })).code;
+export async function recoverServer(url: string, email: string, code: string, password: string): Promise<string> { const base = cleanUrl(url), j = await (await call('/v1/auth/recover', { method: 'POST', headers: J, body: JSON.stringify({ email, code, password }) }, base, '')).json(); save({ url: base, token: j.token, email: j.email, ai: j.ai, state: 'on' }); return j.code; }

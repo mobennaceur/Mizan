@@ -3,14 +3,15 @@
 #   test/ios/run.sh build/sim/Build/Products/Debug-iphonesimulator/App.app build
 set -eo pipefail
 APP=$1; OUT=$2; APPID=tn.mizan.oud; rm -rf "$OUT/Test.app" "$OUT/shots"; mkdir -p "$OUT/shots"; cp -R "$APP" "$OUT/Test.app"; P="$OUT/Test.app/public"
-cp test/ios/selfcheck.js test/e2e/ear.js "$P/"; cp -R test/e2e/fixtures "$P/fixtures"
+cp test/ios/selfcheck.js test/e2e/ear.js "$P/"; cp -R test/e2e/fixtures "$P/fixtures"; cp test/fixtures/doubts.png "$P/fixtures/"; node test/e2e/mkring.ts "$P/fixtures/ring.wav" '{"dead": 5300, "faint": "G3", "drop": 12}' > /dev/null # an oud with two known faults
 perl -pi -e 's#<script src="app.js" defer></script>#<script src="ear.js"></script><script src="selfcheck.js"></script><script src="app.js" defer></script>#' "$P/index.html"; grep -q selfcheck.js "$P/index.html"
 ID=${SIM_ID:-$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; ks=[k for k in d if '.iOS-' in k and any('iPhone' in x['name'] for x in d[k])]; k=max(ks,key=lambda k:[int(n) for n in k.split('.iOS-')[1].split('-')]); x=[x for x in d[k] if 'iPhone' in x['name']]; y=[z for z in x if 'Pro' in z['name'] and 'Max' not in z['name']] or x; print(y[0]['udid']); print(k.split('.')[-1], y[0]['name'], file=sys.stderr)")}
 xcrun simctl boot "$ID" 2>/dev/null || true; xcrun simctl bootstatus "$ID" -b | tail -1
+sleep 60 # a phone that was only just made is busy with itself
 xcrun simctl install "$ID" "$OUT/Test.app"; xcrun simctl privacy "$ID" grant microphone $APPID || true
 D="$(xcrun simctl get_app_container "$ID" $APPID data)/Documents"
 look() { # look <seconds> <last word>: a picture each time the app names another screen
   local last="" n=0 now; for _ in $(seq 1 "$1"); do now=$(cat "$D/now.txt" 2>/dev/null || true); if [ -n "$now" ] && [ "$now" != "$last" ]; then last=$now; [ "$now" = "$2" ] && return 0; n=$((n + 1)); sleep 1; xcrun simctl io "$ID" screenshot "$OUT/shots/$(printf %02d $n)-$now.png" >/dev/null 2>&1 || true; fi; sleep 1; done; echo "the app did not get to '$2' in $1 s"; xcrun simctl io "$ID" screenshot "$OUT/shots/stuck.png" >/dev/null 2>&1 || true; }
-xcrun simctl launch "$ID" $APPID; look 900 done; cp "$D/selfcheck.json" "$OUT/selfcheck1.json" || true
+xcrun simctl launch "$ID" $APPID; look 1500 done; cp "$D/selfcheck.json" "$OUT/selfcheck1.json" || true
 xcrun simctl terminate "$ID" $APPID || true; sleep 2; rm -f "$D/now.txt" "$D/selfcheck.json"; xcrun simctl launch "$ID" $APPID; look 60 finished; cp "$D/selfcheck.json" "$OUT/selfcheck2.json" || true
 node test/ios/report.mjs "$OUT/selfcheck1.json" "$OUT/selfcheck2.json"

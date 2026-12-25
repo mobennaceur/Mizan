@@ -1,18 +1,25 @@
 /* A piece enters the app: from pictures and PDF (read by Claude, then checked by the program against the picture), or from note files (read on the phone). */
 import { signal } from '@preact/signals';
-import { type SourceRec, type PieceRec, addPiece, patchSource, pieceById, pieces, savePiece, saveSource, scoreOf, sources } from './store.ts';
-import { newId } from './data/db.ts';
-import { maxImageBytes, readSheet } from './ai/provider.ts';
+import { type SourceRec, type PieceRec, addPiece, named, patchSource, pieceById, pieces, savePiece, saveSource, scoreOf, sources } from './store.ts';
+import { mine, newId } from './data/db.ts';
+import { blobOf } from './data/vault.ts';
+import { images, maxImageBytes, readSheet } from './ai/provider.ts';
 import { work } from './work.ts';
 import { type FileKind, kindOf, openScore } from '../engine/import/index.ts';
-import { parse } from '../engine/score.ts';
+import { type Piece, parse } from '../engine/score.ts';
 import type { SheetMap } from '../engine/sheetmap.ts';
-export interface PageMap { from: number; to: number; map: SheetMap }
+import { type PageReading, rekey } from '../engine/reader.ts';
+import type { Unsure } from '../engine/unsure.ts';
+import { newer } from '../engine/look.ts';
+import { ACC_OUT, AR_ACC, AR_STEP } from '../engine/score.ts';
+export interface PageMap { from: number; to: number; map: SheetMap; /** which page of the source it belongs to, when not every page has staves */ page?: number }
 export interface Reading { stage: string; p: number; bars: number; err: string; sid: string; stop?: AbortController }
 /** Readings in progress, by source. */
 export const reading = signal<Record<string, Reading>>({}); const say = (sid: string, p: Partial<Reading>) => { reading.value = { ...reading.value, [sid]: { ...(reading.value[sid] || { stage: '', p: 0, bars: 0, err: '', sid }), ...p } }; }, done = (sid: string) => { const r = { ...reading.value }; delete r[sid]; reading.value = r; };
 
-async function bitmap(b: Blob): Promise<ImageBitmap | HTMLImageElement> { try { return await createImageBitmap(b, { imageOrientation: 'from-image' } as any); } catch { return new Promise((ok, bad) => { const u = URL.createObjectURL(b), i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('تعذّر فتح الصورة. جرّب لقطة شاشة أو صورة بصيغة JPG أو PNG.')); i.src = u; }); } }
+/** A busy phone may leave a question without an answer. After so long it is asked in another way, or the player is told: nobody waits for ever. */
+const within = <T,>(p: Promise<T>, ms: number, say: string): Promise<T> => new Promise((ok, bad) => { const t = setTimeout(() => bad(new Error(say)), ms); p.then((v) => { clearTimeout(t); ok(v); }, (e) => { clearTimeout(t); bad(e); }); }), LATE = 'لم يفتح الهاتف الصورة في وقتها. أعد المحاولة، أو أغلق ميزان وافتحه من جديد.';
+async function bitmap(b: Blob): Promise<ImageBitmap | HTMLImageElement> { try { return await within(createImageBitmap(b, { imageOrientation: 'from-image' } as any), 12000, LATE); } catch { return within(new Promise<HTMLImageElement>((ok, bad) => { const u = URL.createObjectURL(b), i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('تعذّر فتح الصورة. جرّب لقطة شاشة أو صورة بصيغة JPG أو PNG.')); i.src = u; }), 30000, LATE); } }
 const dims = (m: any) => [m.naturalWidth || m.width, m.naturalHeight || m.height] as const;
 function draw(m: any, w: number, h: number) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true })!; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(m, 0, 0, w, h); return c; }
 /** Straight, moderate JPEG that Claude can read and the phone can keep. */
@@ -36,30 +43,85 @@ export function check(text: string, maps: PageMap[]): Checked {
   const lost = [...new Set(maps.flatMap((m) => m.map.notes.filter((x) => !x.sure && !rep.has(x.mi)).map((x) => x.mi + 1)))]; if (maps.length && n && found / n < 0.9 && lost.length) problems.push('the notes written for measures ' + lost.slice(0, 16).join(', ') + ' were not found at that height in the picture'); return { bars: p.measures.length, bad, printed: n, found, ratio: n ? found / n : 0, problems };
 }
 
+/** The pages of a stored source, opened. */
+export const pagesOf = (s: { pages: any[] }): Promise<Blob[]> => Promise.all(s.pages.map(blobOf));
 const sig = (f: File[]) => f.map((x) => [x.name, x.size, x.lastModified].join('|')).join('+');
 export const SHEETS = 'image/*,application/pdf,.pdf', NOTES = '.musicxml,.xml,.mxl,.mid,.midi,.abc,.txt,application/vnd.recordare.musicxml+xml,application/vnd.recordare.musicxml,audio/midi,audio/x-midi,text/plain,application/octet-stream';
 /** Takes the chosen files. Pictures chosen together are the pages of one piece. Resolves to where to go next. */
 export async function take(files: File[], choose: (parts: { id: string; name: string; notes: number }[]) => Promise<string | null>): Promise<{ sid?: string; pid?: string }> {
   const kinds: FileKind[] = await Promise.all(files.map(async (f) => kindOf(f.name, f.type, new Uint8Array(await f.slice(0, 64).arrayBuffer())))), pics = files.filter((_, i) => kinds[i] === 'image' || kinds[i] === 'pdf'); if (kinds.every((k) => k === 'unknown' || k === 'video' || k === 'audio')) throw new Error('هذا الملف ليس نوتة. المقبول: صورة، PDF، MusicXML، MIDI، ABC.');
   if (pics.length) { const S = sig(pics), old = sources.value.find((s) => s.sig === S); if (old) { if (old.pid && pieceById(old.pid)) return { pid: old.pid, sid: old.id }; if (old.pages.length) { read(old.id); return { sid: old.id }; } } const id = newId('i'), rec: SourceRec = { id, sig: S, name: pics[0].name || 'صورة نوتة', size: pics.reduce((a, f) => a + f.size, 0), type: pics[0].type, kind: pics[0].type === 'application/pdf' || /\.pdf$/i.test(pics[0].name) ? 'pdf' : 'image', pages: [], thumb: '', w: 0, h: 0, pid: null, status: 'pending', err: '', ts: Date.now() }; say(id, { stage: 'تجهيز الصفحات', p: 0.04, err: '' }); await saveSource(rec); prepare(id, pics).catch((e) => fail(id, e)); return { sid: id }; }
-  const f = files[kinds.findIndex((k) => k !== 'unknown')], bytes = new Uint8Array(await f.arrayBuffer()); let o = openScore(bytes, f.name, f.type); if (o.info.parts.length > 1) { const p = await choose(o.info.parts); if (p == null) return {}; if (p !== o.info.part) o = openScore(bytes, f.name, f.type, p); } if (!o.piece.measures.some((m) => m.notes.some((n) => n.kind === 'n'))) throw new Error('لا توجد نوتات في هذا الملف.'); const title = o.piece.title && o.piece.title !== 'مقطوعة' ? o.piece.title : f.name.replace(/\.[^.]+$/, ''); const p = await addPiece(title, o.text, { kind: o.info.kind }); return { pid: p.id };
+  const f = files[kinds.findIndex((k) => k !== 'unknown')], bytes = new Uint8Array(await f.arrayBuffer()); let o = openScore(bytes, f.name, f.type); if (o.info.parts.length > 1) { const p = await choose(o.info.parts); if (p == null) return {}; if (p !== o.info.part) o = openScore(bytes, f.name, f.type, p); } if (!o.piece.measures.some((m) => m.notes.some((n) => n.kind === 'n'))) throw new Error('لا توجد نوتات في هذا الملف.'); const title = o.piece.title && o.piece.title !== 'مقطوعة' ? o.piece.title : f.name.replace(/\.[^.]+$/, ''); const S = sig([f]), had = sources.value.find((x) => x.sig === S); if (had?.pid && pieceById(had.pid)) return { pid: had.pid, sid: had.id };
+  const src: SourceRec = { id: newId('i'), sig: S, name: f.name || 'ملف نوتة', size: f.size, type: f.type || 'application/octet-stream', kind: 'notes', pages: [], orig: f, thumb: '', w: 0, h: 0, pid: null, status: 'read', err: '', ts: Date.now() }; await saveSource(src); const p = await addPiece(title, o.text, { kind: o.info.kind, src: src.id }); return { pid: p.id };
 }
 /** Notes in an answer. Ordinary sentences hold letters that look like notes, so an answer counts only when it is written as notation: bars, durations, and few words the parser cannot read. */
 const notesIn = (t: string) => { const { piece, errors } = parse(t), n = piece.measures.reduce((a, m) => a + m.notes.filter((x) => x.kind === 'n').length, 0); return /\|/.test(t) && /[A-G][b#k+n]?\d?:\d/.test(t) && errors.length <= Math.max(2, n * 0.2) ? n : 0; };
 const fail = async (sid: string, e: any) => { if (e?.name === 'AbortError') { await patchSource(sid, { status: 'pending', err: '' }); done(sid); return; } const m = e?.message || 'تعذّرت القراءة'; await patchSource(sid, { status: 'error', err: m }); say(sid, { err: m, stage: '' }); };
-async function prepare(sid: string, files: File[]) { const pages: { blob: Blob; w: number; h: number }[] = []; for (let i = 0; i < files.length && pages.length < 6; i++) { const f = files[i]; if (/pdf/i.test(f.type) || /\.pdf$/i.test(f.name)) pages.push(...(await pdfPages(f, (a, n) => say(sid, { stage: 'فتح الصفحة ' + a + ' من ' + n, p: 0.05 + 0.1 * (a / n) }), 6 - pages.length)).pages); else pages.push(await pageOf(f)); } await patchSource(sid, { pages: pages.map((p) => p.blob), w: pages[0].w, h: pages[0].h, thumb: await thumbOf(pages[0].blob) }); await read(sid); }
-/** Reading by Claude, check by the program, and a second reading only when the check finds something. */
-export async function read(sid: string): Promise<void> {
-  const s = sources.value.find((x) => x.id === sid); if (!s?.pages.length) return; const stop = new AbortController(); say(sid, { stage: 'يقرأ Claude النوتة', p: 0.18, err: '', bars: 0, stop }); await patchSource(sid, { status: 'reading', err: '' });
+async function prepare(sid: string, files: File[]) { const pages: { blob: Blob; w: number; h: number }[] = []; for (let i = 0; i < files.length && pages.length < 6; i++) { const f = files[i]; if (/pdf/i.test(f.type) || /\.pdf$/i.test(f.name)) pages.push(...(await pdfPages(f, (a, n) => say(sid, { stage: 'فتح الصفحة ' + a + ' من ' + n, p: 0.05 + 0.1 * (a / n) }), 6 - pages.length)).pages); else pages.push(await pageOf(f)); } const pdf = files.length === 1 && (/pdf/i.test(files[0].type) || /\.pdf$/i.test(files[0].name)) && files[0].size < 40e6 ? files[0] : null; await patchSource(sid, { pages: pages.map((p) => p.blob), orig: pdf, w: pages[0].w, h: pages[0].h, thumb: await thumbOf(pages[0].blob) }); await read(sid); }
+let netFile: Promise<Uint8Array> | null = null;
+/** What the phone needs to read a picture: a file of 150 KB that is kept with the app. */
+const net = () => (netFile ??= within(fetch(new URL('reader/net.wasm', document.baseURI)), 40000, 'net').then(async (r) => { if (!r.ok) throw new Error('net'); return new Uint8Array(await r.arrayBuffer()); }).catch(() => { netFile = null; throw new Error('تعذّر فتح قارئ الصور. افتح ميزان مرة واحدة مع اتصال بالإنترنت ثم أعد المحاولة.'); }));
+/** Reads the pages on the phone itself. Null when there is no printed staff in them. */
+export async function phoneRead(pages: Blob[], title: string, onP: (p: number) => void = () => {}, stop?: AbortSignal): Promise<PageReading | null> { const n = await net(), g: { gray: Uint8Array; w: number; h: number }[] = []; for (const b of pages) g.push(await grayOf(b, 2200)); return work<PageReading | null>('read', { net: n, pages: g, title }, (_l, p) => onP(p), stop); }
+/** Signs of the key where a reading and the phone's own look at the picture differ, and the phone is sure. */
+export function keyDiff(text: string, r: PageReading | null): Record<string, any> { const k = parse(text).piece.key, out: Record<string, any> = {}; if (!r || Object.keys(k).length > Object.keys(r.key).length + 1) return out; for (const [l, a] of Object.entries(r.key)) if ((k[l] ?? 0) !== a && r.keyP[l] > 0.72 && (k[l] !== undefined || r.keyP[l] > 0.85)) out[l] = a; return out; }
+export const keyWords = (d: Record<string, any>) => Object.entries(d).map(([l, a]) => 'علامة ' + (AR_STEP as any)[l] + ' في الصورة ' + AR_ACC[String(a)]).join('، ');
+void ACC_OUT;
+
+/** Reading of a picture, on the phone alone. Nothing is sent anywhere unless the player asks for Claude by name. */
+export async function read(sid: string, how: 'phone' | 'claude' = 'phone'): Promise<void> {
+  const s = sources.value.find((x) => x.id === sid); if (!s?.pages.length) return; const stop = new AbortController(); say(sid, { stage: 'يقرأ ميزان النوتة على الهاتف', p: 0.16, err: '', bars: 0, stop }); await patchSource(sid, { status: 'reading', err: '' }); const name = s.name.replace(/\.[^.]+$/, ''), still = mine(), stopped = () => { still(); if (stop.signal.aborted) throw new DOMException('stopped', 'AbortError'); };
   try {
-    const onText = (base: number) => (t: string) => { const bars = (t.match(/\|/g) || []).length; say(sid, { bars: Math.max(0, bars - 1), p: Math.min(base + 0.36, base + bars * 0.012) }); }; let { text } = await readSheet(s.pages, { onText: onText(0.2), signal: stop.signal }); if (/not-a-score/i.test(text)) throw new Error('لم أجد نوتة في هذه الصورة. صوّر الصفحة كاملة ومستقيمة وبإضاءة جيدة.'); if (!notesIn(text)) throw new Error('لم تصل قراءة صالحة لهذه الصفحة. أعد المحاولة، أو صوّرها كاملة ومستقيمة وبإضاءة جيدة.');
-    say(sid, { stage: 'مطابقة القراءة مع الصورة', p: 0.6 }); let maps = await mapPages(s.pages, text), c = check(text, maps); if (c.problems.length) { say(sid, { stage: 'قراءة ثانية للمواضع المشكوك فيها', p: 0.66, bars: 0 }); try { const r2 = await readSheet(s.pages, { first: text, problems: c.problems, onText: onText(0.66), signal: stop.signal }), m2 = await mapPages(s.pages, r2.text), c2 = check(r2.text, m2); if (notesIn(r2.text) && (c2.bad.length < c.bad.length || (c2.bad.length === c.bad.length && c2.ratio >= c.ratio))) { text = r2.text; maps = m2; c = c2; } } catch (e: any) { if (e?.name === 'AbortError') throw e; /* the first reading stands */ } }
-    const p = parse(text).piece, title = p.title && p.title !== 'مقطوعة' ? p.title : s.name.replace(/\.[^.]+$/, ''), old = s.pid && pieceById(s.pid); if (old) { await savePiece({ ...old, text, map: maps }); await patchSource(sid, { status: 'read', err: '' }); } else await addPiece(title, text, { src: sid, map: maps, kind: s.kind }); done(sid);
+    let own: PageReading | null = null, text = '', maps: PageMap[] = [], doubts: PieceRec['doubts'] = [], c: Checked | null = null; const P = await pagesOf(s); try { own = await phoneRead(P, /^(IMG|image|photo|screenshot|لقطة)/i.test(name) ? 'مقطوعة' : name, (p) => say(sid, { p: 0.18 + 0.4 * p }), stop.signal); } catch (e: any) { if (e?.name === 'AbortError' || how !== 'claude' || !images.value) throw e; } stopped();
+    if (own) { text = own.text; maps = own.maps; doubts = own.doubts; c = check(text, maps); } else if (how !== 'claude' || !images.value) throw new Error('لم أجد مدرجاً موسيقياً مطبوعاً في هذه الصورة. صوّر الصفحة كاملة ومستقيمة وبإضاءة جيدة.');
+    if (how === 'claude' && images.value) {
+      const first = own && how !== 'claude' ? { first: text, problems: [...doubts!.map((d) => 'measure ' + (d.bar + 1) + ' was unclear to the program'), ...c!.problems].slice(0, 20) } : {}; say(sid, { stage: own && how !== 'claude' ? 'يراجع Claude المازورات غير الواضحة' : 'يقرأ Claude النوتة', p: 0.6, bars: 0 }); const onText = (t: string) => { const bars = (t.match(/\|/g) || []).length; say(sid, { bars: Math.max(0, bars - 1), p: Math.min(0.92, 0.6 + bars * 0.012) }); };
+      try {
+        let r = await readSheet(P, { ...first, onText, signal: stop.signal }); if (/not-a-score/i.test(r.text) && !own) throw new Error('لم أجد نوتة في هذه الصورة. صوّر الصفحة كاملة ومستقيمة وبإضاءة جيدة.'); if (!notesIn(r.text)) { if (!own) throw new Error('لم تصل قراءة صالحة لهذه الصفحة. أعد المحاولة، أو صوّرها كاملة ومستقيمة وبإضاءة جيدة.'); } else {
+          say(sid, { stage: 'مطابقة القراءة مع الصورة', p: 0.93 }); let m2 = await mapPages(P, r.text), c2 = check(r.text, m2);
+          if (!own && c2.problems.length) { try { const again = await readSheet(P, { first: r.text, problems: c2.problems, onText, signal: stop.signal }), m3 = await mapPages(P, again.text), c3 = check(again.text, m3); if (notesIn(again.text) && (c3.bad.length < c2.bad.length || (c3.bad.length === c2.bad.length && c3.ratio >= c2.ratio))) { r = again; m2 = m3; c2 = c3; } } catch (e: any) { if (e?.name === 'AbortError') throw e; /* the first reading stands */ } }
+          if (how === 'claude' || !own || (c2.bad.length <= c!.bad.length && c2.ratio >= 0.85)) { const d = keyDiff(r.text, own); text = Object.keys(d).length ? rekey(r.text, d) : r.text; maps = m2.some((x) => x.map.ok) || !own ? m2 : maps; doubts = []; } }
+      } catch (e: any) { if (e?.name === 'AbortError' || !own) throw e; /* the phone's reading stands */ }
+    }
+    stopped(); const p = parse(text).piece, title = p.title && p.title !== 'مقطوعة' ? p.title : /^(IMG|image|photo|screenshot|لقطة)/i.test(name) ? 'مقطوعة ' + (pieces.value.length + 1) : name, old = s.pid && pieceById(s.pid), o = { map: maps, doubts, keySeen: READER, keyHint: null, fresh: null, noTempo: !!own && !own.tempo && /^tempo:\s*80\s*$/m.test(text) }; if (old) { await savePiece({ ...old, text: named(text, old.title), ...o }); await patchSource(sid, { status: 'read', err: '' }); } else await addPiece(title, text, { src: sid, kind: s.kind, ...o }); done(sid);
   } catch (e) { await fail(sid, e); }
 }
-/** Marks of an edited piece are found again in the picture. */
-export async function remap(p: PieceRec): Promise<PieceRec> { const s = sources.value.find((x) => x.id === p.src); if (!s?.pages.length) return p; const q = { ...p, map: await mapPages(s.pages, p.text) }; await savePiece(q); return q; }
+/** The marks of an edited piece. The places that the reading gave have moved along with every edit and stay as they are; a note that has none yet is looked for in the picture. When the text was written anew, all of them are. */
+export async function remap(p: PieceRec, anew = false): Promise<PieceRec> {
+  const s = sources.value.find((x) => x.id === p.src), was: PageMap[] = Array.isArray(p.map) ? p.map : []; if (!s?.pages.length) return p; let map: PageMap[];
+  if (anew || !was.length) map = await mapPages(await pagesOf(s), p.text);
+  else { const M = parse(p.text).piece.measures; map = []; for (const [i, m] of was.entries()) {
+      const has = new Set(m.map.notes.map((n) => n.mi + ':' + n.ni)), lack = new Set<string>(); for (let mi = m.from; mi <= m.to; mi++) M[mi]?.notes.forEach((n, ni) => { if (n.kind === 'n' && !has.has(mi + ':' + ni)) lack.add(mi + ':' + ni); }); if (!lack.size) { map.push(m); continue; }
+      const f = await work<SheetMap>('sheet', { ...(await grayOf((await pagesOf(s))[m.page ?? i])), text: p.text, from: m.from, to: m.to }), S = m.map.systems, k = m.map.w / f.w, near = (y: number) => S.map((_, q) => q).reduce((a, b) => (Math.abs((S[a].top + S[a].bottom) / 2 - y) <= Math.abs((S[b].top + S[b].bottom) / 2 - y) ? a : b), 0);
+      const add = S.length ? f.notes.filter((n) => n.sure && lack.has(n.mi + ':' + n.ni)).map((n) => ({ ...n, x: Math.round(n.x * k * 10) / 10, y: Math.round(n.y * k * 10) / 10, sys: near(n.y * k) })) : []; map.push(add.length ? { ...m, map: { ...m.map, notes: [...m.map.notes, ...add].sort((a, b) => a.mi - b.mi || a.ni - b.ni) } } : m); } }
+  const now = pieceById(p.id); if (!now || now.text !== p.text) return now || p; // edited again meanwhile, or gone: these marks are not for that text
+  if (was.length === map.length && map.every((m, i) => m === was[i])) return now; const q = { ...now, map }; await savePiece(q); return q;
+}
 /** Pieces kept by version 2, or restored from a copy, get their marks on the sheet once. */
 export async function fillMaps() { for (const p of pieces.value.slice()) { const c = pieces.value.find((x) => x.id === p.id), s = c && sources.value.find((x) => x.id === c.src); if (c && c.map === undefined && s?.pages.length) { try { await remap(c); } catch { await savePiece({ ...c, map: [] }); } await new Promise((r) => setTimeout(r, 200)); } } }
+/** The reader of this version. A picture read by an older one, or by Claude, is looked at once more: a half-flat is easily taken for a flat, and then every such note is judged wrong; and older readers left out triplets and most signs. */
+const READER = 4;
+/** What the old doubts come to after another look. Where both readings write the same notes, the newer reader knows better what is sure; it raises none in a bar that the player has already looked at. */
+function eased(was: Unsure[], a: Piece, b: Piece, now: Unsure[]): Unsure[] {
+  if (a.measures.length !== b.measures.length) return was; const of = (p: Piece, i: number) => p.measures[i]?.notes.map((n) => [n.kind, n.step, n.oct, n.acc ?? 0, n.ticks].join()).join(' '), same = (i: number) => of(a, i) === of(b, i), open = new Set(was.map((d) => d.bar)); return [...was.filter((d) => !same(d.bar)), ...now.filter((d) => open.has(d.bar) && same(d.bar))].sort((x, y) => x.bar - y.bar);
+}
+/** What the text in use says about the whole piece stays: a new reading knows only what stands on the staves. */
+const carry = (was: string, now: string) => ['tempo', 'maqam', 'composer'].reduce((t, k) => { const r = new RegExp('^' + k + ':.*$', 'im'), o = was.match(r)?.[0]; return !o ? t : r.test(t) ? t.replace(r, () => o) : t.replace(/^title:.*$/im, (x) => x + '\n' + o); }, now);
+export async function lookAgain() {
+  for (const p of pieces.value.slice()) {
+    const find = () => pieces.value.find((x) => x.id === p.id), c = find(), s = c && sources.value.find((x) => x.id === c.src); if (!c || (c.keySeen || 0) >= READER || !s?.pages.length) continue;
+    try {
+      await savePiece({ ...c, keySeen: READER }); // before the work: a phone that closes the page in the middle of it must not begin again at every start
+      const r = await phoneRead(await pagesOf(s), c.title), now = find(); if (!now) continue; const d = keyDiff(now.text, r), key = Object.keys(d).length > 0, text = r ? carry(now.text, named(r.text, now.title)) : '', bad = (t: string) => parse(t).piece.measures.filter((m) => m.warn).length;
+      const diff = r && bad(text) <= bad(now.text) ? newer(parse(key ? rekey(now.text, d) : now.text).piece, parse(text).piece) : null, worth = diff && (diff.bars.length > 0 || diff.more.length > 0);
+      const P = parse(now.text).piece, Q = r && parse(text).piece, whole = Q && P.measures.length === Q.measures.length && !newer(P, Q)?.bars.length; // the same notes: their places on the picture are taken from the newer look
+      // older readers did not read the tempo and wrote 80: the printed one takes its place
+      const said = r && /^tempo:\s*80\s*$/m.test(now.text) ? r.text.match(/^tempo:.*$/m)?.[0] : undefined, spoken = said && !/^tempo:\s*80\s*$/.test(said) ? now.text.replace(/^tempo:.*$/m, said) : now.text;
+      await savePiece({ ...now, text: spoken, keySeen: READER, keyHint: key ? d : now.keyHint || null, ...(r ? { noTempo: !r.tempo && /^tempo:\s*80\s*$/m.test(now.text) } : {}), ...(whole ? { map: r!.maps } : {}), ...(Q ? { doubts: [...(/^tempo:\s*80\s*$/m.test(now.text) ? r!.doubts.filter((d) => d.kind === 'tempo') : []), ...eased((now.doubts || []).filter((d) => d.kind !== 'tempo'), P, Q, r!.doubts.filter((d) => d.kind !== 'tempo'))] } : {}), fresh: worth ? { text, map: r!.maps, doubts: r!.doubts, diff } : null });
+    } catch { return; } await new Promise((q) => setTimeout(q, 400));
+  }
+}
+/** The offered reading takes the place of the one in use. */
+export const useFresh = (p: PieceRec) => savePiece({ ...p, text: carry(p.text, named(p.fresh!.text, p.title)), map: p.fresh!.map, doubts: p.fresh!.doubts, fresh: null, keyHint: null });
 export const stopReading = (sid: string) => { reading.value[sid]?.stop?.abort(); done(sid); };
 export { scoreOf };

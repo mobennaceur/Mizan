@@ -2,7 +2,8 @@
    Also writes small MIDI files, used for export and by the tests. */
 import { TPQ, type Acc, type Measure, type Meter, type Performance, type Step, STEP_SEMI } from '../score.ts';
 import { type ImportResult, type RawNote, liftIfSounding, makePiece, toMeasures } from './build.ts';
-import { degrees, detectMaqam } from '../theory.ts';
+import { judgePiece } from '../verdict.ts';
+import { degreesOn, maqamInfo } from '../maqam.ts';
 
 // usual spelling of each quarter-tone class when nothing else is known: flats on si, mi, la, re; sharps on fa, do, sol
 const PLAIN: [Step, Acc][] = [['C', 0], ['C', 1], ['C', 2], ['D', -1], ['D', 0], ['E', -3 as Acc], ['E', -2], ['E', -1], ['E', 0], ['F', -1], ['F', 0], ['F', 1], ['F', 2], ['G', -1], ['G', 0], ['G', 1], ['A', -2], ['A', -1], ['A', 0], ['B', -3 as Acc], ['B', -2], ['B', -1], ['B', 0], ['C', -1]];
@@ -92,9 +93,9 @@ export function importMidi(u: Uint8Array, want?: string): ImportResult {
   raw.forEach((n) => { n.tick -= shift; }); meters.forEach((m) => { m.tick = Math.max(0, m.tick - shift); });
   const layout = (): Measure[] => toMeasures(raw.map((r) => ({ ...r })), meters.filter((m, i) => i === 0 || m.tick > 0), raw[raw.length - 1].tick + raw[raw.length - 1].dur);
   // second pass: name the notes the way the likely maqam writes them
-  let ms = layout(); const guess = detectMaqam(makePiece({ measures: ms }))[0];
-  if (guess && guess.fit > 0.8) {
-    const t = new Map<number, [Step, Acc]>(degrees(guess.maqam, [guess.tonic.step, guess.tonic.acc]).map((d) => [d.q, [d.step, d.acc]]));
+  let ms = layout(); const guess = judgePiece(makePiece({ measures: ms })), gm = guess && maqamInfo(guess.id);
+  if (guess && gm && guess.inside > 0.8) {
+    const t = new Map<number, [Step, Acc]>([...degreesOn(gm, 'down', guess.tonic), ...degreesOn(gm, 'up', guess.tonic)].map((d) => [((d.q % 24) + 24) % 24, [d.step, d.acc]]));
     mono.forEach((q, i) => Object.assign(raw[i], nameOf(cents(q), t))); ms = layout();
   }
   if (liftIfSounding(ms)) out.push('النغمات على طبقة الصوت، فرُفعت أوكتافًا لتُقرأ كنوطة العود.');
@@ -104,15 +105,15 @@ export function importMidi(u: Uint8Array, want?: string): ImportResult {
   const count = new Map<string, number>(); ms.forEach((m) => m.notes.forEach((n) => { if (n.kind === 'n') count.set(n.step + '|' + n.acc, (count.get(n.step + '|' + n.acc) || 0) + 1); }));
   'CDEFGAB'.split('').forEach((s) => { const c = [-2, -1, 0, 1, 2].map((a) => ({ a, n: count.get(s + '|' + a) || 0 })).sort((x, y) => y.n - x.n); if (c[0].n && c[0].a !== 0 && c[0].n > (c[1]?.n || 0)) piece.key[s] = c[0].a as Acc; });
   if (useBend) out.push('قُرئت أرباع الصوت من ثني الطبقة في الملف.');
-  if (guess && guess.fit > 0.9) piece.maqam = guess.maqam.ar;
+  if (guess && guess.inside > 0.9 && (guess.level === 'sure' || guess.level === 'likely')) piece.maqam = guess.ar;
   return { piece, info: { kind: 'midi', parts: f.tracks.map((t, i) => ({ id: String(i), name: t.name, notes: t.notes.length })), part: String(ti), notes: out } };
 }
 
-/** Writes a performance as a one-track MIDI file, quarter tones as pitch bend. */
+/** Writes a performance as a one-track MIDI file, quarter tones as pitch bend. The format has no oud, and a file that names no instrument is played on a piano: it asks for the nylon guitar, the nearest plucked string. */
 export function writeMidi(perf: Performance, bpm: number, meter: Meter, name = 'Mizan'): Uint8Array {
   const b: number[] = [], vlq = (n: number) => { const s = [n & 127]; while ((n >>= 7)) s.unshift((n & 127) | 128); return s; };
   const us = Math.round(60000000 / bpm), nm = [...new TextEncoder().encode(name)].slice(0, 100);
-  b.push(0, 0xff, 3, nm.length, ...nm, 0, 0xff, 0x51, 3, (us >> 16) & 255, (us >> 8) & 255, us & 255, 0, 0xff, 0x58, 4, meter[0], Math.round(Math.log2(meter[1])), 24, 8);
+  b.push(0, 0xff, 3, nm.length, ...nm, 0, 0xff, 0x51, 3, (us >> 16) & 255, (us >> 8) & 255, us & 255, 0, 0xff, 0x58, 4, meter[0], Math.round(Math.log2(meter[1])), 24, 8, 0, 0xc0, 24);
   let t = 0, bend = 8192;
   perf.events.forEach((e) => {
     const key = Math.round(e.cents / 100 - 1e-9), off = e.cents / 100 - key, w = Math.round(8192 + (off / 2) * 8192); let d = e.tick - t;

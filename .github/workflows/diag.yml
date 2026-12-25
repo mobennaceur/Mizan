@@ -1,0 +1,22 @@
+name: The way out, with touches
+on: { push: { branches: [debug-webkit] } }
+permissions: { contents: write }
+defaults: { run: { shell: bash } }
+concurrency: { group: debug-webkit, cancel-in-progress: true }
+jobs:
+  leave:
+    strategy: { fail-fast: false, matrix: { which: [one, two] } } # two slow machines: one of them may be free sooner
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_[0-9]*.app | grep -vi beta | sort -V | tail -1)" && xcodebuild -version
+      - name: Leave
+        run: |
+          (cd app_pwa && nohup python3 -m http.server 8140 > /tmp/http.txt 2>&1 &) ; sleep 1; chmod +x test/ios/safari/watch.sh; (nohup test/ios/safari/watch.sh > /tmp/watch.txt 2>&1 &); ONLY=testInstall PAGE=http://localhost:8140/ test/ios/safari/run.sh build || true; echo "=== what the page process did"; cat /tmp/watch.txt; echo "=== what the page said"; grep "log?" /tmp/http.txt | grep -v "%20beat" | python3 -c "import sys,urllib.parse as u; [print('PAGE', l.split(']')[0].split('[')[-1][-8:], u.unquote(l.split('log?')[1].split(' ')[0])) for l in sys.stdin]"
+      - name: Keep the pictures
+        if: always()
+        run: |
+          cd build/safari 2>/dev/null || exit 0
+          for f in *.png; do [ -e "$f" ] && sips -Z 900 "$f" > /dev/null; done
+          rm -rf .git; git init -q -b screens-probe && git add -- *.png && git -c user.name=build -c user.email=build@users.noreply.github.com commit -q -m "Pictures of the trial" && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" screens-probe; rm -rf .git

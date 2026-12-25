@@ -1,28 +1,60 @@
 /* Heavy work, written once: it runs in a worker when the page may start one, else on the page itself. */
-import { type Performance, parse, performance as perform, pitchSettings } from '../engine/score.ts';
+import { markOf } from '../engine/levels.ts';
+import { type Performance, barTicksOf, parse, performance as perform, pitchSettings } from '../engine/score.ts';
 import { assess } from '../engine/assess.ts';
 import { mapSheet } from '../engine/sheetmap.ts';
+import { readScore } from '../engine/reader.ts';
+import { type Net, openNet } from '../engine/readnet.ts';
 import { cycleOf, drumHits, startOf } from '../engine/hits.ts';
 import { type Iqa, cycleTicks, patternFromHits, renderRhythm, toQuarterBpm } from '../engine/iqa.ts';
-import { renderNotes } from '../engine/oud.ts';
+import { type PluckOpt, answerOf, renderPluck } from '../engine/oud.ts';
+import { type Manner, playerOf, renderVoice } from '../engine/voice.ts';
+import { type Bank, PIANO_GAIN, pianistOf, renderKeys } from '../engine/piano.ts';
+import { type Phrase, phrases } from '../engine/phrases.ts';
+import { behind, inRoom } from '../engine/room.ts';
 import { toWav } from '../engine/metronome.ts';
+import { clicksOf, noteClicks, pickup, shapeOf as noteShape } from '../engine/pulse.ts';
 import { metroTrack } from './audio/metro.ts';
-import { renderClick } from '../engine/percussion.ts';
-type Say = (label: string, p: number) => void;
+import { type InstId, renderClick, renderStroke } from '../engine/percussion.ts';
+import { heldOf, melodyOf } from '../engine/melody.ts';
+import { listen } from '../engine/listen.ts';
+import { hitsOf } from '../engine/plectrum.ts';
+import { resample } from '../engine/dsp.ts';
+import { grainOf, shapeOf } from '../engine/outline.ts';
+import { ringsOf } from '../engine/ring.ts';
+type Say = (label: string, p: number) => void; let net: Net | null = null;
 const tune = (d: any) => { if (d.a4) pitchSettings.a4 = d.a4; if (d.kor) pitchSettings.kor = d.kor; };
 /** Melody, rhythm and click of a piece mixed to one track. */
-export function mixdown(perf: Performance, o: { bpm: number; rhythm?: Iqa | null; kit?: any; fill?: boolean; click?: boolean; oud: number; perc: number; clickVol: number; fs: number }): Float32Array {
-  const { fs } = o, spt = 60 / o.bpm / 48, total = perf.totalTicks * spt, y = new Float32Array(Math.round(total * fs)); if (o.oud > 0) { const m = renderNotes(perf.events.map((e) => ({ t: e.tick * spt, dur: e.dur * spt, freq: e.freq, up: e.pick === 'u' })), fs, total); for (let i = 0; i < y.length && i < m.length; i++) y[i] += m[i] * o.oud * 0.8; }
-  if (o.rhythm) { const c = cycleTicks(o.rhythm), k = Math.ceil(perf.totalTicks / c), r = renderRhythm(o.rhythm, (o.bpm * (o.rhythm.beat ? 48 / o.rhythm.beat : 1)), k, fs, { kit: o.kit, fill: o.fill, human: true }); for (let i = 0; i < y.length && i < r.length; i++) y[i] += r[i] * o.perc; }
-  if (o.click) { let t = 0; perf.barTicks.forEach((b, i) => { const m = perf.meters[i], beat = m[1] === 8 && m[0] % 3 === 0 && m[0] > 3 ? 72 : 192 / m[1]; for (let q = 0; q < b; q += beat) { const c = renderClick('wood', q ? 1 : 2, fs), a = Math.round((t + q) * spt * fs); for (let j = 0; j < c.length && a + j < y.length; j++) y[a + j] += c[j] * o.clickVol * 0.8; } t += b; }); }
-  let pk = 0; for (let i = 0; i < y.length; i++) pk = Math.max(pk, Math.abs(y[i])); if (pk > 0.96) for (let i = 0; i < y.length; i++) y[i] *= 0.96 / pk; return y;
+export function mixdown(perf: Performance, o: { bpm: number; rhythm?: Iqa | null; kit?: any; fill?: boolean; click?: boolean; shape?: string | null; oud: number; perc: number; clickVol: number; fs: number; kind?: string; manner?: Manner; open?: number[]; phr?: Phrase[]; room?: number; /** the piano plays the melody, with these sounds */ bank?: Bank | null }): Float32Array {
+  const { fs } = o, spt = 60 / o.bpm / 48, total = perf.totalTicks * spt, y = new Float32Array(Math.round(total * fs)); if (o.oud > 0) { const P = o.bank ? pianistOf(perf, o.phr || [], o.manner ?? 1) : playerOf(perf, o.open || [], o.phr || [], o.manner ?? 1), L = perf.events.flatMap((e, i) => P.strokes(i, spt).map((s) => ({ at: e.tick * spt, s }))), m = o.bank ? renderKeys(L, fs, o.bank, total) : renderVoice(L, fs, o.kind || 'sharqi', total), g = o.oud * 1.2 * (o.bank ? PIANO_GAIN : 1); if (!o.bank && o.open?.length) behind(m, answerOf(o.open, fs, o.kind)); for (let i = 0; i < y.length && i < m.length; i++) y[i] += m[i] * g; }
+  if (o.rhythm) { const c = cycleTicks(o.rhythm), k = Math.ceil(perf.totalTicks / c), r = renderRhythm(o.rhythm, (o.bpm * (o.rhythm.beat ? 48 / o.rhythm.beat : 1)), k, fs, { kit: o.kit, fill: o.fill, human: true, vol: 0.83 }); for (let i = 0; i < y.length && i < r.length; i++) y[i] += r[i] * o.perc; }
+  if (o.click) { const V = [0, 1, 2].map((l) => renderClick('wood', l as 0 | 1 | 2, fs)), limpOf = (m: number[]) => m[0] === 9 && m[1] === 8 && o.rhythm?.meter[0] === 9 && o.rhythm.beat === 24, put = (k: number, lvl: number) => { const c = V[lvl], a = Math.round(k * spt * fs), g = o.clickVol * 0.8; for (let j = 0; j < c.length && a + j < y.length; j++) y[a + j] += c[j] * g; }; if (o.shape === 'mel') noteClicks(perf, limpOf).forEach((h) => put(h.at, h.lvl)); else perf.barTicks.forEach((t, i) => { const len = (perf.barTicks[i + 1] ?? perf.totalTicks) - t, m = perf.meters[i], limp = limpOf(m), { span, list } = clicksOf(m, noteShape(m, o.shape, 1, limp), limp), bar = barTicksOf(m), q0 = (i * bar) % span + pickup(perf.order[i], len, m); list.forEach((h) => { if (h.at >= q0 - 1e-6 && h.at < q0 + len - 1e-6) put(t + h.at - q0, h.lvl); }); }); }
+  if (o.room) inRoom(y, fs, o.room); let pk = 0; for (let i = 0; i < y.length; i++) pk = Math.max(pk, Math.abs(y[i])); if (pk > 0.96) for (let i = 0; i < y.length; i++) y[i] *= 0.96 / pk; return y;
 }
+/** One sound of an instrument: a stroke of a drum in one of its three versions, or a stroke of the oud: its name, its pitch, how long it is, and how it is struck. */
+export type Need = ['p', InstId, string, number] | ['o', string, number, number, PluckOpt] | ['k', number];
+export const sound = (n: Need, fs: number): Float32Array => (n[0] === 'p' ? renderStroke(n[1], n[2], fs, n[3]) : n[0] === 'o' ? renderPluck(n[2], fs, n[3], n[4]) : null) || new Float32Array(0);
 export const JOBS: Record<string, (d: any, say: Say) => any> = {
   hello: () => 'ok',
   assess: (d, say) => { tune(d); const { piece } = parse(d.text); return assess(d.pcm, d.sr, perform(piece, d.plan), { bpm: d.bpm, meter: piece.meter, click: d.click ?? null, a4: d.a4, onProgress: say }); },
+  /** The held notes of a recording and its strokes. A long one is followed in parts, cut where nothing is heard. */
+  mark: (d) => { tune(d); return markOf(d.t, d.ear); },
+  hear: async (d, say) => {
+    const x = resample(d.pcm, d.sr, 16000), F = 16000, part = 200 * F, T: number[][] = [], H: number[][] = []; for (let a = 0; a < x.length; ) {
+      let b = Math.min(x.length, a + part); if (b < x.length) { let q = b, m = 1e9; for (let k = b - 20 * F; k < b; k += 800) { let e = 0; for (let j = 0; j < 1600; j += 4) e += x[k + j] ** 2; if (e < m) { m = e; q = k + 800; } } b = q; }
+      const y = x.slice(a, b), L = await melodyOf(y, d.a4 || 440, (p) => say('الاستماع إلى اللحن', (a + 0.5 * p * (b - a)) / x.length)); const { hits } = hitsOf((await listen(y, 3500, 8400, d.a4 || 440, (p) => say('عدّ ضربات الريشة', (a + (0.5 + 0.5 * p) * (b - a)) / x.length))).plucks); for (const h of hits) H.push([+(h.t + a / F).toFixed(3), h.c ?? -1, h.lv]); for (const h of heldOf(L)) T.push([+(h.t + a / F).toFixed(3), +h.d.toFixed(3), Math.round(h.c * 10) / 10, +h.rest.toFixed(3)]); a = b;
+    } return { T, H, dur: x.length / F };
+  },
+  /** The face of an oud in a picture: its outline, how straight it stands, and its grain. */
+  face: (d) => { const shape = shapeOf(d.pic, d.marks); return { shape, grain: shape.oblique ? null : grainOf(d.pic, d.marks, shape) }; },
+  /** How the plucked notes of an oud die away. */
+  ring: async (d, say) => { const x = resample(d.pcm, d.sr, 16000), P = (await listen(x, 3500, 8400, d.a4 || 440, (p) => say('الاستماع إلى النغمات', p))).plucks; return ringsOf(x, P, d.a4 || 440); },
+  read: (d, say) => { net ??= openNet(d.net); return readScore(net, d.pages, { title: d.title, onP: (p) => say('', p) }); },
   sheet: (d) => { tune(d); return mapSheet(d.gray, d.w, d.h, parse(d.text).piece, d.from, d.to); },
-  track: (d) => { tune(d); const { piece } = parse(d.text), y = mixdown(perform(piece, d.plan), { ...d, fs: 22050 }); const reps = Math.max(1, Math.min(d.laps || 1, Math.floor((14 * 60 * 22050) / y.length))), z = new Float32Array(y.length * reps); for (let i = 0; i < reps; i++) z.set(y, i * y.length); return toWav(z, 22050); },
-  loop: (d) => { const c = (cycleTicks(d.rhythm) / 48) * (60 / toQuarterBpm(d.rhythm, d.bpm)), k = Math.max(4, Math.round(40 / c)), y = renderRhythm(d.rhythm, d.bpm, k, 22050, { kit: d.kit, fill: d.fill, human: true }), n = Math.round(c * k * 22050), one = new Float32Array(n); y.forEach((v: number, i: number) => { one[i % n] += v; }); const r = Math.max(1, Math.round((600 * 22050) / n)), z = new Float32Array(n * r); for (let i = 0; i < r; i++) z.set(one, i * n); return toWav(z, 22050); },
+  track: (d) => { tune(d); const { piece } = parse(d.text), y = mixdown(perform(piece, d.plan), { ...d, phr: phrases(piece), fs: 32000 }); const reps = Math.max(1, Math.min(d.laps || 1, Math.floor((14 * 60 * 32000) / y.length))), z = new Float32Array(y.length * reps); for (let i = 0; i < reps; i++) z.set(y, i * y.length); return toWav(z, 32000); },
+  loop: (d) => { const c = (cycleTicks(d.rhythm) / 48) * (60 / toQuarterBpm(d.rhythm, d.bpm)), k = Math.max(4, Math.round(40 / c)), y = renderRhythm(d.rhythm, d.bpm, k, 22050, { kit: d.kit, fill: d.fill, human: true, vol: 1 }), n = Math.round(c * k * 22050), one = new Float32Array(n); y.forEach((v: number, i: number) => { one[i % n] += v; }); const r = Math.max(1, Math.round((600 * 22050) / n)), z = new Float32Array(n * r); for (let i = 0; i < r; i++) z.set(one, i * n); return toWav(z, 22050); },
   metro: (d) => metroTrack(d.cfg),
+  sounds: (d) => (d.list as Need[]).map((n) => sound(n, d.fs)),
+  answer: (d) => answerOf(d.open, d.fs, d.kind),
   pattern: (d) => { const h = drumHits(d.pcm, d.sr); if (h.length < 4) return { hits: h.length, base: '', agree: 0, cycles: 0 }; const cyc = cycleOf(h, d.cycleSec), st = startOf(h, cyc, d.slots); return { hits: h.length, cycleSec: cyc, start: st, ...patternFromHits(h, cyc, d.slots, st) }; },
 };

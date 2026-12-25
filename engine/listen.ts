@@ -5,9 +5,9 @@ import { biquad, filtfilt, findPeaks, magnitude, medfilt, median, movingAverage,
 export const pause = () => new Promise<void>((r) => setTimeout(r, 0));
 export const db10 = (v: number) => 10 * Math.log10(v + 1e-10);
 
-/** Energy of the 200-1000 Hz band in dB, 1 ms steps, zero phase: used to place onsets exactly. */
-export function bandEnergy(x16: Float32Array): Float32Array {
-  const bp = filtfilt(x16, [biquad('hp', 200, 0.707, 16000), biquad('lp', 1000, 0.707, 16000)]), p = new Float32Array(bp.length);
+/** Energy of a band in dB, 1 ms steps, zero phase. The 200-1000 Hz band is used to place onsets exactly. */
+export function bandEnergy(x16: Float32Array, lo = 200, hi = 1000): Float32Array {
+  const bp = filtfilt(x16, [biquad('hp', lo, 0.707, 16000), biquad('lp', hi, 0.707, 16000)]), p = new Float32Array(bp.length);
   for (let i = 0; i < p.length; i++) p[i] = bp[i] * bp[i];
   const s = movingAverage(movingAverage(p, 160), 160), n = Math.floor(bp.length / 16), e = new Float32Array(n);
   for (let k = 0; k < n; k++) e[k] = db10(s[k * 16]);
@@ -25,6 +25,19 @@ export function slopeOf(e: Float32Array): Float32Array {
 export function exactOnset(slope: Float32Array, t: number, w = 0.022): number {
   const a = Math.max(0, Math.round((t - w) * 1000)), b = Math.min(slope.length - 1, Math.round((t + w) * 1000)); let bi = a;
   for (let k = a; k <= b; k++) if (slope[k] > slope[bi]) bi = k; return bi / 1000;
+}
+
+/** The moment the string itself comes in: when the partials of its own pitch (f, in hertz) are half way up, near t. A drum struck a little earlier has the steeper rise,
+    but not these partials. Null when none of them grows there. */
+export function ownOnset(x8: Float32Array, f: number, t: number): number | null {
+  const F = 8000, W = 88, a0 = Math.round((t - 0.06) * F), n = Math.round(0.15 * F), T: [number, number][] = [], len = n + 2 * W + 1, re = new Float64Array(len), im = new Float64Array(len), g = Float64Array.from({ length: 2 * W + 1 }, (_, j) => 0.5 + 0.5 * Math.cos((Math.PI * (j - W)) / W));
+  const mid = (A: Float64Array, a: number, b: number) => { const s = A.slice(a, b).sort(); return s[s.length >> 1]; };
+  for (let h = 1; h <= 8 && h * f < 3300; h++) {
+    const w = (2 * Math.PI * h * f) / F, A = new Float64Array(151); for (let i = 0; i < len; i++) { const v = x8[a0 - W + i] || 0; re[i] = v * Math.cos(w * i); im[i] = v * Math.sin(w * i); }
+    for (let k = 0; k <= 150; k++) { let r = 0, q = 0; for (let j = 0; j <= 2 * W; j++) { r += re[k * 8 + j] * g[j]; q += im[k * 8 + j] * g[j]; } A[k] = Math.hypot(r, q); }
+    const hi = mid(A, 92, 135), lo = mid(A, 8, 34); if (hi < 1.6 * lo) continue; const half = (hi + lo) / 2; let k = 100; while (k > 0 && A[k] > half) k--; if (k > 0) T.push([(k + (half - A[k]) / (A[k + 1] - A[k] || 1)) / 1000 - 0.06 + t, hi - lo]);
+  }
+  T.sort((a, b) => a[0] - b[0]); const all = T.reduce((s, v) => s + v[1], 0); let c = 0; for (const [q, w] of T) { c += w; if (c >= all / 2) return q - 0.0044; } return null; // half way up is a few thousandths after the pluck
 }
 
 /* ---------- metronome clicks ---------- */

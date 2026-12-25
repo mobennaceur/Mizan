@@ -7,11 +7,14 @@ export type Step = 'C' | 'D' | 'E' | 'F' | 'G' | 'A' | 'B';
 export type Acc = -2 | -1 | 0 | 1 | 2;
 export type Meter = [number, number];
 
+export type Orn = 'tr' | 'mo' | 'im' | 'tu' | 'tm'; export type Mark = 'st' | 'ac' | 'te' | 'ma' | 'fe'; export type Dyn = 'pp' | 'p' | 'mp' | 'mf' | 'f' | 'ff' | 'sf' | 'fp' | 'cr' | 'de';
 export interface ScoreNote {
   kind: 'n' | 'r';
   step?: Step; oct?: number; acc?: Acc;
   ticks: number; den: number; dots: number;
   tie?: boolean; pick?: 'd' | 'u' | null; tup?: { id: number; pos: number } | null;
+  /** ornament: tr trill, mo mordent, im inverted mordent, tu turn, tm tremolo; mark: st staccato, ac accent, te tenuto, ma marcato, fe fermata; dyn: loudness or its change from this note on; slur: opens or closes a curve */
+  orn?: Orn; mark?: Mark; dyn?: Dyn; slur?: 'a' | 'z' | 'az'; grace?: { step: Step; acc: Acc; oct: number }[];
 }
 export interface Measure {
   notes: ScoreNote[]; ticks: number;
@@ -21,8 +24,8 @@ export interface Measure {
 }
 export interface Piece {
   title: string; maqam: string; composer?: string; meter: Meter; key: Record<string, Acc>; bpm: number;
-  measures: Measure[]; form: number[]; formSegs: [number, number][]; clef: string; transpose: number; text: string;
-  hasForm?: boolean;
+  measures: Measure[]; form: number[]; formSegs: [number, number][]; clef: Clef; transpose: number; text: string;
+  hasForm?: boolean; /** the note that the printed tempo counts, when it is not a plain quarter: its length and its dots. bpm is always in quarters */ beat?: [number, number];
 }
 export interface ParseResult { piece: Piece; errors: string[]; warnings: string[] }
 
@@ -30,14 +33,20 @@ export interface PerfEvent {
   i: number; bar: number; mi: number; ni: number; tick: number; dur: number;
   step: Step; oct: number; acc: Acc; name: string; freq: number; cents: number;
   cont: { mi: number; ni: number }[]; pick: 'd' | 'u' | null; pass: number;
+  /** loudness against the ordinary one, and the signs that change how the note is played */ v?: number; orn?: Orn; mark?: Mark; grace?: number[]; /** neighbours above and below, in hertz, for ornaments */ up?: number; down?: number;
 }
 export interface Performance {
   events: PerfEvent[]; bars: number; totalTicks: number; order: number[]; pass: number[]; passLabels: string[];
-  segs: [number, number][]; barTicks: number[]; meters: Meter[];
+  segs: [number, number][]; /** where each bar starts, in playing order */ barTicks: number[]; meters: Meter[];
 }
+/** The bar, in playing order, that holds a tick: which one it is, where it starts and where it ends. */
+export function barHolding(p: Performance, k: number): { i: number; from: number; to: number } { const B = p.barTicks; let a = 0, b = B.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (B[m] <= k) a = m; else b = m - 1; } return { i: Math.max(0, a), from: B[a] ?? 0, to: B[a + 1] ?? p.totalTicks }; }
 
 export const STEP_SEMI: Record<Step, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 export const STEP_IDX: Record<Step, number> = { C: 0, D: 1, E: 2, F: 3, G: 4, A: 5, B: 6 };
+/** The clefs that are read and written. The number is the lowest line of the staff, counted in steps from C0: a note stands at its own number less this one. */
+export type Clef = 'G' | 'G8' | 'F' | 'C';
+export const CLEFS: Record<Clef, number> = { G: 30, G8: 30, F: 18, C: 24 }, CLEF_AR: Record<Clef, string> = { G: 'صول', G8: 'صول 8', F: 'فا', C: 'دو' };
 export const AR_STEP: Record<Step, string> = { C: 'دو', D: 'ري', E: 'مي', F: 'فا', G: 'صول', A: 'لا', B: 'سي' };
 export const AR_ACC: Record<string, string> = { '-2': 'بيمول', '-1': 'نصف بيمول', '0': '', '1': 'نصف دييز', '2': 'دييز' };
 const ACC_CHAR: Record<string, Acc> = { b: -2, k: -1, n: 0, '+': 1, '#': 2 };
@@ -75,7 +84,19 @@ function parseForm(s: string, count: number): [number, number][] {
   return segs;
 }
 
+/** Signs a note can carry in the text, and where each one is kept. */
+export const SIGNS: Record<string, 'orn' | 'mark' | 'dyn'> = { tr: 'orn', mo: 'orn', im: 'orn', tu: 'orn', tm: 'orn', st: 'mark', ac: 'mark', te: 'mark', ma: 'mark', fe: 'mark', pp: 'dyn', p: 'dyn', mp: 'dyn', mf: 'dyn', f: 'dyn', ff: 'dyn', sf: 'dyn', fp: 'dyn', cr: 'dyn', de: 'dyn' };
+export const SIGN_AR: Record<string, string> = { tr: 'تريل', mo: 'موردان', im: 'موردان معكوس', tu: 'جروبيتو', tm: 'رش (تريمولو)', st: 'ستكاتو', ac: 'نبر', te: 'ممتدة', ma: 'نبر قوي', fe: 'كورونا', pp: 'خافت جداً', p: 'خافت', mp: 'خافت قليلاً', mf: 'متوسط القوة', f: 'قوي', ff: 'قوي جداً', sf: 'قوة مفاجئة', fp: 'قوي ثم خافت', cr: 'يقوى تدريجياً', de: 'يخفت تدريجياً' };
 const okMeter = (n: number, d: number) => n > 0 && n <= 64 && [1, 2, 4, 8, 16].includes(d);
+
+/** Music for the oud is written an octave higher than it sounds, under the treble clef. Under the other two it is written as it sounds. */
+export const soundsAt = (c: Clef = 'G'): number => (c === 'F' || c === 'C' ? 0 : pitchSettings.transpose);
+/** The same signs on the same lines under another clef: every note, the small ones too, and every sign of the key takes the name of its line. */
+export function reclef(p: Piece, to: Clef): void {
+  const d = CLEFS[to] - CLEFS[p.clef], LET = Object.keys(STEP_IDX) as Step[], move = (n: { step?: Step; oct?: number }) => { const i = STEP_IDX[n.step!] + 7 * n.oct! + d; n.step = LET[((i % 7) + 7) % 7]; n.oct = Math.floor(i / 7); };
+  if (p.transpose === soundsAt(p.clef)) p.transpose = soundsAt(to); p.clef = to; if (!d) return;
+  p.measures.forEach((m) => m.notes.forEach((n) => { if (n.kind === 'n') move(n); n.grace?.forEach(move); })); p.key = Object.fromEntries(Object.entries(p.key).map(([s, a]) => [LET[(STEP_IDX[s as Step] + d + 70) % 7], a]));
+}
 
 /** Parse the text notation. Never throws. */
 export function parse(text: string): ParseResult {
@@ -84,7 +105,7 @@ export function parse(text: string): ParseResult {
     title: 'مقطوعة', maqam: '', meter: [4, 4], key: {}, bpm: 80, measures: [], form: [], formSegs: [],
     clef: 'G', transpose: pitchSettings.transpose, text,
   };
-  let formText = '';
+  let formText = '', told = false;
   const body: string[] = [];
   String(text || '').replace(/\r/g, '').split('\n').forEach((raw) => {
     const line = raw.replace(/\/\/.*$/, '').trim();
@@ -100,9 +121,10 @@ export function parse(text: string): ParseResult {
         if (mm && okMeter(+mm[1], +mm[2])) piece.meter = [+mm[1], +mm[2]];
         else errors.push('الميزان الزمني غير مفهوم: ' + v);
       } else if (k === 'key') piece.key = parseKey(v);
-      else if (k === 'tempo') { const n = parseInt(v, 10); if (n >= 20 && n <= 300) piece.bpm = n; }
+      else if (k === 'tempo') { const q = /^\s*(\d+)(?:\s*@\s*(1|2|4|8|16)(\.?))?/.exec(v), n = q ? +q[1] : 0; if (n >= 20 && n <= 400) { piece.bpm = n; if (q![2] && (q![2] !== '4' || q![3])) piece.beat = [+q![2], q![3] ? 1 : 0]; } }
       else if (k === 'form') formText = v;
-      else if (k === 'transpose') { const n = parseInt(v, 10); if (Number.isFinite(n)) piece.transpose = n; }
+      else if (k === 'clef') { const c = /^(G8|G|F|C)\b/i.exec(v)?.[1].toUpperCase() as Clef | undefined; if (c) { piece.clef = c; if (!told) piece.transpose = soundsAt(c); } else errors.push('المفتاح غير مفهوم: ' + v); }
+      else if (k === 'transpose') { const n = parseInt(v, 10); if (Number.isFinite(n)) { piece.transpose = n; told = true; } }
       return;
     }
     body.push(line);
@@ -114,7 +136,7 @@ export function parse(text: string): ParseResult {
   let cur = newMeasure();
   let lastDen = 8;
   let trip = 0, tripId = 0, tripPos = 0;
-  let pendingRS = false;
+  let pendingRS = false, grace: NonNullable<ScoreNote['grace']> = [];
   let i = 0;
   const where = () => 'المازورة ' + (piece.measures.length + 1);
 
@@ -180,6 +202,7 @@ export function parse(text: string): ParseResult {
       const g = /^\(3:(\d)/.exec(src.slice(i, i + 4)); trip = g ? +g[1] : 3; tripId++; tripPos = 0; i += g ? 4 : 2; continue;
     }
     if (ch === ')') { i++; continue; }
+    if (ch === "'") { const g = /^'([A-G])([b#nk+]?)(-?\d)/.exec(src.slice(i, i + 5)); if (g) { grace.push({ step: g[1] as Step, acc: g[2] ? ACC_CHAR[g[2]] : 0, oct: +g[3] }); i += g[0].length; continue; } }
     const rest = /^[rRzZ]/.test(ch);
     let step: Step | undefined, acc: Acc = 0, oct = 4;
     let j = i;
@@ -206,11 +229,12 @@ export function parse(text: string): ParseResult {
     }
     if (![1, 2, 4, 8, 16, 32].includes(den)) { warnings.push('مدة غير مدعومة: ' + den); den = 8; }
     lastDen = den;
-    let tie = false, pick: 'd' | 'u' | null = null;
-    if (src[j] === '~') { tie = true; j++; }
-    if (src[j] === ';' && /[du]/.test(src[j + 1] || '')) { pick = src[j + 1] as 'd' | 'u'; j += 2; }
-    if (src[j] === '~') { tie = true; j++; }
-    if (j < src.length && !/[\s|(){[A-GrRzZ]/.test(src[j]) && !(src[j] === ':' && src[j + 1] === '|')) {
+    // what may follow a note, in any order: ~ tie, ;d ;u picking, !tr !ac !f... a sign, < and > the ends of a slur
+    let tie = false, pick: 'd' | 'u' | null = null; const more: Partial<ScoreNote> = {};
+    for (;;) {
+      if (src[j] === '~') { tie = true; j++; } else if (src[j] === ';' && /[du]/.test(src[j + 1] || '')) { pick = src[j + 1] as 'd' | 'u'; j += 2; } else if (src[j] === '<' || src[j] === '>') { const q = src[j] === '<' ? 'a' : 'z'; more.slur = more.slur && more.slur !== q ? 'az' : q; j++; } else if (src[j] === '!') { const q = /^!([a-z]{1,2})/.exec(src.slice(j, j + 3))?.[1]; if (!q || !SIGNS[q]) break; (more as any)[SIGNS[q]] = q; j += 1 + q.length; } else break;
+    }
+    if (j < src.length && !/[\s|(){['A-GrRzZ]/.test(src[j]) && !(src[j] === ':' && src[j + 1] === '|')) {
       let k = j;
       while (k < src.length && !/[\s|]/.test(src[k])) k++;
       warnings.push(where() + ': رمز غير مفهوم «' + src.slice(i, k) + '»');
@@ -219,11 +243,13 @@ export function parse(text: string): ParseResult {
     let ticks = ticksOf(den, dots);
     let tup: { id: number; pos: number } | null = null;
     if (trip > 0) { ticks = Math.round((ticks * 2) / 3); tup = { id: tripId, pos: tripPos++ }; trip--; }
-    cur.notes.push(rest ? { kind: 'r', ticks, den, dots, tup } : { kind: 'n', step, oct, acc, ticks, den, dots, tie, pick, tup });
+    if (!rest && grace.length) { more.grace = grace; grace = []; }
+    cur.notes.push(rest ? { kind: 'r', ticks, den, dots, tup, ...(more.mark === 'fe' ? { mark: 'fe' as const } : {}) } : { kind: 'n', step, oct, acc, ticks, den, dots, tie, pick, tup, ...more });
     i = j;
   }
   if (cur.notes.length) closeMeasure('|');
   if (!piece.measures.length) errors.push('لا توجد نوتات في النص');
+  upbeats(piece.measures).forEach((i) => { piece.measures[i].warn = null; });
 
   let segs: [number, number][] | null = null;
   if (formText) {
@@ -237,6 +263,14 @@ export function parse(text: string): ParseResult {
   return { piece, errors, warnings };
 }
 
+/** Bars that are short by right: the upbeat that opens a part of the piece, and the bar that closes a part and leaves room for it. The two together make a whole bar. */
+export function upbeats(ms: Measure[]): Set<number> {
+  const out = new Set<number>(), n = ms.length, T = (i: number) => barTicksOf(ms[i].meter), len = (i: number) => ms[i].notes.reduce((a, x) => a + x.ticks, 0), short = (i: number) => i >= 0 && i < n && len(i) < T(i) - 1, opens = (i: number) => i === 0 || ms[i].rs || ms[i - 1].re || ms[i - 1].dbl || ms[i - 1].fin, closes = (i: number) => i === n - 1 || ms[i].re || ms[i].dbl || ms[i].fin || ms[i + 1].rs, pair = (a: number, b: number) => a !== b && short(a) && short(b) && Math.abs(len(a) + len(b) - T(a)) <= 1;
+  for (let i = 0; i < n; i++) { if (!short(i) || !opens(i)) continue; const Z: number[] = [i - 1]; for (let k = i; k < n; k++) if (closes(k)) { Z.push(k); if (ms[k].re || ms[k].fin) break; } for (const z of Z) if (pair(i, z) && (z < i ? closes(z) : true)) { out.add(i); out.add(z); } }
+  // what the last bar of a part lacks may also stand at the very beginning, when every part goes back to it
+  if (short(0)) for (let k = 1; k < n; k++) if (closes(k) && pair(0, k)) { out.add(0); out.add(k); } return out;
+}
+
 export function autoForm(measures: Measure[]): number[] {
   const order: number[] = [], used = new Set<number>();
   let i = 0, repStart = 0, guard = 0;
@@ -244,6 +278,7 @@ export function autoForm(measures: Measure[]): number[] {
     if (measures[i].rs) repStart = i;
     order.push(i);
     if (measures[i].re && !used.has(i)) { used.add(i); i = repStart; continue; }
+    if (measures[i].re) repStart = i + 1; // the next repeat, when nothing opens it, goes back to where this one closed
     i++;
   }
   return order;
@@ -259,8 +294,8 @@ function splitSegs(order: number[]): [number, number][] {
 
 /* ---------- writing the notation back ---------- */
 export function noteText(n: ScoreNote): string {
-  if (n.kind === 'r') return 'r:' + n.den + '.'.repeat(n.dots);
-  return n.step! + ACC_OUT[String(n.acc)] + n.oct + ':' + n.den + '.'.repeat(n.dots) + (n.tie ? '~' : '') + (n.pick ? ';' + n.pick : '');
+  const signs = (n.orn ? '!' + n.orn : '') + (n.mark ? '!' + n.mark : '') + (n.dyn ? '!' + n.dyn : ''); if (n.kind === 'r') return 'r:' + n.den + '.'.repeat(n.dots) + (n.mark === 'fe' ? '!fe' : '');
+  return (n.grace || []).map((g) => "'" + g.step + ACC_OUT[String(g.acc)] + g.oct + ' ').join('') + n.step! + ACC_OUT[String(n.acc)] + n.oct + ':' + n.den + '.'.repeat(n.dots) + (n.tie ? '~' : '') + (n.pick ? ';' + n.pick : '') + signs + (n.slur ? (n.slur === 'az' ? '><' : n.slur === 'a' ? '<' : '>') : '');
 }
 export function toText(p: Partial<Piece> & { measures: Measure[] }): string {
   const L: string[] = [];
@@ -271,8 +306,9 @@ export function toText(p: Partial<Piece> & { measures: Measure[] }): string {
   L.push('meter: ' + m0[0] + '/' + m0[1]);
   const key = Object.entries(p.key || {}).map(([s, a]) => s + ACC_OUT[String(a)]);
   if (key.length) L.push('key: ' + key.join(' '));
-  L.push('tempo: ' + Math.round(p.bpm || 80));
-  if (p.transpose !== undefined && p.transpose !== pitchSettings.transpose) L.push('transpose: ' + p.transpose);
+  L.push('tempo: ' + Math.round(p.bpm || 80) + (p.beat && (p.beat[0] !== 4 || p.beat[1]) ? ' @' + p.beat[0] + (p.beat[1] ? '.' : '') : ''));
+  if (p.clef && p.clef !== 'G') L.push('clef: ' + p.clef);
+  if (p.transpose !== undefined && p.transpose !== soundsAt(p.clef)) L.push('transpose: ' + p.transpose);
   if (p.hasForm && p.formSegs) L.push('form: ' + p.formSegs.map(([a, b]) => (a === b ? String(a + 1) : a + 1 + '-' + (b + 1))).join(' '));
   const line: string[] = [];
   let meter = m0;
@@ -356,7 +392,8 @@ export function plan(piece: Piece, opt: PlanOpt = {}) {
 export function performance(piece: Piece, opt: PlanOpt = {}): Performance {
   const pl = plan(piece, opt);
   const evs: PerfEvent[] = [], barTicks: number[] = [], meters: Meter[] = [];
-  let tick = 0;
+  let tick = 0, loud = 1, slope = 0;
+  const G: Record<string, number> = { pp: 0.45, p: 0.62, mp: 0.8, mf: 0.95, f: 1.15, ff: 1.3 }, next = (n: ScoreNote, d: number) => { const i = STEP_IDX[n.step!] + 7 * n.oct! + d, step = (Object.keys(STEP_IDX) as Step[])[((i % 7) + 7) % 7], oct = Math.floor(i / 7); return noteFreq({ step, oct, acc: (piece.key[step] || 0) as Acc }, piece.transpose); };
   let prev: (PerfEvent & { tieNext?: boolean }) | null = null;
   pl.order.forEach((mi, bar) => {
     const m = piece.measures[mi];
@@ -373,6 +410,8 @@ export function performance(piece: Piece, opt: PlanOpt = {}): Performance {
         name: noteName(n), freq: noteFreq(n, piece.transpose), cents: writtenCents(n) + piece.transpose * 100,
         cont: [], tieNext: !!n.tie, pick: n.pick || null, pass: pl.pass[bar],
       };
+      if (n.dyn) { if (G[n.dyn]) { loud = G[n.dyn]; slope = 0; } else if (n.dyn === 'cr') slope = 0.035; else if (n.dyn === 'de') slope = -0.035; else if (n.dyn === 'fp') loud = G.p; } else if (slope) { loud = Math.max(0.42, Math.min(1.32, loud + slope)); }
+      const v = loud * (n.dyn === 'sf' || n.dyn === 'fp' ? 1.35 : 1) * (n.mark === 'ac' ? 1.22 : n.mark === 'ma' ? 1.35 : 1); if (Math.abs(v - 1) > 0.01) ev.v = Math.min(1.5, v); if (n.mark) ev.mark = n.mark; if (n.orn) { ev.orn = n.orn; ev.up = next(n, 1); ev.down = next(n, -1); } if (n.grace) ev.grace = n.grace.map((g) => noteFreq(g, piece.transpose));
       evs.push(ev); prev = ev; t += n.ticks;
     });
     tick += m.ticks || barTicksOf(m.meter);
@@ -381,4 +420,11 @@ export function performance(piece: Piece, opt: PlanOpt = {}): Performance {
   return { events: evs, bars: pl.order.length, totalTicks: tick, order: pl.order, pass: pl.pass, passLabels: pl.labels, segs: pl.segs, barTicks, meters };
 }
 
+/** One written note as the strokes that sound: its ornament, its grace notes and its shortening. t in seconds from its beat, d its length in seconds. */
+export function strokesOf(e: Pick<PerfEvent, 'freq' | 'pick' | 'v' | 'orn' | 'mark' | 'grace' | 'up' | 'down'>, d: number): { t: number; d: number; f: number; v: number; up: boolean }[] {
+  const v = e.v ?? 1, up = e.pick === 'u', len = e.mark === 'st' ? d * 0.5 : e.mark === 'ma' ? d * 0.8 : d, o: { t: number; d: number; f: number; v: number; up: boolean }[] = [], g = (e.grace || []).slice(0, 4), gd = Math.min(0.085, d / (g.length + 2)); let t = 0;
+  g.forEach((f) => { o.push({ t, d: gd, f, v: v * 0.8, up: o.length % 2 === 1 }); t += gd; }); const left = len - t, U = e.up || e.freq * 1.09, L = e.down || e.freq * 0.92;
+  if (e.orn === 'tm' || e.orn === 'tr') { const step = Math.max(0.062, Math.min(0.1, left / 4)), n = Math.max(2, Math.floor(left / step)); for (let i = 0; i < n; i++) o.push({ t: t + (i * left) / n, d: left / n, f: e.orn === 'tr' && i % 2 ? U : e.freq, v: v * (i ? 0.78 : 1), up: i % 2 === 1 }); return o; }
+  const turn = e.orn === 'mo' ? [e.freq, L, e.freq] : e.orn === 'im' ? [e.freq, U, e.freq] : e.orn === 'tu' ? [U, e.freq, L, e.freq] : null; if (turn && left > 0.16) { const s = Math.min(0.075, left / (turn.length + 1)); turn.forEach((f, i) => { const last = i === turn.length - 1; o.push({ t: t + i * s, d: last ? left - i * s : s, f, v: v * (i ? 0.8 : 1), up: i % 2 === 1 }); }); return o; } o.push({ t, d: left, f: e.freq, v, up }); return o;
+}
 export const formatSeconds = (s: number): string => Math.floor(Math.max(0, s) / 60) + ':' + String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0');

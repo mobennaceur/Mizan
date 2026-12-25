@@ -1,16 +1,19 @@
 /* Progress over saved takes: compact records, sub-skills, trends, tempo reached, bars and faults followed from one take to the next,
    and the comparison of any two takes. Pure functions over what the archive holds, never over memories. */
+import type { CritId } from './criteria.ts';
+import type { Mark } from './levels.ts';
 import { mean } from './dsp.ts';
-import type { Assessment, Extra, Summary, TempoPoint } from './assess.ts';
+import { type Assessment, type Extra, type Summary, type TempoPoint, astray } from './assess.ts';
 import { type Finding, keyOf } from './errors.ts';
 
-/** One row per note: [bar, level, time level, pitch level, length level, deviation ms, cents, early lift ms, flags, seconds].
-    flags: 1 not heard, 2 another pitch, 4 softened judgement, 16 not attempted. Same layout as version 2, so old takes stay readable. */
-export type Row = [number, number, number, number | null, number | null, number | null, number | null, number | null, number, number | null];
+/** One row per note: [bar, level, time level, pitch level, length level, deviation ms, cents, early lift ms, flags, seconds, loudness in dB against the middle of the take].
+    flags: 1 not heard, 2 another pitch, 4 softened judgement, 16 not attempted. The last one, since version 4.12, is how fast the note died while it was held, in dB a second. Same layout as version 2, so old takes stay readable. */
+export type Row = [number, number, number, number | null, number | null, number | null, number | null, number | null, number, number | null, (number | null)?, (number | null)?];
 export interface TakeRec {
   id: string; ts: number; pid: string; title: string; text: string; plan: any; nm: number; bpm: number; bpmGiven: number; clicksFound: boolean; tuning: number; duration: number;
   file: string; vid: string | null; acc: string; sm: any; sk: Parts | null; n: Row[]; heard: Record<string, string>; upd?: number;
-  v?: number; ex?: Extra[]; tp?: TempoPoint[]; fd?: Finding[]; q?: Assessment['quality']; shift?: number; hands?: any; drill?: string | null; coach?: any; kor?: number; ho?: Record<string, number>;
+  v?: number; ex?: Extra[]; tp?: TempoPoint[]; fd?: Finding[]; q?: Assessment['quality']; shift?: number; hands?: any; drill?: string | null; coach?: any; review?: any; off?: number; spt?: number; kor?: number; ho?: Record<string, number>;
+  /** measured from the sound; the hands were still being looked at when this was written */ half?: number; /** the player's own word on the direction of a stroke */ fix?: Record<string, 'd' | 'u' | 'n'>; /** the player says that this is the piece, though little of it agrees */ sure?: number; /** what the thirteen criteria gave, worked out once and kept (levels.ts) */ mk?: Mark;
 }
 export interface Parts { acc: number | null; pitch: number | null; timing: number | null; hold: number | null; done: number | null; steady?: number | null }
 export const SKILLS: { key: keyof Parts; ar: string; hint: string }[] = [
@@ -20,7 +23,7 @@ export const SKILLS: { key: keyof Parts; ar: string; hint: string }[] = [
 const rd = (v: number | null | undefined, k = 1) => (v == null ? null : Math.round(v * k) / k);
 export function compact(r: Assessment): { n: Row[]; heard: Record<string, string>; ho: Record<string, number> } {
   const heard: Record<string, string> = {}, ho: Record<string, number> = {};
-  const n = r.notes.map((o, i): Row => { if (o.wrong) { heard[i] = o.heard; ho[i] = o.heardOff; } return [o.mi, o.lc, o.lt, o.lp, o.lh, rd(o.dev), rd(o.rel), rd(o.lead), (o.miss ? 1 : 0) | (o.wrong ? 2 : 0) | (o.cap ? 4 : 0) | (o.unplayed ? 16 : 0), rd(o.t, 1000)]; });
+  const n = r.notes.map((o, i): Row => { if (o.wrong) { heard[i] = o.heard; ho[i] = o.heardOff; } return [o.mi, o.lc, o.lt, o.lp, o.lh, rd(o.dev), rd(o.rel), rd(o.lead), (o.miss ? 1 : 0) | (o.wrong ? 2 : 0) | (o.cap ? 4 : 0) | (o.unplayed ? 16 : 0), rd(o.t, 1000), rd(o.level, 10), o.fall ?? null]; });
   return { n, heard, ho };
 }
 export function partsOf(s: Summary): Parts { return { acc: s.acc, pitch: s.pitch, timing: s.timing, hold: s.hold, done: s.done, steady: s.steady }; }
@@ -29,12 +32,22 @@ export function partsOfRows(n: Row[]): Parts | null {
   a.forEach((r) => { if (r[8] & 1) { miss++; return; } lt.push(r[2]); if (r[8] & 2) { wrong++; return; } if (r[3] != null) lp.push(r[3]); if (r[4] != null) lh.push(r[4]); });
   const sc = (q: number[]) => (q.length ? Math.round(100 * (1 - mean(q) / 4)) : null); return { acc: Math.round(100 * (1 - (miss + wrong) / N)), pitch: sc(lp), timing: sc(lt), hold: sc(lh), done: Math.round(100 * (1 - miss / N)), steady: null };
 }
+/** A report made before takes were checked may stand against the sheet of another piece, and its numbers say so. Null where the piece agrees, where the player says that it is the piece, and for exercises. */
+export function alien(t: TakeRec): { heard: number; agree: number } | null {
+  if (t.sure || t.drill || !t.n?.length || typeof t.q?.plucks !== 'number' || typeof t.q.matched !== 'number') return null; const seen = t.n.filter((r) => !(r[8] & 16)); return astray(t.n.length, seen.length, seen.filter((r) => !(r[8] & 3)).length, t.q.plucks, t.q.matched);
+}
 export const partsOfTake = (r: TakeRec): Parts | null => r.sk || (r.n ? partsOfRows(r.n) : null);
+
+/** The result of a take, 0 to 100. The criteria of the evaluation (criteria.ts) put their weighted total here; without them it is the grade of the notes. */
+export const totals: { of: (t: TakeRec) => number | null } = { of: (t) => t.sm?.score ?? null };
+const tot = (t: TakeRec): number => totals.of(t) ?? 0;
+export { tot as totalOf };
 
 /* ---------- lines over time ---------- */
 export const DAY = 86400000;
-export type Metric = 'score' | 'bpm' | keyof Parts;
-export const valueOf = (r: TakeRec, m: Metric): number | null => (m === 'score' ? r.sm?.score ?? null : m === 'bpm' ? r.bpm : (partsOfTake(r) as any)?.[m] ?? null);
+/** `c:` and the name of a criterion: its value in that take. */
+export type Metric = 'score' | 'bpm' | keyof Parts | `c:${CritId}`;
+export const valueOf = (r: TakeRec, m: Metric): number | null => (m.startsWith('c:') ? r.mk?.c[m.slice(2) as CritId] ?? null : m === 'score' ? totals.of(r) : m === 'bpm' ? r.bpm : (partsOfTake(r) as any)?.[m] ?? null);
 export interface Point { id: string; ts: number; v: number; bpm: number; pid: string }
 export function series(recs: TakeRec[], o: { pid?: string | null; days?: number; metric?: Metric; now?: number } = {}): Point[] {
   const now = o.now || Date.now(); return recs.filter((r) => !r.drill && (!o.pid || r.pid === o.pid) && (!o.days || r.ts >= now - o.days * DAY)).sort((a, b) => a.ts - b.ts).map((r) => ({ id: r.id, ts: r.ts, v: valueOf(r, o.metric || 'score')!, bpm: r.bpm, pid: r.pid })).filter((p) => p.v != null);
@@ -47,16 +60,16 @@ export function trend(p: { v: number }[]) {
 /** Best score reached at each tempo of a piece, the highest tempo already mastered and the next one to try. */
 export function ladder(recs: TakeRec[], pid: string, goal = 85) {
   const by = new Map<number, { bpm: number; best: number; n: number; last: number }>();
-  recs.filter((r) => r.pid === pid && !r.drill && r.sm).sort((a, b) => a.ts - b.ts).forEach((r) => { const b = Math.round(r.bpm / 5) * 5, q = by.get(b) || { bpm: b, best: 0, n: 0, last: 0 }; q.n++; q.best = Math.max(q.best, r.sm.score); q.last = r.sm.score; by.set(b, q); });
+  recs.filter((r) => r.pid === pid && !r.drill && r.sm).sort((a, b) => a.ts - b.ts).forEach((r) => { const b = Math.round(r.bpm / 5) * 5, q = by.get(b) || { bpm: b, best: 0, n: 0, last: 0 }; q.n++; q.best = Math.max(q.best, tot(r)); q.last = tot(r); by.set(b, q); });
   const rungs = [...by.values()].sort((a, b) => a.bpm - b.bpm), ok = rungs.filter((q) => q.best >= goal), top = ok.length ? ok[ok.length - 1].bpm : null; return { rungs, top, next: top == null ? null : top + 5, goal };
 }
 
 /* ---------- bars followed over takes ---------- */
 interface BarStat { mi: number; n: number; mean: number; max: number; faulty: boolean; miss: number; wrong: number; lt: number; lp: number; lh: number; dev: number; rel: number }
-export function barStats(r: TakeRec): Map<number, BarStat> {
-  const g = new Map<number, Row[]>(); r.n.forEach((x) => { if (x[8] & 16) return; g.set(x[0], [...(g.get(x[0]) || []), x]); }); const out = new Map<number, BarStat>(), av = (a: (number | null)[]) => { const q = a.filter((v): v is number => v != null); return q.length ? mean(q) : 0; };
-  g.forEach((a, mi) => { const m = mean(a.map((x) => x[1])), mx = Math.max(...a.map((x) => x[1])), ok = a.filter((x) => !(x[8] & 1)); out.set(mi, { mi, n: a.length, mean: m, max: mx, faulty: mx >= 3 || m >= 1.25, miss: a.filter((x) => x[8] & 1).length, wrong: a.filter((x) => x[8] & 2).length, lt: av(ok.map((x) => x[2])), lp: av(ok.map((x) => x[3])), lh: av(ok.map((x) => x[4])), dev: av(ok.map((x) => x[5])), rel: av(ok.map((x) => x[6])) }); }); return out;
-}
+const statOf = (mi: number, a: Row[]): BarStat => { const av = (v: (number | null)[]) => { const q = v.filter((x): x is number => x != null); return q.length ? mean(q) : 0; }, m = mean(a.map((x) => x[1])), mx = Math.max(...a.map((x) => x[1])), ok = a.filter((x) => !(x[8] & 1)); return { mi, n: a.length, mean: m, max: mx, faulty: mx >= 3 || m >= 1.25, miss: a.filter((x) => x[8] & 1).length, wrong: a.filter((x) => x[8] & 2).length, lt: av(ok.map((x) => x[2])), lp: av(ok.map((x) => x[3])), lh: av(ok.map((x) => x[4])), dev: av(ok.map((x) => x[5])), rel: av(ok.map((x) => x[6])) }; };
+export function barStats(r: TakeRec): Map<number, BarStat> { const g = new Map<number, Row[]>(); r.n.forEach((x) => { if (x[8] & 16) return; const a = g.get(x[0]); if (a) a.push(x); else g.set(x[0], [x]); }); return new Map([...g].map(([mi, a]) => [mi, statOf(mi, a)])); }
+/** The same over a run of bars. Null where nothing of it was played. */
+export function rangeStat(r: TakeRec, from: number, to: number): BarStat | null { const a = r.n.filter((x) => !(x[8] & 16) && x[0] >= from && x[0] <= to); return a.length ? statOf(from, a) : null; }
 export function causeText(b: BarStat): string {
   if (b.wrong * 2 >= b.n) return 'نغمات تخالف المكتوب'; if (b.miss * 2 >= b.n) return 'نغمات لم تُسمع'; const c = ([['t', b.lt], ['p', b.lp], ['h', b.lh]] as [string, number][]).sort((x, y) => y[1] - x[1])[0]; if (c[1] < 0.8) return b.wrong ? 'نغمة تخالف المكتوب' : b.miss ? 'نغمة لم تُسمع' : 'أخطاء متفرقة';
   return c[0] === 't' ? (Math.abs(b.dev) < 15 ? 'توقيت غير منتظم' : (b.dev < 0 ? 'استعجال بنحو ' : 'تأخر بنحو ') + Math.abs(Math.round(b.dev)) + ' مللي ثانية') : c[0] === 'p' ? (Math.abs(b.rel) < 10 ? 'طبقة غير ثابتة' : 'طبقة ' + (b.rel > 0 ? 'أعلى' : 'أخفض') + ' بنحو ' + Math.abs(Math.round(b.rel)) + ' سنتًا') : 'رفع الإصبع قبل أوانه';
@@ -88,22 +101,22 @@ export function compare(x: TakeRec, y: TakeRec): Compare {
   const [a, b] = x.ts <= y.ts ? [x, y] : [y, x], pa = partsOfTake(a), pb = partsOfTake(b), sa = barStats(a), sb = barStats(b), better: Compare['better'] = [], worse: Compare['worse'] = [], same: Compare['same'] = [], comparable = a.pid === b.pid && a.nm === b.nm;
   if (comparable) sb.forEach((q, mi) => { const p = sa.get(mi); if (!p) return; if (p.faulty && !q.faulty) better.push({ mi, cause: causeText(p) }); else if (!p.faulty && q.faulty) worse.push({ mi, cause: causeText(q) }); else if (p.faulty && q.faulty) same.push({ mi, cause: causeText(q) }); });
   const fa = a.fd || [], fb = b.fd || [], ka = new Set(fa.map(keyOf)), kb = new Set(fb.map(keyOf)), srt = (q: { mi: number; cause: string }[]) => q.sort((m, n) => m.mi - n.mi);
-  return { a, b, score: (b.sm?.score ?? 0) - (a.sm?.score ?? 0), bpm: b.bpm - a.bpm, skills: SKILLS.map((s) => { const u = (pa as any)?.[s.key] ?? null, v = (pb as any)?.[s.key] ?? null; return { key: s.key, ar: s.ar, a: u, b: v, d: u == null || v == null ? null : v - u }; }), better: srt(better), worse: srt(worse), same: srt(same), fixed: a.fd && b.fd ? fa.filter((f) => !kb.has(keyOf(f))) : [], again: fb.filter((f) => ka.has(keyOf(f))), fresh: a.fd && b.fd ? fb.filter((f) => !ka.has(keyOf(f))) : [], comparable };
+  return { a, b, score: tot(b) - tot(a), bpm: b.bpm - a.bpm, skills: SKILLS.map((s) => { const u = (pa as any)?.[s.key] ?? null, v = (pb as any)?.[s.key] ?? null; return { key: s.key, ar: s.ar, a: u, b: v, d: u == null || v == null ? null : v - u }; }), better: srt(better), worse: srt(worse), same: srt(same), fixed: a.fd && b.fd ? fa.filter((f) => !kb.has(keyOf(f))) : [], again: fb.filter((f) => ka.has(keyOf(f))), fresh: a.fd && b.fd ? fb.filter((f) => !ka.has(keyOf(f))) : [], comparable };
 }
 /** Place of a take in the history of its piece: against the first one, the one before, and the best. */
 export function standing(recs: TakeRec[], id: string) {
-  const r = recs.find((q) => q.id === id); if (!r) return null; const mine = recs.filter((q) => q.pid === r.pid && !q.drill && q.sm && q.ts <= r.ts).sort((a, b) => a.ts - b.ts), i = mine.findIndex((q) => q.id === id); if (i < 0) return null; const prev = mine[i - 1] || null, first = mine[0], sc = r.sm.score as number;
-  return { n: i + 1, first: i === 0, vsFirst: i ? sc - first.sm.score : null, vsPrev: prev ? sc - prev.sm.score : null, best: i > 0 && sc > Math.max(...mine.slice(0, i).map((q) => q.sm.score)), prev, start: first };
+  const r = recs.find((q) => q.id === id); if (!r) return null; const mine = recs.filter((q) => q.pid === r.pid && !q.drill && q.sm && q.ts <= r.ts).sort((a, b) => a.ts - b.ts), i = mine.findIndex((q) => q.id === id); if (i < 0) return null; const prev = mine[i - 1] || null, first = mine[0], sc = tot(r);
+  return { n: i + 1, first: i === 0, vsFirst: i ? sc - tot(first) : null, vsPrev: prev ? sc - tot(prev) : null, best: i > 0 && sc > Math.max(...mine.slice(0, i).map(tot)), prev, start: first };
 }
 export interface PieceLine { pid: string; title: string; n: number; last: number; best: number; top: number | null; ts: number; first: number }
 export function byPiece(recs: TakeRec[]): PieceLine[] {
   const m = new Map<string, TakeRec[]>(); recs.filter((r) => !r.drill && r.sm).sort((a, b) => a.ts - b.ts).forEach((r) => m.set(r.pid, [...(m.get(r.pid) || []), r]));
-  return [...m.entries()].map(([pid, a]) => ({ pid, title: a[a.length - 1].title, n: a.length, last: a[a.length - 1].sm.score, best: Math.max(...a.map((r) => r.sm.score)), top: ladder(a, pid).top, ts: a[a.length - 1].ts, first: a[0].sm.score })).sort((a, b) => b.ts - a.ts);
+  return [...m.entries()].map(([pid, a]) => ({ pid, title: a[a.length - 1].title, n: a.length, last: tot(a[a.length - 1]), best: Math.max(...a.map(tot)), top: ladder(a, pid).top, ts: a[a.length - 1].ts, first: tot(a[0]) })).sort((a, b) => b.ts - a.ts);
 }
 
 /* ---------- practice log ---------- */
-export type SessionKind = 'tuner' | 'metro' | 'rhythm' | 'play' | 'drill' | 'take' | 'coach';
-export const SESSION_AR: Record<SessionKind, string> = { tuner: 'دوزان', metro: 'مترونوم', rhythm: 'إيقاع', play: 'عزف مع المقطوعة', drill: 'تمرين', take: 'تحليل تسجيل', coach: 'حديث مع المدرب' };
+export type SessionKind = 'tuner' | 'metro' | 'rhythm' | 'play' | 'train' | 'drill' | 'maqam' | 'take' | 'coach';
+export const SESSION_AR: Record<SessionKind, string> = { tuner: 'دوزان', metro: 'مترونوم', rhythm: 'إيقاع', play: 'عزف مع المقطوعة', train: 'تكرار مقطع', maqam: 'تدريب مقام', drill: 'تمرين', take: 'تحليل تسجيل', coach: 'حديث مع المدرب' };
 export interface Session { id: string; ts: number; sec: number; kind: SessionKind; label: string; pid?: string | null; bpm?: number | null; ref?: string | null; upd?: number }
 const dayOf = (ts: number) => { const d = new Date(ts); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 export function practice(ss: Session[], now = Date.now()) {
