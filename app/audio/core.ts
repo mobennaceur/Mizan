@@ -25,15 +25,31 @@ export function ac(): AudioContext {
 }
 export function levels() { if (!ctx) return; const s = settings.value, t = ctx.currentTime; out.gain.setTargetAtTime(s.volume, t, 0.03); wet.gain.setTargetAtTime(s.room * 1.5, t, 0.05); drums.gain.setTargetAtTime(s.rhythmVol, t, 0.03); bus.click.gain.setTargetAtTime(s.clickVol, t, 0.03); bus.oud.gain.setTargetAtTime(1.45, t, 0.03); bus.piano.gain.setTargetAtTime(1.45 * PIANO_GAIN, t, 0.03); answer(); }
 /** What the strings of the oud that is tuned and chosen now answer. It is made in the background, and made again when the tuning changes. */
-let tuned = '', still = false; function answer() { const open = openStrings(), kind = settings.value.oud, key = open.map((f) => f.toFixed(2)).join() + kind, c = ctx!; if (key === tuned) return; tuned = key; work<Float32Array>('answer', { open, fs: c.sampleRate, kind }).then((y) => { if (key !== tuned || !y?.length) return; const b = c.createBuffer(1, y.length, c.sampleRate); b.getChannelData(0).set(y); halo.buffer = b; }).catch(() => { tuned = ''; }); }
+let tuned = '', still = false; function answer() { const open = openStrings(), kind = settings.value.oud, key = open.map((f) => f.toFixed(2)).join() + kind, c = ctx!; if (key === tuned) return; tuned = key; work<Float32Array>('answer', { open, fs: c.sampleRate, kind }).then((y) => { if (key !== tuned || c !== ctx || !y?.length) return; const b = c.createBuffer(1, y.length, c.sampleRate); b.getChannelData(0).set(y); halo.buffer = b; }).catch(() => { if (c === ctx) tuned = ''; }); }
 /** The hand is laid on the strings: nothing rings on after a stop. The next stroke lets them go. */
 export function calm() { if (!ctx || still) return; still = true; const t = ctx.currentTime; ring.gain.cancelScheduledValues(t); ring.gain.setTargetAtTime(0, t, 0.05); }
 settings.subscribe(() => levels());
 /** Must run inside a tap. On iPhone it also lets sound through when the silent switch is on. */
 export async function unlock(): Promise<AudioContext> {
   const c = ac(); try { const s = (navigator as any).audioSession; if (s && s.type !== 'play-and-record') s.type = 'playback'; else if (!s && !keep && /iP(hone|ad|od)/.test(navigator.userAgent)) { keep = new Audio(URL.createObjectURL(new Blob([toWav(new Float32Array(4410), 22050) as any], { type: 'audio/wav' }))); keep.loop = true; keep.play().catch(() => {}); } } catch { /* older system */ }
-  if (c.state !== 'running') { try { await c.resume(); } catch { /* next tap */ } } return c;
+  if (c.state !== 'running') c.resume().catch(() => { /* next tap */ }); await (opening ||= open().finally(() => { opening = null; })); return ctx!;
 }
+/* An output may say that it runs while its clock stands still: after a call, when headphones come or go, on a phone that was very busy. Nothing is heard then, and the line does not move.
+   It is waited for, then given up once for a new one. The player is told only when the new one is silent as well. */
+const PATIENCE = 2500, nap = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)); let opening: Promise<void> | null = null;
+/** Told when the output had to be made anew, when that did not help, and when it stopped while something was playing. */
+export const outlet: { lost: ((how: 'anew' | 'silent' | 'stopped') => void) | null; /** nothing comes out, although a new one was tried */ dead: boolean } = { lost: null, dead: false };
+async function alive(c: AudioContext): Promise<boolean> {
+  if (c.state !== 'running') { await Promise.race([c.resume().catch(() => { /* next tap */ }), nap(PATIENCE)]); if ((c.state as string) !== 'running') return false; }
+  const a = c.currentTime, t = performance.now(); while (c.currentTime === a) { if (performance.now() - t > PATIENCE) return false; await nap(8); } return true;
+}
+async function open(): Promise<void> {
+  // before the first touch a browser holds every sound back: it comes with that touch, and there is nothing to repair. The iPhone app needs no touch
+  while (!native() && ctx!.state === 'suspended' && (navigator as any).userActivation?.hasBeenActive === false) await nap(60);
+  if (await alive(ctx!)) { outlet.dead = false; return; } const old = ctx!; ctx = null; tuned = ''; still = false; ac(); old.close().catch(() => { /* it is gone */ }); outlet.dead = !(await alive(ctx!)); outlet.lost?.(outlet.dead ? 'silent' : 'anew');
+}
+/** For whoever plays: counts how long the clock has stood still although the output says that it runs. Time in which nobody asked, or in which the app was not on show, does not count. */
+export class Standstill { private was = -1; private last = 0; private sum = 0; get now(): boolean { const c = ac(), w = performance.now(), d = Math.min(w - this.last, 250); this.last = w; if (c.currentTime !== this.was || c.state !== 'running' || document.hidden) { this.was = c.currentTime; this.sum = 0; return false; } return (this.sum += d) > 3000; } }
 /** The native shell sets the phone's audio session; elsewhere the browser's own setting is used when it exists. */
 export function audioSession(type: 'playback' | 'play-and-record') { try { native()?.AudioMode?.set({ mode: type === 'playback' ? 'play' : 'measure' }).catch(() => {}); } catch { /* not in the shell */ } try { const s = (navigator as any).audioSession; if (s) s.type = type; } catch { /* older system */ } }
 if (typeof document !== 'undefined') { const wake = () => { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); }; document.addEventListener('pointerdown', wake, { passive: true }); document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); }); }

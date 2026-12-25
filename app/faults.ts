@@ -3,7 +3,7 @@
 import { signal } from '@preact/signals';
 import { route } from './nav.ts';
 declare const __VERSION__: string;
-export type FaultKind = 'page' | 'sheet' | 'late' | 'still' | 'work' | 'app';
+export type FaultKind = 'page' | 'sheet' | 'late' | 'still' | 'work' | 'sound' | 'app';
 export interface Fault { ts: number; page: string; kind: FaultKind; what: string; where: string; v: string; /** how many times in a row */ n: number }
 const KEY = 'mizan.faults', MOST = 40, V = typeof __VERSION__ === 'undefined' ? '' : __VERSION__;
 const read = (): Fault[] => { try { const L = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(L) ? L.filter((f) => f && typeof f.ts === 'number' && typeof f.what === 'string') : []; } catch { return []; } };
@@ -15,13 +15,13 @@ let quiet = 0; /** called for a fault that nothing on the page has answered for,
 /** Writes a fault down. The same one several times in a row is one line with a number. */
 export function fault(kind: FaultKind, e: any, note = ''): void {
   try {
-    if (calm(e)) return; if (kind !== 'still') console.error(e); const f: Fault = { ts: Date.now(), page: route.peek().name, kind, what: ((note ? note + ': ' : '') + String(e?.message || e)).slice(0, 220), where: placeOf(e), v: V, n: 1 }, L = faults.peek().slice(), a = L[L.length - 1];
+    if (calm(e)) return; if (kind !== 'still' && kind !== 'sound') console.error(e); const f: Fault = { ts: Date.now(), page: route.peek().name, kind, what: ((note ? note + ': ' : '') + String(e?.message || e)).slice(0, 220), where: placeOf(e), v: V, n: 1 }, L = faults.peek().slice(), a = L[L.length - 1];
     if (a && a.what === f.what && a.page === f.page && a.kind === f.kind) L[L.length - 1] = { ...f, n: a.n + 1 }; else L.push(f); faults.value = L.slice(-MOST); try { localStorage.setItem(KEY, JSON.stringify(faults.value)); } catch { /* it is known until the app closes */ }
     if ((kind === 'app' || kind === 'late') && Date.now() - quiet > 20000) { quiet = Date.now(); onFault.f?.(f); }
   } catch { /* the one who writes down faults makes none */ }
 }
 export const clearFaults = () => { faults.value = []; try { localStorage.removeItem(KEY); } catch { /* none */ } };
-const KIND_AR: Record<FaultKind, string> = { page: 'توقفت صفحة', sheet: 'توقفت نافذة', late: 'عمل لم يكتمل', still: 'توقفت الواجهة عن الاستجابة', work: 'توقف عمل في الخلفية', app: 'خطأ غير متوقع' };
+const KIND_AR: Record<FaultKind, string> = { page: 'توقفت صفحة', sheet: 'توقفت نافذة', late: 'عمل لم يكتمل', still: 'توقفت الواجهة عن الاستجابة', work: 'توقف عمل في الخلفية', sound: 'توقف مخرج الصوت', app: 'خطأ غير متوقع' };
 export const kindAr = (f: Fault) => KIND_AR[f.kind] || KIND_AR.app;
 /** The whole list as text, for whoever is asked to look at it. */
 export const faultsText = () => ['ميزان ' + V, navigator.userAgent, ...faults.peek().map((f) => [new Date(f.ts).toISOString(), f.v, f.page, f.kind, f.n > 1 ? '×' + f.n : '', f.what, f.where].filter(Boolean).join(' | '))].join('\n');

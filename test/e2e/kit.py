@@ -18,7 +18,7 @@ window.__acts=[];for(const k of ['click','submit','invalid'])document.addEventLi
 window.__waits=()=>[...P.values()].map(x=>x.w+' for '+Math.round(performance.now()-x.at)+' ms').concat([...document.querySelectorAll('.sheet input,.gform input')].map(i=>'field '+(i.getAttribute('aria-label')||i.type)+': '+i.value.length+' letters'+(i.checkValidity()?'':', '+i.validationMessage)),document.querySelector('.sheet')?['last: '+window.__acts.join(' > ')]:[],[...document.querySelectorAll('[aria-busy=true],.busy')].map(b=>'busy: '+b.innerText.slice(0,30)),[...document.querySelectorAll('video')].map(v=>'video: ready '+v.readyState+' network '+v.networkState+(v.error?' error '+v.error.code+' '+v.error.message:'')+' '+(v.currentSrc||'no source').slice(0,14)))})()"""
 class Phone:
     def __init__(s,cfg=None,claude=True,extra=(),w=390,h=844,url=None,**more):
-        s.url=url or URL; s.p=running(); s.b=s.p.chromium.launch(args=ARGS+list(extra)) if BROWSER=='chromium' else getattr(s.p,BROWSER).launch(); s.c=s.b.new_context(viewport={'width':w,'height':h},device_scale_factor=2,locale='ar-TN',has_touch=True,is_mobile=True,accept_downloads=True,**more); s.errs=[]; s.said=[]; s.cfg=cfg or {}; s.claude=claude; OPEN.append(s); s.page()
+        s.url=url or URL; s.p=running(); s.b=s.p.chromium.launch(args=ARGS+list(extra)) if BROWSER=='chromium' else getattr(s.p,BROWSER).launch(); s.c=s.b.new_context(viewport={'width':w,'height':h},device_scale_factor=2,locale='ar-TN',has_touch=True,is_mobile=True,accept_downloads=True,**more); s.errs=[]; s.said=[]; s.cfg=cfg or {}; s.claude=claude; s.lost=False; OPEN.append(s); s.page()
     def page(s):
         s.pg=s.c.new_page()
         if s.claude: s.pg.add_init_script('window.__CFG='+json.dumps(s.cfg)+';'+STUB)
@@ -41,8 +41,11 @@ class Phone:
     def shot(s,name,full=False): s.pg.screenshot(path=f'{OUT}/{name}.png',full_page=full); return f'{OUT}/{name}.png'
     def tap(s,text,exact=False): s.pg.get_by_role('button',name=text,exact=exact).first.click()
     def end(s):
+        # an output of sound that stood still is written down by the app: no journey may meet one that it did not make itself
+        try: lost=[x for x in json.loads(s.pg.evaluate("()=>localStorage.getItem('mizan.faults')||'[]'")) if x.get('kind')=='sound']
+        except Exception: lost=[]
         if s in OPEN: OPEN.remove(s)
-        s.b.close()
+        s.b.close(); assert s.lost or not lost, lost
     def stood(s):
         """Where the page stood when a journey stopped."""
         try: return s.pg.url.split('#')[-1]+' | '+' '.join(s.pg.evaluate("()=>(document.querySelector('.sheet')||document.querySelector('main')||document.body).innerText").split())[:420]+' | waits: '+str(s.pg.evaluate('()=>window.__waits?.()'))+(' | errors: '+str(s.errs[:3]) if s.errs else '')

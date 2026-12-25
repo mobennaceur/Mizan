@@ -8,9 +8,7 @@ jobs:
     uses: ./.github/workflows/ios-build.yml
     permissions: { contents: write }
     with: { mac: macos-26 }
-  again:
-    needs: iphone
-    if: ${{ !cancelled() && needs.iphone.result != 'success' }}
+  intel:
     uses: ./.github/workflows/ios-build.yml
     permissions: { contents: write }
     with: { mac: macos-15-intel }
