@@ -45,6 +45,10 @@ final class Install: XCTestCase {
   func openIcon() -> Bool { let i = home.icons["ميزان"].firstMatch; for k in 0..<6 { XCUIDevice.shared.press(.home); rest(1.5); if k > 1 { home.swipeLeft(); rest(1.5) }; if i.exists && i.isHittable { i.tap(); return true } }; tree(home, "no-icon"); return false }
   /// Touches a button of the page until what it leads to is there.
   func reach(_ app: XCUIApplication, _ button: String, _ goal: XCUIElement) -> Bool { for _ in 0..<5 { touch(app, app.webViews.buttons[button].firstMatch, 6); if goal.waitForExistence(timeout: 8) { return true }; if app == safari { closeTip() } else { notNow(app) } }; return goal.exists }
+  /// Touches a part of the page until what it leads to is there. This machine loses a touch now and then, on its own number pad too, and the phone's question about the password swallows one when it comes up under the finger. A person touches again. That it was needed is written down.
+  func lead(_ app: XCUIApplication, _ from: XCUIElement, _ goal: XCUIElement, _ seconds: Double) -> Bool {
+    for k in 1...4 { if from.exists { touch(app, from, 6) }; if come(app, goal, seconds / 4) { if k > 1 { say("a touch was given \(k) times before it was taken") }; return true } }; return goal.exists
+  }
   /// Follows the steps up to the last button. On a busy machine Safari sometimes opens its own sheets empty: it is then closed, and the steps are followed once more.
   func follow(_ words: [String], _ tag: String, _ hash: String) -> XCUIElement? {
     guard words.count >= 3 else { XCTFail("\(tag): the page shows no steps, only \(words)"); return nil }
@@ -72,7 +76,7 @@ final class Install: XCTestCase {
     continueAfterFailure = true
     open(""); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 150), "the steps are not on the first page"); rest(2); closeTip(); shot("safari"); let words = quoted()
     guard let add = follow(words, "en", "") else { return }; add.tap(); rest(4)
-    let icon = home.icons["ميزان"]; if !icon.waitForExistence(timeout: 6) { XCUIDevice.shared.press(.home); rest(2); home.swipeLeft(); rest(1) }
+    let icon = home.icons["ميزان"].firstMatch; if !icon.waitForExistence(timeout: 6) { XCUIDevice.shared.press(.home); rest(2); home.swipeLeft(); rest(1) }
     guard icon.waitForExistence(timeout: 8) else { shot("no-icon"); XCTFail("no icon on the Home Screen"); return }
     shot("icon"); icon.tap(); XCTAssertTrue(web.webViews.staticTexts["أنشئ حسابك"].waitForExistence(timeout: 90), "the installed copy did not open at its entrance"); rest(2); shot("installed"); account(web); rest(2); shot("home"); XCTAssertFalse(web.webViews.staticTexts["ثبّت ميزان أولاً"].exists, "the installed copy still asks to be installed"); say("opened from its icon, frame \(web.webViews.firstMatch.frame)")
     notNow(web, 12); leave(web)
@@ -91,12 +95,12 @@ final class Install: XCTestCase {
     let w = app.webViews, arrow = w.buttons["رجوع"].firstMatch, play = w.buttons["تشغيل"].firstMatch, library = with(app, "أضف مقطوعة"); func free() -> Bool { arrow.exists && arrow.isHittable }
     // on this machine the phone can take more than half a minute to read a new page out to the test, long after a person sees it; and a step that is missed must not stand in the way of the next ones
     func missed(_ why: String) { XCTFail(why + ": " + texts(app)); shot("leave-missed"); app.terminate(); _ = openIcon(); _ = come(app, w.buttons["الموالف"].firstMatch, 90) }
-    guard reach(app, "المكتبة", with(app, "أضف أول مقطوعة")) else { missed("the library does not open"); return }; touch(app, with(app, "أضف أول مقطوعة"), 6); let write = with(app, "اكتبها نوتة نوتة"); guard come(app, write, 90) else { missed("the ways to add a piece do not open"); return }; touch(app, write, 6)
-    let hear = with(app, "اسمعها"); guard come(app, hear, 150) else { missed("a new piece does not open"); return }; rest(1); touch(app, hear, 6); guard come(app, play, 120) else { missed("the player does not open"); return }
+    guard reach(app, "المكتبة", with(app, "أضف أول مقطوعة")) else { missed("the library does not open"); return }; let write = with(app, "اكتبها نوتة نوتة"); guard lead(app, with(app, "أضف أول مقطوعة"), write, 120) else { missed("the ways to add a piece do not open"); return }
+    let hear = with(app, "اسمعها"); guard lead(app, write, hear, 160) else { missed("a new piece does not open"); return }; rest(1); guard lead(app, hear, play, 120) else { missed("the player does not open"); return }
     rest(1); app.swipeUp(); rest(1); shot("leave-scrolled"); XCTAssertTrue(within(40, free), "the arrow is out of reach in the player"); arrow.tap(); XCTAssertTrue(come(app, hear, 90), "the arrow does not lead out of the player: " + texts(app)); rest(1)
-    touch(app, hear, 6); _ = come(app, play, 120); rest(1); if within(40, free) { arrow.doubleTap() }; _ = within(60) { !play.exists }; rest(3); shot("leave-two-touches"); XCTAssertFalse(play.exists, "two quick touches lead back into the page that was left: " + texts(app))
+    _ = lead(app, hear, play, 120); rest(1); if within(40, free) { arrow.doubleTap() }; _ = within(60) { !play.exists }; rest(3); shot("leave-two-touches"); XCTAssertFalse(play.exists, "two quick touches lead back into the page that was left: " + texts(app))
     let once = !library.exists && hear.exists; if once { arrow.tap() }; XCTAssertTrue(come(app, library, 60), "the library is not reached after two quick touches: " + texts(app)); if library.exists { say(once ? "the phone took two quick touches on the arrow for one: one page back, and the next touch another" : "two quick touches on the arrow lead two pages back, and stay there") }
-    touch(app, with(app, "مقطوعة جديدة"), 8); let start = with(app, "ابدأ التدريب"); guard come(app, start, 120) else { missed("the card does not open"); return }; touch(app, start, 6); _ = come(app, w.buttons["خيارات"].firstMatch, 120); rest(2); touch(app, w.buttons["خيارات"].firstMatch, 8); let midi = with(app, "صدّر ملف MIDI"); guard come(app, midi, 90) else { missed("no menu in the player"); return }; touch(app, midi, 6); rest(6); shot("leave-file")
+    let start = with(app, "ابدأ التدريب"), more = w.buttons["خيارات"].firstMatch, midi = with(app, "صدّر ملف MIDI"); guard lead(app, with(app, "مقطوعة جديدة"), start, 120) else { missed("the card does not open"); return }; _ = lead(app, start, play, 120); rest(2); guard lead(app, more, midi, 100) else { missed("no menu in the player"); return }; touch(app, midi, 6); rest(6); shot("leave-file")
     for _ in 0..<4 where !free() { let x = find(app, ["Close", "header.closeButton", "xmark"], 2); if let x { x.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98))) }; rest(2) }
     shot("leave-after-file"); XCTAssertTrue(within(60, free), "after a file was given the app does not come back: " + texts(app)); if free() { say("the phone's sheet for a file closes, and the app is where it was") }
     for _ in 0..<6 where free() { arrow.tap(); rest(1.5) }; XCTAssertTrue(reach(app, "الرئيسية", w.buttons["الموالف"].firstMatch), "the way home is lost: " + texts(app))
@@ -123,7 +127,11 @@ final class Install: XCTestCase {
   func speed(_ app: XCUIApplication) -> String { var v: String?; _ = within(40) { if let s = try? field(app).snapshot() { v = s.value as? String ?? ""; return true }; notNow(app); return false }; if v == nil { tree(app, "no-speed"); shot("no-speed"); XCTFail("the field with the speed is gone: " + texts(app)) }; return v ?? "" }
   func type(_ app: XCUIApplication, _ s: String) {
     _ = within(30) { if place(field(app)) != nil { return true }; notNow(app); return false }; guard touch(app, field(app), 15) else { return }; rest(2); if notNow(app) { touch(app, field(app), 15); rest(1) }; if s == "100" { shot("keypad") }
-    for c in s { if !touch(app, app.keys[String(c)], 3) { app.typeText(String(c)) } }
+    for k in 1...4 {
+      for c in s { if !touch(app, app.keys[String(c)], 3) { app.typeText(String(c)) }; rest(0.3) }; rest(0.6)
+      let got = (try? field(app).snapshot())?.value as? String ?? ""; if got == s || k == 4 { break }
+      say("the number pad gave «\(got)» for «\(s)», so it is written again"); for _ in 0..<5 { if !touch(app, app.keys["Delete"].firstMatch, 2) { app.typeText(XCUIKeyboardKey.delete.rawValue) } }
+    }
     if let d = find(app, ["Done", "selected", "checkmark"], 4) { touch(app, d, 2) } else { tree(app, "keyboard"); touch(app, app.webViews.staticTexts["المترونوم"].firstMatch, 3) }; rest(1)
   }
 
