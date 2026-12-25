@@ -41,7 +41,7 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent }
 /* What fingers may do. An iPhone allows on a part of the page what every part around it allows as well, begins anew at a part that scrolls by itself, and does not take "manipulation" for a pan:
-   so the page and every such part say the same words. With them two quick touches enlarge the page nowhere. Two fingers do so in a browser alone (ui/size.ts); on notes and pictures they are the app's own. */
+   so the page and every such part say the same words. With them two quick touches enlarge no button and no notes. In the installed app two fingers do not enlarge the page either (ui/size.ts); on notes and pictures they are the app's own everywhere. */
 :root { --fingers: pan-x pan-y pinch-zoom } :root[data-alone] { --fingers: pan-x pan-y }
 html, body, textarea, .navi, .scrollx, .deck .chips, .sheetb, .grid-e, .tblx { touch-action: var(--fingers) } .score, .pic, .zoomed { touch-action: pan-x pan-y }
 /* a row that is drawn sideways */ .sidew { overflow-x: auto; touch-action: var(--fingers) }

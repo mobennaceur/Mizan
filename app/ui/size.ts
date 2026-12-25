@@ -1,22 +1,19 @@
 /* The size of a page. An iPhone enlarges a whole page at two quick touches, and when two fingers are drawn apart. In the app on the Home Screen that is a trap: the arrow at the top and the bar at
-   the bottom lie outside the screen, the next page comes just as large, and the phone has no button of its own that leads back. So a page keeps its size there. Two quick touches enlarge it nowhere,
-   and two fingers enlarge what they are meant for: the notes, or the picture that lies under them. A browser has a way back of its own, and keeps two fingers for the rest of the page. */
+   the bottom lie outside the screen, the next page comes just as large, and the phone has no button of its own that leads back. So a page keeps its size there, and two fingers enlarge what they are
+   meant for: the notes, or the picture that lies under them. A browser has its own way back beside the page. There two fingers go on enlarging it, for those who need larger letters. */
 import { useEffect, useRef } from 'preact/hooks';
 import { route } from '../nav.ts';
 /** The app stands by itself: on the Home Screen, or inside the iPhone app. */
 export const alone = (): boolean => (navigator as any).standalone === true || matchMedia('(display-mode: standalone)').matches || !!(globalThis as any).Capacitor?.isNativePlatform?.();
 const PLAIN = 'width=device-width, initial-scale=1, viewport-fit=cover', FIRM = PLAIN + ', maximum-scale=1', say = (s: string) => { const m = document.querySelector<HTMLMetaElement>('meta[name=viewport]'); if (m) m.content = s; };
-let firm = false, soon: any = 0, refused = false;
-/** Some browsers heed that line only when the page is laid out the next time: so it is, at once. */
-const anew = (s: string) => { say(s); const r = document.documentElement; r.style.paddingBottom = '1px'; void r.offsetHeight; r.style.paddingBottom = ''; };
-/** An enlarged page goes back to its size: the phone does it when it is told anew that a page has no more than that. */
-export function plain() { if ((window.visualViewport?.scale || 1) <= 1.01) return; say(PLAIN); requestAnimationFrame(() => { anew(FIRM); if (!firm) setTimeout(() => anew(PLAIN), 400); }); }
+let soon: any = 0, refused = false; const large = () => (window.visualViewport?.scale || 1) > 1.01;
+/** An enlarged page goes back to its size: the phone does it when it is told anew that a page has no more than that. Some heed the line only when the page is laid out the next time: so it is, at once. */
+function plain() { if (!large()) return; say(PLAIN); requestAnimationFrame(() => { say(FIRM); const r = document.documentElement; r.style.paddingBottom = '1px'; void r.offsetHeight; r.style.paddingBottom = ''; }); }
 /** Before the first picture. How fingers act on each part of the page is written in app.css. A phone that enlarges the page all the same is answered twice: the page goes back, and the app refuses the
     two fingers itself from then on. Not before that, because a page that may refuse them has to be asked before every finger that draws it. */
 export function keepSize() {
-  firm = alone(); if (firm) { document.documentElement.dataset.alone = ''; say(FIRM); }
-  route.subscribe(() => plain()); window.visualViewport?.addEventListener('resize', () => {
-    if (!firm || window.visualViewport!.scale <= 1.01) return; clearTimeout(soon); soon = setTimeout(plain, 250);
+  if (!alone()) return; document.documentElement.dataset.alone = ''; say(FIRM); route.subscribe(plain); window.visualViewport?.addEventListener('resize', () => {
+    if (!large()) return; clearTimeout(soon); soon = setTimeout(plain, 250);
     if (!refused) { refused = true; for (const k of ['gesturestart', 'gesturechange']) document.addEventListener(k, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }); }
   });
 }
