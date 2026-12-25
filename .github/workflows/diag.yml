@@ -5,6 +5,7 @@ defaults: { run: { shell: bash } }
 concurrency: { group: diag, cancel-in-progress: true }
 jobs:
   leave:
+    strategy: { fail-fast: false, matrix: { which: [one, two] } } # two slow machines: one of them may be free sooner
     runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
@@ -19,7 +20,3 @@ jobs:
           cd build/safari 2>/dev/null || exit 0
           for f in *.png; do [ -e "$f" ] && sips -Z 900 "$f" > /dev/null; done
           rm -rf .git; git init -q -b screens-probe && git add -- *.png && git -c user.name=build -c user.email=build@users.noreply.github.com commit -q -m "Pictures of the trial" && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" screens-probe; rm -rf .git
-  phone:
-    uses: ./.github/workflows/ios-build.yml
-    permissions: { contents: write }
-    with: { mac: macos-15-intel }
