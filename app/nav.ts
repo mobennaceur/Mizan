@@ -50,7 +50,8 @@ export function go(to: string, o: { replace?: boolean } = {}) {
 export function back(fallback = 'home') { if (closes()) return; const p = stack.pop(); if (!p) { go(fallback, { replace: true }); return; } at = p.n; set(p.h, p.y); travel(at); name(); }
 function set(h: string, y = 0) {
   const r = parse(h), a = DEPTH[route.value.name] ?? 1, b = DEPTH[r.name] ?? 1; motion.value = a === b ? 'fade' : b > a ? 'push' : 'pop'; cur = h; route.value = r;
-  const move = () => { try { window.scrollTo(0, y); } catch { /* none */ } }; move(); if (y) try { requestAnimationFrame(() => { if (cur === h) { move(); requestAnimationFrame(() => cur === h && move()); } }); } catch { /* it stands at the top */ }
+  // never past the end: a page may have become shorter meanwhile, and an iPhone shows the emptiness behind it
+  const move = () => { try { const d = typeof document === 'undefined' ? null : document.documentElement, end = d ? d.scrollHeight - window.innerHeight : y; window.scrollTo(0, Math.max(0, Number.isFinite(end) ? Math.min(y, end) : y)); } catch { /* none */ } }; move(); if (y) try { requestAnimationFrame(() => { if (cur === h) { move(); requestAnimationFrame(() => cur === h && move()); } }); } catch { /* it stands at the top */ }
 }
 /** The phone's own gesture, or an address that was typed. Every entry of ours brings the list that belongs to it. */
 function moved() {

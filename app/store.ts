@@ -137,6 +137,8 @@ export async function saveVideo(file: Blob & { name?: string; lastModified?: num
   const sig = [file.name || info.name || 'rec', file.size, file.lastModified || 0].join('|'), known = videos.value.find((v) => v.sig === sig); if (known) return known.id; const id = newId('v');
   const blob = typed(file); await db.put('vblob', { id, blob }, true); const m: VideoRec = { id, sig, name: file.name || info.name || 'تسجيل', size: file.size, type: blob.type, duration: info.duration, poster: info.poster, ts: Date.now() }; try { await db.put('vmeta', m); } catch (e) { await db.del('vblob', id, true).catch(() => {}); throw e; } videos.value = [m, ...videos.value]; return id;
 }
+/** The still picture of a film. It stands in the place of the film until that opens: it has the same shape, so nothing on the page jumps under the finger. */
+export const stillOf = (vid?: string | null): string => (vid && videos.value.find((v) => v.id === vid)?.poster) || '';
 export async function removeVideo(id: string) { await db.del('vblob', id, true); await db.del('vmeta', id); videos.value = videos.value.filter((v) => v.id !== id); }
 export const remote = { fetchFile: null as null | ((id: string) => Promise<Blob>) };
 /** Video bytes: from the device, else once from the account or server when it holds a copy. */

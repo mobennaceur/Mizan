@@ -36,7 +36,9 @@ export function markOf(t: TakeRec, ear: Ear, g: Grade = gradeOf(t, ear)): Mark {
 }
 
 export interface Film { id: string; ts: number; pid: string; title: string; total: number; load: number; hard: number; /** the weakest weighty criterion */ low: number; /** the highest level this film alone shows */ shows: Rank }
-const HEAVY = RULES.filter((r) => r.w >= 10).map((r) => r.id), day = (ts: number) => new Date(ts).toDateString(), uniq = <T,>(a: T[]) => new Set(a).size;
+/** A day of the ladder begins at four in the morning: one long evening with the oud is one day, also when it goes past midnight. */
+export const day = (ts: number) => new Date(ts - 4 * 3600000).toDateString();
+const HEAVY = RULES.filter((r) => r.w >= 10).map((r) => r.id), uniq = <T,>(a: T[]) => new Set(a).size;
 export function showsOf(total: number, load: number, low: number): Rank { let r: Rank = 1; for (const q of NEEDS) if (total >= q.total && load >= q.hard && low >= q.floor) r = q.r; return r; }
 /** Why a film says nothing about the level, or nothing at all. */
 export function outOf(t: TakeRec, m: Mark | null): string { if (t.drill) return 'فيديو تمرين، ولا يُحتسب في المستوى.'; if (t.plan?.mode === 'range') return 'فيديو مقطع من المقطوعة. يُحتسب في المستوى فيديو المقطوعة كاملة.'; if (!m || m.total == null) return 'تقييم قديم بلا قياسات كافية.'; if (!m.enough) return m.n < 16 ? 'العزف قصير: ' + m.n + ' نغمة، ويلزم 16 على الأقل.' : 'قيس من المعايير ' + m.cover + '% من وزنها، ويلزم 60% على الأقل.'; return ''; }

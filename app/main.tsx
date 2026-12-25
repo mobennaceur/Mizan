@@ -9,6 +9,7 @@ import { Word } from './ui/views.tsx';
 import { gate, me } from './data/accounts.ts';
 import { db } from './data/db.ts';
 import { start } from './session.ts';
+import { outlet } from './audio/core.ts';
 import { Gate } from './screens/gate.tsx';
 import { Home } from './screens/home.tsx';
 import { Tuner } from './screens/tuner.tsx';
@@ -60,7 +61,9 @@ function App() {
 
 /* inside Claude a new version reloads the page: the open screen is put back */
 const hot = (globalThis as any).claude?.hot; try { hot?.snapshot?.(() => ({ at: here() })); if (hot?.data?.at && !location.hash.startsWith('#/')) history.replaceState(null, '', hot.data.at); } catch { /* not in Claude */ }
-watch(); onFault.f = () => toast('حدث خطأ غير متوقع. بياناتك محفوظة، ويمكنك أن تكمل.', 5200); startNav(); render(<Whole />, document.getElementById('app')!); start();
+watch(); onFault.f = () => toast('حدث خطأ غير متوقع. بياناتك محفوظة، ويمكنك أن تكمل.', 5200);
+outlet.lost = (how) => { fault('sound', new Error(how === 'anew' ? 'made anew' : how === 'silent' ? 'silent, also when made anew' : 'stopped while something was playing')); if (how === 'stopped') toast('توقف صوت الهاتف. المس التشغيل لتكمل من حيث وقفت.', 7000); else if (how === 'silent') toast('لا يخرج الصوت من الهاتف الآن. أعد اللمس، وإن بقي صامتاً فأغلق ميزان وافتحه من جديد.', 9000); };
+ startNav(); render(<Whole />, document.getElementById('app')!); start();
 effect(() => { document.title = 'ميزان'; }); void TABS; void settings;
 if ('serviceWorker' in navigator && (document.documentElement.dataset.app === 'pwa')) window.addEventListener('load', () => {
   // the installed copy opens from the phone itself. When a newer one has been fetched behind it, the player decides when to change over

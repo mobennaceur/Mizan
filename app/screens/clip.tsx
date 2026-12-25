@@ -1,7 +1,7 @@
 /* Listening back: the player's own recording at one place, and the right version of the same place. */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Btn, NoFilm, Note, Seg, openSheet, useFilm } from '../ui/kit.tsx';
-import { videoBlob, videos } from '../store.ts';
+import { stillOf, videoBlob, videos } from '../store.ts';
 import { Transport } from '../audio/transport.ts';
 import { ScoreView } from '../ui/views.tsx';
 import { curAt } from '../audio/cursor.ts';
@@ -11,8 +11,8 @@ import type { TakeRec } from '../../engine/progress.ts';
 export function Film({ vid, a, b, big }: { vid: string; a?: number; b?: number; big?: boolean }) {
   const [blob, setBlob] = useState<Blob | null | undefined>(undefined), v = useRef<HTMLVideoElement>(null), { url, bad, again } = useFilm(v, blob), [rate, setRate] = useState('1'), m = videos.value.find((x) => x.id === vid); useEffect(() => { let live = true; videoBlob(vid).then((x) => live && setBlob(x)); return () => { live = false; }; }, [vid]);
   useEffect(() => { const e = v.current; if (!e || !url) return; const from = Math.max(0, a ?? 0), seek = () => { try { e.currentTime = from; } catch { /* not ready */ } if (a != null) e.play().catch(() => {}); }; if (e.readyState >= 1) seek(); else e.addEventListener('loadedmetadata', seek, { once: true }); const tick = () => { if (b != null && e.currentTime > b) { e.currentTime = from; } }; e.addEventListener('timeupdate', tick); return () => { e.removeEventListener('timeupdate', tick); e.pause(); }; }, [url, a, b]); useEffect(() => { const e = v.current as any; if (e) { e.preservesPitch = true; e.webkitPreservesPitch = true; e.playbackRate = +rate; } }, [rate, url]);
-  if (blob === null) return <Note>التسجيل الأصلي غير محفوظ على هذا الهاتف، والتقييم محفوظ كاملاً.</Note>; if (bad) return <NoFilm again={again} />; if (!url) return <p class="dimt small">فتح التسجيل…</p>; const sound = m && /^audio\//.test(m.type);
-  return <div class="stack"><video ref={v} class="film" src={url} controls playsInline style={sound ? { height: '64px' } : big ? undefined : { maxHeight: '38vh' }} /><Seg label="سرعة العرض" value={rate} options={[{ id: '0.5', ar: 'نصف السرعة' }, { id: '0.75', ar: '75%' }, { id: '1', ar: 'العادية' }]} onChange={setRate} /></div>;
+  if (blob === null) return <Note>التسجيل الأصلي غير محفوظ على هذا الهاتف، والتقييم محفوظ كاملاً.</Note>; if (bad) return <NoFilm again={again} />; const sound = m && /^audio\//.test(m.type), still = sound ? '' : stillOf(vid), size = sound ? { height: '64px' } : big ? undefined : { maxHeight: '38vh' }; if (!url && !still) return <p class="dimt small">فتح التسجيل…</p>;
+  return <div class="stack">{url ? <video ref={v} class="film" src={url} poster={still || undefined} controls playsInline style={size} /> : <img class="film" src={still} alt="" style={size} />}<Seg label="سرعة العرض" value={rate} options={[{ id: '0.5', ar: 'نصف السرعة' }, { id: '0.75', ar: '75%' }, { id: '1', ar: 'العادية' }]} onChange={setRate} /></div>;
 }
 export const hearMine = (t: TakeRec, from: number, to: number, title: string) => openSheet(title, () => <div class="stack">{t.vid ? <Film vid={t.vid} a={Math.max(0, from - ((t as any).off || 0) - 0.25)} b={to - ((t as any).off || 0) + 0.35} /> : <Note>لم يُحفظ التسجيل مع هذا التقييم، فلا يمكن سماعه. فعّل حفظ التسجيلات في الإعدادات.</Note>}<p class="small dimt">يُعاد المقطع حتى توقفه.</p></div>);
 /** Plays bars a..b of a piece as written, with the notes shown. */
