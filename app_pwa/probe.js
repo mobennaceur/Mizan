@@ -21,11 +21,9 @@
   setInterval(() => say('beat'), 2000);
   let sc = 1, sy = 0; setInterval(() => { const v = visualViewport, z = Math.round(v.scale * 100) / 100; if (z !== sc) { sc = z; say('SIZE scale ' + z + ' at ' + Math.round(v.offsetLeft) + ',' + Math.round(v.offsetTop) + ' ' + location.hash.slice(0, 12)); } const y = Math.round(scrollY); if (Math.abs(y - sy) > 5) { say('SCROLL from ' + sy + ' to ' + y); sy = y; } }, 300);
   for (const k of ['gesturestart', 'gestureend']) document.addEventListener(k, (e) => say(k + ' ' + Math.round((e.scale || 1) * 100) / 100), true); document.addEventListener('dblclick', () => say('dblclick'), true);
-  // the ways to keep the size, each by itself
-  const V = window.__V || 0, meta = document.querySelector('meta[name=viewport]'); say('way ' + V + (navigator.standalone ? ' on the Home Screen' : ''));
-  if (navigator.standalone && (V === 1 || V === 3)) meta.content = 'width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1';
-  if (V === 2 || V === 3) { const c = document.createElement('style'); c.textContent = 'html{touch-action:pan-x pan-y}button,.lane{touch-action:pan-x pan-y!important}'; document.head.append(c); }
-  if (V === 3) for (const k of ['gesturestart', 'gesturechange']) document.addEventListener(k, (e) => e.preventDefault(), { passive: false });
+  // the app without its own word on two fingers, and with it
+  const W = window.__T || ''; say('trial ' + W + (navigator.standalone ? ' on the Home Screen' : '')); if (W === 'N3') { const A = Document.prototype.addEventListener || EventTarget.prototype.addEventListener; document.addEventListener = function (k, f, o) { if (/^gesture(start|change)$/.test(k) && o && o.passive === false) { say('left out: ' + k); return; } return A.call(this, k, f, o); }; }
+  let tall = 0; setInterval(() => { const g = document.querySelector('.score svg'), h = g ? Math.round(g.getBoundingClientRect().height) : 0; if (h !== tall) { tall = h; say('SIZE notes ' + h + (g ? ' at ' + Math.round(g.getBoundingClientRect().top) : '')); } }, 400);
   const $ = (q) => document.querySelector(q), btn = (n) => [...document.querySelectorAll('button,a')].find((b) => b.getClientRects().length && ((b.getAttribute('aria-label') || '') + ' ' + b.innerText).includes(n)), nap = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (f, ms, what) => { const t = now(); for (;;) { const v = f(); if (v) { say('WALK ' + what + ' after ' + Math.round(now() - t) + ' ms'); return v; } if (now() - t > ms) { say('WALK no ' + what + ' in ' + ms + ' ms'); return null; } await nap(50); } };
   let begun = false; const walk = async () => {
