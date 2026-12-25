@@ -10,4 +10,5 @@
   let was = ''; setInterval(() => { const h = (document.querySelector('.gform h1,.gform h2,main h1')?.innerText || document.querySelector('h1,h2')?.innerText || '').trim().slice(0, 40); if (h !== was) { was = h; say('shows «' + h + '» at ' + location.hash); } }, 400);
   addEventListener('error', (e) => say('error ' + e.message)); addEventListener('unhandledrejection', (e) => say('rejection ' + (e.reason?.message || e.reason)));
   navigator.serviceWorker?.ready.then(() => say('the offline copy is ready'));
+  setInterval(() => say('beat'), 5000);
 })();
