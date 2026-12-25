@@ -1,1 +1,0 @@
-try{var t=localStorage.getItem("mizan.theme")||"auto";document.documentElement.dataset.theme=t==="auto"?(matchMedia("(prefers-color-scheme: dark)").matches?"night":"day"):t}catch(e){}
