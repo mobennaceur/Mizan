@@ -28,7 +28,9 @@ final class Install: XCTestCase {
     guard let r = f else { return false }; if (try? e.snapshot()) != nil && e.isHittable { e.tap() } else { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: r.midX, dy: r.midY)).tap() }; return true
   }
   /// Writes into a field. A simulated phone may take the keys of the Mac instead of showing its own keyboard, so it is the field that says whether the letters came.
-  func write(_ app: XCUIApplication, _ e: XCUIElement, _ text: String) -> Bool { for _ in 0..<3 { guard touch(app, e) else { continue }; rest(1.5); app.typeText(text); rest(0.8); if let v = (try? e.snapshot())?.value as? String, !v.isEmpty { return true } }; return false }
+  /// On a slow machine the field takes the touch some seconds later, and letters typed before that are an error of the test.
+  func ready(_ app: XCUIApplication, _ e: XCUIElement) -> Bool { let k = "hasKeyboardFocus"; return app.keyboards.firstMatch.exists || (e.responds(to: NSSelectorFromString(k)) && (e.value(forKey: k) as? Bool) == true) }
+  func write(_ app: XCUIApplication, _ e: XCUIElement, _ text: String) -> Bool { for k in 0..<4 { guard touch(app, e) else { continue }; rest(1.5); guard within(k < 3 ? 15 : 2, { ready(app, e) }) else { continue }; app.typeText(text); rest(0.8); if let v = (try? e.snapshot())?.value as? String, !v.isEmpty { return true } }; return false }
   /// The words between « » in the steps on the page: what the person is told to look for.
   func quoted() -> [String] {
     let all = safari.webViews.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " "), r = try! NSRegularExpression(pattern: "«\\s*([^«»]+?)\\s*»")
