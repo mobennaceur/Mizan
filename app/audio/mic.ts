@@ -9,12 +9,14 @@ export class Mic {
   async open(size = 16384, cam?: 'user' | 'environment'): Promise<void> {
     const md = navigator.mediaDevices; if (!md?.getUserMedia) throw Object.assign(new Error(MIC_ERR.none), { name: 'none' }); audioSession('play-and-record'); const c = await unlock();
     try { this.stream = await md.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } as any, ...(cam ? { video: { facingMode: cam, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } } : {}) }); } catch (e: any) { audioSession('playback'); throw new Error(inClaude() && e?.name !== 'NotReadableError' ? HERE : cam ? CAM_ERR[e?.name] || CAM_ERR.none : MIC_ERR[e?.name] || MIC_ERR.none); } this.film = !!cam;
-    this.src = c.createMediaStreamSource(this.stream); this.an = c.createAnalyser(); this.an.fftSize = size; this.an.smoothingTimeConstant = 0; this.src.connect(this.an); this.frame = new Float32Array(size);
+    this.frame = new Float32Array(size); this.lead(c);
   }
+  /** Leads the microphone into the output's clock, and again when the output had to be made anew. */
+  private lead(c: AudioContext) { this.src?.disconnect(); this.src = c.createMediaStreamSource(this.stream!); this.an = c.createAnalyser(); this.an.fftSize = this.frame.length; this.an.smoothingTimeConstant = 0; this.src.connect(this.an); this.seen = 0; }
   /** Does sound still arrive? */
   get alive() { return !!this.stream && this.stream.getTracks().every((t) => t.readyState === 'live' && !t.muted); }
   get fs() { return ac().sampleRate; }
-  read(): Float32Array { this.an!.getFloatTimeDomainData(this.frame as any); return this.frame; }
+  read(): Float32Array { if (this.src && this.stream && this.src.context !== ac()) this.lead(ac()); this.an!.getFloatTimeDomainData(this.frame as any); return this.frame; }
   /** The sound that has arrived since the last call, without a gap as long as the calls come often enough. */
   fresh(): Float32Array { const c = ac(), now = Math.round(c.currentTime * c.sampleRate), n = this.seen ? Math.min(this.frame.length, now - this.seen) : 0; this.seen = now; if (n <= 0) return new Float32Array(0); return this.read().slice(this.frame.length - n); }
   level(): number { if (!this.an) return -90; const x = this.read(), n = 1024; let s = 0; for (let i = x.length - n; i < x.length; i++) s += x[i] * x[i]; return 10 * Math.log10(s / n + 1e-9); }

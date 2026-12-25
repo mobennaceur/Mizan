@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { type Mark, LOSS, MARK_V, NEEDS, TRIAL, climb, filmsOf, loadOf, outOf, showsOf } from '../engine/levels.ts';
+import { type Mark, LOSS, MARK_V, NEEDS, TRIAL, climb, day, filmsOf, loadOf, outOf, showsOf } from '../engine/levels.ts';
 import { BORDERS } from '../engine/look.ts';
 import { rng } from '../engine/percussion.ts';
 
@@ -20,6 +20,10 @@ test('one good film, or the same film evaluated again and again, raises nothing'
 test('several films on one day are not enough, on two days they are, and one film never moves more than one step', () => {
   const day = [film(0, 90), film(0, 91), film(0, 92), film(0, 90)]; assert.equal(run(day).rank, 1); const c = run([...day, film(1, 88)]); assert.equal(c.rank, 2); assert.equal(c.path[4].moved, 1); assert.ok(c.proven); assert.equal(run([...day, film(1, 88), film(1, 88)]).rank, 3); assert.ok(c.by.length >= 3, 'the films it rests on are named');
   const hard = Array.from({ length: 12 }, (_, i) => film(i, 97, 80, { pid: 'abc'[i % 3] })), h = run(hard); assert.equal(h.rank, 5); h.path.reduce((a, b) => { assert.ok(Math.abs(b.rank - a.rank) <= 1); return b; }); assert.equal(run(Array.from({ length: 12 }, (_, i) => film(i, 97, 80))).rank, 3, 'the two highest need more than one piece');
+});
+test('an evening that goes past midnight is one day', () => {
+  const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime(); assert.equal(day(at(1, 22, 30)), day(at(2, 1, 10))); assert.equal(day(at(2, 4, 1)), day(at(2, 23, 59))); assert.notEqual(day(at(1, 22, 30)), day(at(2, 9)));
+  const L = [film(0, 90), film(0, 91), film(0, 92)], put = (...T: number[]) => { T.forEach((t, i) => { L[i].t.ts = t; }); return run(L).rank; }; assert.equal(put(at(1, 22, 30), at(1, 23, 50), at(2, 0, 40)), 1, 'one evening raised the level'); assert.equal(put(at(1, 22, 30), at(1, 23, 50), at(2, 10)), 2);
 });
 test('one bad film takes nothing away, and neither does a piece that is too hard', () => {
   const up = [film(0, 85), film(1, 86), film(2, 84), film(3, 85)]; assert.equal(run(up).rank, 3); assert.equal(run([...up, film(4, 40)]).rank, 3); assert.equal(run([...up, film(4, 40), film(5, 45), film(6, 50)]).rank, 3); assert.equal(run([...up, film(4, 40), film(5, 45), film(6, 50), film(7, 48)]).rank, 2, 'four on several days do'); assert.equal(run([...up, ...[4, 5, 6, 7, 8].map((d) => film(d, 35, 70))]).rank, 3); assert.equal(run([...up, film(4, 40), film(4, 45), film(4, 50), film(4, 48)]).rank, 3, 'a single bad day does not');

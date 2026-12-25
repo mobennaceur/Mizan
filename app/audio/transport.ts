@@ -8,7 +8,7 @@ import { type Manner, OudPlayer, playerOf } from '../../engine/voice.ts';
 import { pianistOf } from '../../engine/piano.ts';
 import type { Phrase } from '../../engine/phrases.ts';
 import { type Ramp, settings } from '../store.ts';
-import { ac, bus, calm, clickBuf, latency, needOf, openStrings, prepare, start, strike, strokeBuf, unlock } from './core.ts';
+import { Standstill, ac, bus, calm, clickBuf, latency, needOf, openStrings, outlet, prepare, start, strike, strokeBuf, unlock } from './core.ts';
 import type { Need } from '../jobs.ts';
 
 export interface Score { perf: Performance | null; bpm: number; rhythm: Iqa | null; kit?: Partial<Record<InstId, KitSetting>>; fill?: boolean; click: boolean; clickVoice?: ClickVoice; countIn: boolean; loop: boolean; oud: number; beats?: [number, number]; factor?: (bar: number) => number; rest?: number; /** the note shape that says when it clicks, or the notes of the piece themselves */ shape?: ClickId | null; /** only the first beat of every bar clicks; the player carries the others himself */ heads?: boolean; /** bars counted before the start */ countBars?: number; /** where the melody breathes, and how freely it is played */ phr?: Phrase[]; manner?: Manner; /** what plays the melody; the oud when nothing is said */ inst?: 'oud' | 'piano'; /** every second round is left to the player: the accompaniment goes on without the melody */ turns?: boolean; /** the tempo goes up or down by itself */ ramp?: Ramp | null }
@@ -53,7 +53,7 @@ export class Transport {
   private noted(): Click[] | null { const p = this.s.perf; if (!p || this.s.shape !== 'mel') return null; const limp = this.limp([9, 8]); if (this.notes?.of !== p || this.notes.limp !== limp) this.notes = { of: p, limp, list: noteClicks(p, (m) => this.limp(m)) }; return this.notes.list; }
   private click(lvl: 0 | 1 | 2, t: number) { const v = start(clickBuf(this.s.clickVoice || 'wood', lvl), t, 0.95, bus.click); if (v) this.live.push({ ...v, end: t + 0.4 }); }
   /** The sounds of the first notes are made before the first of them is due. */
-  private async ready(turn: number): Promise<AudioContext | null> { const c = await unlock(); clearTimeout(this.soon); const N = this.needs(); await Promise.race([prepare(N.slice(0, 12)), new Promise((r) => setTimeout(r, 1500))]); if (turn !== this.turn || this.playing.value) return null; prepare(N.slice(12)); return c; }
+  private async ready(turn: number): Promise<AudioContext | null> { const c = await unlock(); if (outlet.dead) return null; clearTimeout(this.soon); const N = this.needs(); await Promise.race([prepare(N.slice(0, 12)), new Promise((r) => setTimeout(r, 1500))]); if (turn !== this.turn || this.playing.value) return null; prepare(N.slice(12)); return c; }
   async play(from?: number) {
     if (this.playing.value) return; const turn = ++this.turn; if (from != null) this.seek(from); else if (this.tick >= this.total - 1) this.seek(0); const c = await this.ready(turn); if (!c) return; const { m, bar, gone, limp } = this.head(); this.lap.value = 0; this.bars = 0; this.bar = -1; this.began = c.currentTime;
     if (this.alone.value) { this.pre = (((gone - this.c0) % bar) + bar) % bar; this.alone.value = false; } // the metronome is running: the music comes in at the next first beat
@@ -61,12 +61,13 @@ export class Transport {
     this.from = this.tick; this.playing.value = true; this.run();
   }
   /** Starts the metronome by itself, in the meter and at the tempo of the place where the music would start. */
-  async beat() { if (this.playing.value || this.alone.value) return; const turn = ++this.turn, c = await unlock(); if (turn !== this.turn || this.playing.value) return; this.t = c.currentTime + 0.08; this.marks = []; this.c0 = 0; this.full = true; this.pre = Infinity; this.began = c.currentTime; this.alone.value = true; this.run(); }
+  async beat() { if (this.playing.value || this.alone.value) return; const turn = ++this.turn, c = await unlock(); if (turn !== this.turn || this.playing.value || outlet.dead) return; this.t = c.currentTime + 0.08; this.marks = []; this.c0 = 0; this.full = true; this.pre = Infinity; this.began = c.currentTime; this.alone.value = true; this.run(); }
   /** Stops the metronome that runs by itself. The music, if it plays, goes on. */
   still() { if (!this.alone.value) return; this.turn++; clearInterval(this.timer); this.hush(); this.alone.value = false; this.pre = 0; this.marks = [{ t: 0, tick: this.tick, spt: 0 }]; }
   private get on() { return this.playing.value || this.alone.value; }
-  private run() { clearInterval(this.timer); this.pump(); this.timer = setInterval(() => this.pump(), 40); }
-  private pump() { const c = ac(); if (c.state !== 'running' && c.currentTime === this.began) return; const lim = c.currentTime + (document.hidden ? 1.4 : AHEAD); let guard = 0; if (this.t < c.currentTime - 0.3) this.t = c.currentTime + 0.05; while (this.on && this.t < lim && guard++ < 400) this.step(); this.live = this.live.filter((v) => v.end > c.currentTime); if (this.marks.length > 600) this.marks.splice(0, 300); }
+  private run() { clearInterval(this.timer); this.lull = new Standstill(); this.pump(); this.timer = setInterval(() => this.pump(), 40); }
+  private lull = new Standstill();
+  private pump() { const c = ac(); if (this.lull.now) { this.pause(); outlet.lost?.('stopped'); return; } if (c.state !== 'running' && c.currentTime === this.began) return; const lim = c.currentTime + (document.hidden ? 1.4 : AHEAD); let guard = 0; if (this.t < c.currentTime - 0.3) this.t = c.currentTime + 0.05; while (this.on && this.t < lim && guard++ < 400) this.step(); this.live = this.live.filter((v) => v.end > c.currentTime); if (this.marks.length > 600) this.marks.splice(0, 300); }
   /** Nothing is to be heard at all: the player practises in silence, and the count is only seen. */
   get silent(): boolean { const s = this.s; return !s.click && !s.rhythm && !(s.oud > 0); }
   /** One step of the count before the music, or of the metronome alone. The count falls on the beats; the metronome clicks in its shape. */

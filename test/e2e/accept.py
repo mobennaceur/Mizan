@@ -2,7 +2,7 @@
    npm run build && python3 test/e2e/accept.py [names]      needs: Python, playwright with Chromium, numpy, Pillow, opencv, ffmpeg
    The sheet, the melody and the takes are made for the tests. Claude is replaced by a stand-in: these tests show that the app asks,
    sends and uses answers correctly, not how good Claude's answers are."""
-import os, re, shutil, subprocess, sys, time, traceback, wave, socket, atexit
+import datetime, os, re, shutil, subprocess, sys, time, traceback, wave, socket, atexit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import films
 from kit import *
@@ -59,6 +59,22 @@ def metronome():
     field(pg, 'السرعة', 132); pg.get_by_role('radiogroup', name='شكل النقرات').get_by_role('radio', name=re.compile('^كروش')).click(); d = run(6); assert abs(d - 30 / 132).max() < 0.002, d
     pg.get_by_role('radiogroup', name='شكل النقرات').get_by_role('radio', name=re.compile('^نوار')).click(); pg.get_by_role('switch', name='زد السرعة أثناء العزف').click(); field(pg, 'كل كم مازورة', 1); field(pg, 'مقدار الزيادة', 8); d = 60 / run(11); assert d[-1] > d[0] + 14 and (np.diff(d) > -0.5).all(), d
     btn(pg, 'شغّله في الخلفية').click(); pg.wait_for_function("()=>document.querySelector('.cols .tap')", timeout=60000); pg.wait_for_timeout(900); assert 'المترونوم' in pg.evaluate("()=>navigator.mediaSession.metadata?.title||''"); assert not ph.errs, ph.errs; ph.end(); return f'أكبر خطأ بين النقرات {a:.2f} جزء من ألف، والزيادة التدريجية من {d[0]:.0f} إلى {d[-1]:.0f}، ومقطع الخلفية يعمل'
+def outlet():
+    'مخرج صوت يقول إنه يعمل وساعته واقفة: يُفتح غيره، وإن وقف أثناء العزف قيل ذلك وأُكمل من موضعه'
+    ph = Phone(claude=False, w=428, h=926); pg = ph.pg; ph.lost = True
+    # the clock of an output is held from outside, as a phone does after a call or with headphones that come and go: its state stays «running»
+    pg.add_init_script("(()=>{const C=window.AudioContext;let n=0;window.__stop={};window.AudioContext=class extends C{constructor(...a){super(...a);this.__n=++n;window.__made=n}get currentTime(){const s=window.__stop[this.__n]??window.__stop.all;return s===undefined?super.currentTime:s}}})()")
+    PEAK = "async(ms)=>{const E=window.__ear;E.chunks=[];E.on=true;await new Promise(r=>setTimeout(r,ms));E.on=false;let m=0;for(const c of E.chunks)for(const v of c)m=Math.max(m,Math.abs(v));return m}"; LOG = "()=>JSON.parse(localStorage.getItem('mizan.faults')||'[]').filter(f=>f.kind==='sound').map(f=>f.what)"; word = lambda: pg.locator('.toast').inner_text() if pg.locator('.toast').count() else ''
+    ph.go('home'); sheet(ph); pid = stored(pg, 'pieces')[0]['id']; assert not pg.evaluate('()=>window.__made'), 'an output was made before the first touch'
+    # from the start: the second output plays, and the player only waited a moment
+    pg.evaluate('()=>{__stop[1]=0}'); ph.go('metro'); t = time.time(); pg.locator('.go').click(); pg.wait_for_function('()=>window.__made===2', timeout=8000); a = time.time() - t; pg.wait_for_timeout(700); p = pg.evaluate(PEAK, 2200); assert p > 0.05, f'the new output is silent: {p}'; assert pg.evaluate(LOG) == ['made anew'] and not word(), (pg.evaluate(LOG), word()); pg.locator('.go').click()
+    # in the middle of a piece: it stops by itself, says so, and goes on from the same bar with the next touch
+    W = "()=>document.querySelector('.where').innerText.replace(/\\s+/g,' ').trim()"; ph.go('piece/' + pid); btn(pg, 'تشغيل', True).click(); pg.wait_for_function("()=>/المازورة\\s+3/.test(document.querySelector('.where').innerText)", timeout=40000); pg.evaluate('()=>{__stop[2]=window.__ear.ctx.currentTime}'); t = time.time(); btn(pg, 'تشغيل', True).wait_for(timeout=9000); b = time.time() - t; w = pg.evaluate(W); assert 'توقف صوت الهاتف' in word() and 'المازورة 3' in w and 2.5 < b < 6, (word(), w, b)
+    btn(pg, 'تشغيل', True).click(); pg.wait_for_function('()=>window.__made===3', timeout=8000); pg.wait_for_function("()=>/المازورة\\s+[45]/.test(document.querySelector('.where').innerText)", timeout=20000); assert pg.evaluate(PEAK, 1500) > 0.05; btn(pg, 'إيقاف مؤقت', True).click(); assert pg.evaluate(LOG)[-1] == 'made anew', pg.evaluate(LOG)
+    # one that stays silent whatever is tried: said in words, nothing pretends to play, the page is free, and it plays again as soon as the phone lets it
+    pg.evaluate('()=>{__stop.all=1}'); btn(pg, 'تشغيل', True).click(); pg.get_by_text('لا يخرج الصوت من الهاتف').wait_for(timeout=12000); assert btn(pg, 'تشغيل', True).count() and not btn(pg, 'إيقاف مؤقت', True).count(), 'it pretends to play'; ph.go('metro'); pg.locator('.go').click(); pg.wait_for_timeout(6500); assert 'لا يخرج' in word() and pg.locator('.go').get_attribute('aria-label') != 'إيقاف', word()
+    pg.evaluate('()=>{delete __stop.all}'); pg.locator('.go').click(); pg.wait_for_timeout(600); assert pg.evaluate(PEAK, 2200) > 0.05; pg.locator('.go').click(); ph.go('settings'); btn(pg, 'سجل الأعطال').click(); assert 'توقف مخرج الصوت' in pg.locator('.sheet').inner_text(); assert not ph.errs, ph.errs; ph.end()
+    return f'ساعة واقفة من البداية: فُتح مخرج آخر بعد {a:.1f} ثانية وسُمع. واقفة أثناء العزف: توقفت المقطوعة بعد {b:.1f} ثانية وقالت السبب، ثم أكملت من المازورة نفسها. ومخرج لا يعود: يُقال ذلك ولا يتظاهر التطبيق بالعزف'
 def rhythms():
     'الإيقاعات العربية تعمل صوتياً'
     ph = Phone(); pg = ph.pg; ph.go('rhythms'); lost = []
@@ -465,8 +481,9 @@ def ladder():
     for i in (1, 2, 3): put(f'same{i}', i)
     seen.append(level()[0]); assert seen[-1] == 'مبتدئ', 'the same film counted more than once'
     put('new1', 2, 1.3); put('new2', 5, 2.6); a, w = level(); seen.append(a); assert a == 'متوسط' and 'متقدم' in w and 'متوسطة' in w, (a, w); chart = pg.get_by_role('radio', name='المستوى', exact=True); chart.click(); pg.wait_for_timeout(200); assert 'متوسط' in pg.locator('svg.chart').first.get_attribute('aria-label')
-    put('bad1', 0.1, 3.1, 41); a, _ = level(); seen.append(a); assert a == 'متوسط', 'one bad film took the level away'
-    for i, d_ in enumerate((0.05, 0.04, 0.03)): put(f'bad{i + 2}', d_, 4 + i, 38)
+    noon = time.mktime((datetime.date.today() + datetime.timedelta(days=1)).timetuple()) * 1000 + 43200000; bad = lambda k: (now - noon - k * 60000) / day # four bad films of one and the same day, whatever the hour of this test
+    put('bad1', bad(0), 3.1, 41); a, _ = level(); seen.append(a); assert a == 'متوسط', 'one bad film took the level away'
+    for i in range(3): put(f'bad{i + 2}', bad(10 + i), 4 + i, 38)
     a, _ = level(); seen.append(a); assert a == 'متوسط', 'one bad day took the level away'; ph.go('take/bad1'); pg.wait_for_timeout(600); w = pg.locator('main').inner_text(); assert 'مستواك الحالي' in w and 'وفيديو واحد لا يخفض مستواك' in w, w[:900]
     pg.evaluate("async()=>{for(const x of await __mizan.all('analyses'))if(/^bad/.test(x.id))await __mizan.put('analyses',{...x,ts:x.ts+({bad3:1,bad4:2}[x.id]||0)*86400000})}"); a, _ = level(); seen.append(a); assert a == 'مبتدئ', 'four bad films on three days changed nothing'; ph.go('account'); pg.wait_for_timeout(300); assert 'المستوى: مبتدئ' in pg.locator('main').inner_text() or not pg.get_by_text('ملفك في العزف').count(); pg.evaluate("async()=>{const o=indexedDB;for(const x of await __mizan.all('analyses'))if(/^(bad|same|new)/.test(x.id))await __mizan.put('analyses',{...x,drill:'x'})}"); assert not ph.errs, ph.errs
     return 'فيديو جيد واحد: ' + seen[0] + '. الفيديو نفسه أربع مرات: ' + seen[1] + '. ثلاثة فيديوهات جيدة في ثلاثة أيام: ' + seen[2] + '. فيديو سيئ واحد: ' + seen[3] + '. يوم سيئ كامل: ' + seen[4] + '. أربعة سيئة في ثلاثة أيام: ' + seen[5]
@@ -561,6 +578,13 @@ def leaving():
     WHERE = "()=>location.hash.slice(2).split('?')[0]||'home'"; here = lambda: pg.evaluate(WHERE); H1 = "()=>document.querySelector('main h1, main .hello, main')?.innerText.trim().slice(0,40)"
     ARROW = """()=>{const b=document.querySelector('main .head button[aria-label="رجوع"]');if(!b)return null;const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return [x,y,!!document.elementFromPoint(x,y)?.closest('button[aria-label="رجوع"]'),scrollY]}"""
     free = lambda: pg.evaluate("()=>!document.querySelector('.veil')&&getComputedStyle(document.documentElement).overflowY!=='hidden'")
+    def calm(): # where the cross of the window is, once the window has come to rest: nobody can touch what still moves
+        a = None
+        for _ in range(60):
+            b = pg.locator('.sheeth button').bounding_box()
+            if a and b and a == b: break
+            a = b; pg.wait_for_timeout(40)
+        return b
     def arrow(what): # touched where it stands, as a finger does, with the page scrolled down as far as it goes
         pg.evaluate('()=>scrollTo(0,99999)'); pg.wait_for_timeout(120); q = pg.evaluate(ARROW); assert q and q[2] and 0 < q[1] < 200, f'{what}: the arrow is not in reach {q}'; pg.touchscreen.tap(q[0], q[1])
     R = ['pieces', 'studio', 'maqamat', 'coach', 'plan', 'drills', 'progress', 'sessions', 'tuner', 'metro', 'rhythms', 'settings', 'account', 'files', 'oud', 'oud/od9', 'hear', 'chat', 'card/' + pid, 'read/' + pid, 'train/' + pid, 'piece/' + pid, 'mode/' + pid, 'trainer/' + pid, 'drill/' + did, 'take/' + a, 'pick/' + a, 'compare/' + a, 'record/' + pid, 'rhythm/baladi', 'makerhythm/new', 'maqam/bayati']; n = 0
@@ -576,7 +600,7 @@ def leaving():
             if not e['ok'] or e['k'] in seen or re.search('رجوع|احذف|اخرج|أعد فتح|ابدأ التقييم|زامن|شغّل|تشغيل|مترونوم|اسمع|ابدأ|نزّل', e['n']): continue
             seen.add(e['k']); pg.evaluate("i=>[...document.querySelectorAll('main button')][i]?.click()", e['i']); pg.wait_for_timeout(110)
             if pg.locator('.veil').count():
-                t = pg.locator('.sheet').get_attribute('aria-label'); names.add(t); m += 1; x = pg.locator('.sheeth button').bounding_box(); assert x and 0 < x['y'] < 926, f'{r}: the cross of {t} is out of reach'; pg.touchscreen.tap(x['x'] + x['width'] / 2, x['y'] + x['height'] / 2); pg.wait_for_function("()=>!document.querySelector('.veil')", timeout=4000); assert free(), f'{r}: the page stays locked after {t}'
+                t = pg.locator('.sheet').get_attribute('aria-label'); names.add(t); m += 1; x = calm(); assert x and 0 < x['y'] < 926, f'{r}: the cross of {t} is out of reach'; pg.touchscreen.tap(x['x'] + x['width'] / 2, x['y'] + x['height'] / 2); pg.wait_for_function("()=>!document.querySelector('.veil')", timeout=4000); assert free(), f'{r}: the page stays locked after {t}'
             if here() != r: pg.evaluate("r=>{__mizan.go('home');__mizan.go(r)}", r); pg.wait_for_timeout(220)
     assert m > 24, f'only {m} sheets'; assert not ph.errs, ph.errs[:3]
     # a hurried hand: two touches in a row, and another page at once after the arrow. An iPhone answers late, and only once for two steps
@@ -688,7 +712,7 @@ def pulses():
         q = 60 / bpm; field(pg, 'السرعة', bpm)
         for ar, per, strong in (('روند', 1, [0, 4]), ('بلانش', 1, [0, 2, 4, 6]), ('نوار', 1, []), ('كروش', 2, range(8)), ('دوبل كروش', 4, range(8)), ('تريبل كروش', 8, range(8)), ('ثلاثية', 3, range(8)), ('نوتات المقطوعة', 0, [0, 1, 1.5, 2, 4])): # two bars of four beats: a whole note is four beats and the first is the strong one, an eighth is half a beat, and so on
             if bpm > 160 and per == 8: continue # faster than an ear can tell apart
-            btn(pg, 'شكل النقرات').click(); pg.wait_for_timeout(250); pg.get_by_role('radio', name=re.compile('^' + ar + '(:| )')).first.click(); btn(pg, 'إغلاق').click(); pg.wait_for_timeout(250); btn(pg, 'من البداية').click(); pg.wait_for_timeout(200); pg.evaluate('()=>window.__hearThread()'); btn(pg, 'تشغيل', True).click(); pg.wait_for_timeout(int(1000 * (12 * q + .7))); L, ahead = beatsheard(pg); btn(pg, 'إيقاف مؤقت').click(); pg.wait_for_timeout(200)
+            btn(pg, 'شكل النقرات').click(); pg.wait_for_timeout(250); pg.get_by_role('radio', name=re.compile('^' + ar + '(:| )')).first.click(); btn(pg, 'إغلاق').click(); pg.wait_for_timeout(250); btn(pg, 'من البداية').click(); pg.wait_for_timeout(200); pg.evaluate('()=>window.__hearThread()'); btn(pg, 'تشغيل', True).click(); pg.wait_for_function("e=>{const T=window.__thread,b=T.blocks.at(-1);return T.ask.length&&b&&(b[0]+4096)/window.__ear.ctx.sampleRate>T.ask[0][0]+e}", arg=12 * q + .3, timeout=60000); L, ahead = beatsheard(pg); btn(pg, 'إيقاف مؤقت').click(); pg.wait_for_timeout(200)
             want = [i / per for i in range(8 * per)] if per else [0, 1, 1.5, 2, 3, 4, 5, 6, 7]; beg = L[4][0]; G = [((t - beg) / q, v) for t, v in L if beg - .02 < t and (t - beg) / q < 7.9]; assert len(G) == len(want), f'{ar} at {bpm}: {len(G)} beats are heard, not {len(want)}: {[round(a, 2) for a, _ in G]}'; off = max(abs(a - b) * q for (a, _), b in zip(G, want)); assert off < .004, f'{ar} at {bpm}: a beat is {1000 * off:.1f} ms from its place'; far = max(far, off); soon = min(soon, *ahead); n += len(G)
             if strong: hi = [v for (a, v), w in zip(G, want) if w in strong]; lo = [v for (a, v), w in zip(G, want) if w not in strong]; assert not lo or min(hi) > max(lo) + .5, f'{ar} at {bpm}: strong {np.round(hi, 1).tolist()} soft {np.round(lo, 1).tolist()}'
     assert soon > .03, f'a sound was asked for only {1000 * soon:.0f} ms before its moment'; assert not ph.errs, ph.errs; return f'{n} نبضة على سرعتي 90 و200، أبعدها {1000 * far:.1f} جزء من الألف عن وقتها، وسُلّمت كل نبضة قبل موعدها بـ {1000 * soon:.0f} على الأقل. القوية أعلى من الخافتة في كل شكل'
@@ -730,7 +754,7 @@ def archive():
     z = TMP + '/all.zip'; d.value.save_as(z); Z = zipfile.ZipFile(z); assert Z.testzip() is None; N = Z.namelist(); assert 'mizan.json' in N and 'results.csv' in N and any(n.startswith('films/') for n in N) and any(n.startswith('sheets/') for n in N), N; csv = Z.read('results.csv').decode('utf-8-sig'); assert 'مشية بياتي' in csv and str(SHARED['sa']) in csv
     was = {k: len(stored(pg, k)) for k in ('pieces', 'analyses', 'drills', 'sessions', 'vmeta', 'psrc')}; two = Phone(claude=False); p2 = two.pg; two.go('files'); p2.locator('input[type=file]').first.set_input_files(z); btn(p2, 'أضفها إلى ما عندي').click(); until(p2, "n=>__mizan.all('vblob').then(v=>v.length>=n)", was['vmeta']); p2.wait_for_timeout(800); now = {k: len(stored(p2, k)) for k in was}; assert all(now[k] >= was[k] for k in was), (was, now); two.go('take/' + SHARED['a']); p2.wait_for_timeout(700); original(p2); assert p2.locator('.pic ellipse').count() > 50; p2.get_by_role('radio', name='الفيديو والخط الأخضر').click(); p2.wait_for_function("()=>document.querySelector('.replay video')?.readyState>=1", timeout=60000); assert not two.errs, two.errs; two.end()
     ph.go('files'); pg.wait_for_timeout(400); pg.get_by_role('radio', name='فيديو وصوت').click(); pg.wait_for_timeout(200); n = pg.locator('main .row').count(); pg.locator('main .row .tap').last.click(); btn(pg, 'احذف', True).last.click(); pg.wait_for_timeout(700); assert pg.locator('main .row').count() == n - 1 and len(stored(pg, 'vmeta')) == was['vmeta'] - 1 and len(stored(pg, 'analyses')) == was['analyses'], 'deleting a film took more than the film'; assert not ph.errs, ph.errs; return f'أرشيف من {len(N)} ملفات ({os.path.getsize(z) / 1e6:.1f} م.ب) سليم في برنامج آخر، وعاد كاملاً في حساب جديد بفيديوهاته، وحذف فيديو أبقى تقييمه'
-ALL = [accounts, moving, leaving, photo, signs, asks, install, screens, tuner, metronome, rhythms, files, library, maqamat, modes, strokes, oud, practice, player, line, beats, pulses, follow, record, film, places, exercises, saved, comparing, progress, plan, archive, ladder, trainer, claude, server]
+ALL = [accounts, moving, leaving, photo, signs, asks, install, screens, tuner, metronome, outlet, rhythms, files, library, maqamat, modes, strokes, oud, practice, player, line, beats, pulses, follow, record, film, places, exercises, saved, comparing, progress, plan, archive, ladder, trainer, claude, server]
 if __name__ == '__main__':
     import kit
     if 'MIZAN_URL' not in os.environ: p = port(); start('node', 'tools/serve.mjs', 'dist/pwa', str(p)); time.sleep(1); kit.URL = f'http://127.0.0.1:{p}/'
