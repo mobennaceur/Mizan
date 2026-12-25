@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Bar, Btn, Empty, Head, Icon, Note, Tap, Toggle, mmss, toast, useFrame, useLeaving } from '../ui/kit.tsx';
 import { type Cur, PictureView, ScoreView } from '../ui/views.tsx';
-import { pieceById, scoreOf, settings, sources } from '../store.ts';
+import { pieceById, scoreOf, setSettings, settings, sources } from '../store.ts';
 import type { PageMap } from '../intake.ts';
 import { Mic } from '../audio/mic.ts';
 import { Live } from '../audio/live.ts';
@@ -13,6 +13,7 @@ import { form } from './studio.tsx';
 import { awake } from './player.tsx';
 import { back, go, route } from '../nav.ts';
 import { type PlanOpt, performance as perform } from '../../engine/score.ts';
+import { notesBy } from '../ui/size.ts';
 
 export function Record() {
   const id = route.value.id, q = route.value.q, rec = pieceById(id), piece = scoreOf(rec), st = settings.value, src = sources.value.find((s) => s.id === rec?.src), maps: PageMap[] = Array.isArray(rec?.map) ? rec!.map : [], bpm = +q.bpm || piece?.bpm || 90, plan: PlanOpt = q.part === 'range' ? { mode: 'range', from: Math.min(+q.a, +q.b) || 1, to: Math.max(+q.a, +q.b) || 1, times: 1 } : { mode: q.part === 'once' ? 'once' : 'full' }, perf = useMemo(() => (piece ? perform(piece, plan) : null), [piece, q.part, q.a, q.b]);
@@ -30,7 +31,7 @@ export function Record() {
   return <><Head title={rec.title} sub={'سرعة ' + bpm} to="studio">{state === 'ready' && <Tap n="swap" label="بدّل الكاميرا" onClick={() => open(cam === 'user' ? 'environment' : 'user')} />}</Head>
     {err && <div style={{ padding: '0 var(--pad) 12px' }}><Note kind="bad">{err}</Note><div class="btns tight" style={{ marginTop: '10px' }}><Btn small icon="refresh" onClick={() => open()}>حاول من جديد</Btn></div></div>}
     <div class="camrow"><video ref={view} class={'cam' + (cam === 'user' ? ' flip' : '')} muted playsInline autoPlay /><div class="stack" style={{ gap: '8px' }}>{state === 'ready' ? <><p><b>ضع الهاتف أمام العود.</b> الزند ويد الريشة داخل الإطار، والضوء عليهما.</p><Toggle on={guide} label="مرافقة في السماعة" sub="حتى لا يسمعها التسجيل مع العود" onChange={setGuide} /></> : state === 'count' ? <b class="num" style={{ fontSize: 'var(--t8)', lineHeight: 1.1 }}>{left}</b> : state === 'on' ? <><span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}><span class="rec" /><b class="num" style={{ fontSize: 'var(--t6)' }}>{mmss(sec)}</b></span><p class="small dimt">{weak ? 'الصوت خافت جداً. قرّب الهاتف من العود.' : live.current && live.current.bar >= 0 ? 'المازورة ' + (perf.order[live.current.bar] + 1) : 'اعزف، والخط يتبعك'}</p></> : state === 'busy' ? <p class="dimt">يُحفظ الفيديو…</p> : <p class="dimt">تُفتح الكاميرا…</p>}{(state === 'ready' || state === 'on') && <Bar v={(lev + 65) / 55} label="مستوى الصوت" />}</div></div>
-    {pic ? <PictureView page={src!.pages[page]} map={maps[page].map} perf={perf} piece={piece} free cursor={cursor} running={state === 'on'} /> : <div class="paper"><ScoreView piece={piece} perf={perf} sp={st.staff} cursor={cursor} running={state === 'on'} /></div>}<div style={{ height: '130px' }} />
+    {pic ? <PictureView page={src!.pages[page]} map={maps[page].map} perf={perf} piece={piece} free cursor={cursor} running={state === 'on'} /> : <div class="paper"><ScoreView piece={piece} perf={perf} sp={st.staff} onSize={(k) => setSettings({ staff: notesBy(st.staff, k) })} cursor={cursor} running={state === 'on'} /></div>}<div style={{ height: '130px' }} />
     <div class="deck"><div class="btns">{state === 'on' ? <Btn kind="main" icon="stop" onClick={end}>أنهِ التسجيل</Btn> : <Btn kind="main" icon="camera" disabled={state !== 'ready'} busy={state === 'busy' || state === 'count'} onClick={start}>ابدأ التسجيل</Btn>}</div></div></>;
 }
 void Icon;

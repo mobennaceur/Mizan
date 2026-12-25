@@ -75,10 +75,9 @@ final class Install: XCTestCase {
   func testInstall() throws {
     continueAfterFailure = true
     open(""); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 150), "the steps are not on the first page"); rest(2); closeTip(); shot("safari"); let words = quoted()
-    guard let add = follow(words, "en", "") else { return }; add.tap(); rest(4)
-    let icon = home.icons["ميزان"].firstMatch; if !icon.waitForExistence(timeout: 6) { XCUIDevice.shared.press(.home); rest(2); home.swipeLeft(); rest(1) }
-    guard icon.waitForExistence(timeout: 8) else { shot("no-icon"); XCTFail("no icon on the Home Screen"); return }
-    shot("icon"); icon.tap(); XCTAssertTrue(web.webViews.staticTexts["أنشئ حسابك"].waitForExistence(timeout: 90), "the installed copy did not open at its entrance"); rest(2); shot("installed"); account(web); rest(2); shot("home"); XCTAssertFalse(web.webViews.staticTexts["ثبّت ميزان أولاً"].exists, "the installed copy still asks to be installed"); say("opened from its icon, frame \(web.webViews.firstMatch.frame)")
+    guard let add = follow(words, "en", "") else { return }; add.tap(); rest(6); shot("icon")
+    guard openIcon() else { shot("no-icon"); XCTFail("no icon on the Home Screen"); return }
+    XCTAssertTrue(web.webViews.staticTexts["أنشئ حسابك"].waitForExistence(timeout: 90), "the installed copy did not open at its entrance"); rest(2); shot("installed"); account(web); rest(2); shot("home"); XCTAssertFalse(web.webViews.staticTexts["ثبّت ميزان أولاً"].exists, "the installed copy still asks to be installed"); say("opened from its icon, frame \(web.webViews.firstMatch.frame)")
     notNow(web, 12); leave(web)
     // the number pad
     XCTAssertTrue(reach(web, "المترونوم", field(web)), "the metronome does not open"); notNow(web, 12); let was = speed(web); say("in the installed copy the speed was \(was)"); type(web, "100"); shot("metronome"); XCTAssertEqual(speed(web), "100", "the typed speed"); XCTAssertTrue(reach(web, "تشغيل", web.webViews.buttons["إيقاف"].firstMatch), "the metronome does not start"); rest(2); XCTAssertTrue(reach(web, "إيقاف", web.webViews.buttons["تشغيل"].firstMatch), "the metronome does not stop"); say("the metronome starts and stops")
@@ -92,14 +91,20 @@ final class Install: XCTestCase {
   }
   /// The way out, with real touches: the arrow of a page that is scrolled down, two touches in a row (the phone answers late, and only once for two steps back), and the phone's own sheet for a file, after which the app is still there.
   func leave(_ app: XCUIApplication) {
-    let w = app.webViews, arrow = w.buttons["رجوع"].firstMatch, play = w.buttons["تشغيل"].firstMatch, library = with(app, "أضف مقطوعة"); func free() -> Bool { arrow.exists && arrow.isHittable }
+    let w = app.webViews, arrow = w.buttons["رجوع"].firstMatch, play = w.buttons["تشغيل"].firstMatch, library = with(app, "أضف مقطوعة"), bar = w.buttons["المكتبة"].firstMatch, first = place(bar); func free() -> Bool { arrow.exists && arrow.isHittable }
+    // two quick touches, or two fingers drawn apart, once made the page larger than the screen: the arrow and the bar lay outside it, on every page that followed
+    func keeps(_ what: String) {
+      rest(2.5); notNow(app); guard let a = first, let b = place(bar) else { say("the bar at the bottom is not read out after \(what)"); return }
+      if abs(a.midX - b.midX) < 4, abs(a.midY - b.midY) < 4, abs(a.width - b.width) < 4 { say("the page keeps its size after \(what)") } else { shot("leave-size"); XCTFail("after \(what) the page is larger than the screen: the bar went from \(a) to \(b)"); w.firstMatch.pinch(withScale: 0.3, velocity: -3); rest(2) }
+    }
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.19)).doubleTap(); keeps("two quick touches on words"); w.firstMatch.pinch(withScale: 2, velocity: 2); keeps("two fingers drawn apart")
     // on this machine the phone can take more than half a minute to read a new page out to the test, long after a person sees it; and a step that is missed must not stand in the way of the next ones
     func missed(_ why: String) { XCTFail(why + ": " + texts(app)); shot("leave-missed"); app.terminate(); _ = openIcon(); _ = come(app, w.buttons["الموالف"].firstMatch, 90) }
     guard reach(app, "المكتبة", with(app, "أضف أول مقطوعة")) else { missed("the library does not open"); return }; let write = with(app, "اكتبها نوتة نوتة"); guard lead(app, with(app, "أضف أول مقطوعة"), write, 120) else { missed("the ways to add a piece do not open"); return }
     let hear = with(app, "اسمعها"); guard lead(app, write, hear, 160) else { missed("a new piece does not open"); return }; rest(1); guard lead(app, hear, play, 120) else { missed("the player does not open"); return }
     rest(1); app.swipeUp(); rest(1); shot("leave-scrolled"); XCTAssertTrue(within(40, free), "the arrow is out of reach in the player"); arrow.tap(); XCTAssertTrue(come(app, hear, 90), "the arrow does not lead out of the player: " + texts(app)); rest(1)
     _ = lead(app, hear, play, 120); rest(1); if within(40, free) { arrow.doubleTap() }; _ = within(60) { !play.exists }; rest(3); shot("leave-two-touches"); XCTAssertFalse(play.exists, "two quick touches lead back into the page that was left: " + texts(app))
-    let once = !library.exists && hear.exists; if once { arrow.tap() }; XCTAssertTrue(come(app, library, 60), "the library is not reached after two quick touches: " + texts(app)); if library.exists { say(once ? "the phone took two quick touches on the arrow for one: one page back, and the next touch another" : "two quick touches on the arrow lead two pages back, and stay there") }
+    let once = !library.exists && hear.exists; if once { arrow.tap() }; XCTAssertTrue(come(app, library, 60), "the library is not reached after two quick touches: " + texts(app)); if library.exists { say(once ? "the phone took two quick touches on the arrow for one: one page back, and the next touch another" : "two quick touches on the arrow lead two pages back, and stay there"); keeps("two quick touches on the arrow") }
     let start = with(app, "ابدأ التدريب"), more = w.buttons["خيارات"].firstMatch, midi = with(app, "صدّر ملف MIDI"); guard lead(app, with(app, "مقطوعة جديدة"), start, 120) else { missed("the card does not open"); return }; _ = lead(app, start, play, 120); rest(2); guard lead(app, more, midi, 100) else { missed("no menu in the player"); return }; touch(app, midi, 6); rest(6); shot("leave-file")
     for _ in 0..<4 where !free() { let x = find(app, ["Close", "header.closeButton", "xmark"], 2); if let x { x.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98))) }; rest(2) }
     shot("leave-after-file"); XCTAssertTrue(within(60, free), "after a file was given the app does not come back: " + texts(app)); if free() { say("the phone's sheet for a file closes, and the app is where it was") }
