@@ -28,7 +28,9 @@ final class Install: XCTestCase {
     guard let r = f else { return false }; if (try? e.snapshot()) != nil && e.isHittable { e.tap() } else { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: r.midX, dy: r.midY)).tap() }; return true
   }
   /// Writes into a field. A simulated phone may take the keys of the Mac instead of showing its own keyboard, so it is the field that says whether the letters came.
-  func write(_ app: XCUIApplication, _ e: XCUIElement, _ text: String) -> Bool { for _ in 0..<3 { guard touch(app, e) else { continue }; rest(1.5); app.typeText(text); rest(0.8); if let v = (try? e.snapshot())?.value as? String, !v.isEmpty { return true } }; return false }
+  /// On a slow machine the field takes the touch some seconds later, and letters typed before that are an error of the test.
+  func ready(_ app: XCUIApplication, _ e: XCUIElement) -> Bool { let k = "hasKeyboardFocus"; return app.keyboards.firstMatch.exists || (e.responds(to: NSSelectorFromString(k)) && (e.value(forKey: k) as? Bool) == true) }
+  func write(_ app: XCUIApplication, _ e: XCUIElement, _ text: String) -> Bool { for k in 0..<4 { guard touch(app, e) else { continue }; rest(1.5); guard within(k < 3 ? 15 : 2, { ready(app, e) }) else { continue }; app.typeText(text); rest(0.8); if let v = (try? e.snapshot())?.value as? String, !v.isEmpty { return true } }; return false }
   /// The words between « » in the steps on the page: what the person is told to look for.
   func quoted() -> [String] {
     let all = safari.webViews.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " "), r = try! NSRegularExpression(pattern: "«\\s*([^«»]+?)\\s*»")
@@ -103,10 +105,26 @@ final class Install: XCTestCase {
     let page = safari.webViews.firstMatch, bar = safari.webViews.buttons["المكتبة"].firstMatch, arrow = safari.webViews.buttons["رجوع"].firstMatch
     func box(_ e: XCUIElement) -> String { guard let r = place(e) else { return "gone" }; return "\(Int(r.minX)),\(Int(r.minY)) \(Int(r.width))x\(Int(r.height))" }
     func look(_ what: String) { rest(2.5); notNow(safari); tell("SIZE \(what): bar \(box(bar)), arrow \(box(arrow))"); shot(what.replacingOccurrences(of: " ", with: "-")) }
-    guard lead(safari, with(safari, "أكمل داخل المتصفح"), safari.webViews.staticTexts["أنشئ حسابك"].firstMatch, 90) else { shot("no-entrance"); XCTFail("no entrance in the browser"); return }
+    guard lead(safari, with(safari, "أكمل داخل المتصفح"), safari.webViews.staticTexts["أنشئ حسابك"].firstMatch, 200) else { shot("no-entrance"); XCTFail("no entrance in the browser"); return }
     account(safari); notNow(safari, 15); look("tab home at first")
     safari.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.25)).doubleTap(); look("tab two touches on words")
     for k in 1...2 { page.pinch(withScale: 2, velocity: 2); look("tab two fingers apart \(k)"); rest(14); look("tab the next page \(k)") }; tell("the end")
+  }
+
+  /// Only in the trial: two fingers on the notes of the installed copy. The page opens the long piece by itself, so that the phone does not have to read four pages out first.
+  func testNotes() throws {
+    continueAfterFailure = true; let f = DateFormatter(); f.dateFormat = "HH:mm:ss"; f.timeZone = TimeZone(identifier: "UTC"); func tell(_ s: String) { say(f.string(from: Date()) + " " + s) }
+    open(""); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 200), "the steps are not on the first page"); rest(2); closeTip(); let words = quoted()
+    guard let add = follow(words, "en", "") else { return }; add.tap(); rest(6); guard openIcon() else { shot("no-icon"); XCTFail("no icon on the Home Screen"); return }
+    XCTAssertTrue(web.webViews.staticTexts["أنشئ حسابك"].waitForExistence(timeout: 240), "the installed copy did not open at its entrance"); rest(2); account(web); notNow(web, 10)
+    let page = web.webViews.firstMatch, bar = web.webViews.buttons["المكتبة"].firstMatch, arrow = web.webViews.buttons["رجوع"].firstMatch, play = web.webViews.buttons["تشغيل"].firstMatch
+    func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { web.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+    func box(_ e: XCUIElement) -> String { guard let r = place(e) else { return "gone" }; return "\(Int(r.minX)),\(Int(r.minY)) \(Int(r.width))x\(Int(r.height))" }
+    func look(_ what: String) { rest(2.5); notNow(web); tell("SIZE \(what): bar \(box(bar)), arrow \(box(arrow))"); shot(what.replacingOccurrences(of: " ", with: "-")) }
+    guard come(web, play, 400) else { shot("no-player"); XCTFail("the long piece does not open"); return }; rest(3)
+    look("player at first"); tell("two fingers apart on the notes"); page.pinch(withScale: 1.5, velocity: 1); look("player two fingers apart on the notes"); tell("two fingers together on the notes"); page.pinch(withScale: 0.5, velocity: -1); look("player two fingers together on the notes")
+    tell("one finger on the notes"); at(0.5, 0.6).press(forDuration: 0.05, thenDragTo: at(0.5, 0.3)); look("player one finger on the notes"); at(0.35, 0.45).doubleTap(); look("player two touches on the notes")
+    tell("it plays"); touch(web, play, 20); rest(5); page.pinch(withScale: 1.5, velocity: 1); look("player two fingers while it plays"); if let p = find(web, ["إيقاف مؤقت"], 10) { touch(web, p, 4) }; arrow.doubleTap(); rest(3); look("player two touches on the arrow"); tell("the end")
   }
 
   func testInstall() throws {
