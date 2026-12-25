@@ -582,6 +582,7 @@ const r=e.getBoundingClientRect();if(r.width>1&&r.height>1&&(!a||a[0]==='lost'||
 for(const i of document.querySelectorAll('input,select,textarea'))if(!/^(range|checkbox|radio|file)$/.test(i.type)&&i.getClientRects().length&&parseFloat(getComputedStyle(i).fontSize)<16)bad.push('small letters in '+name(i));return bad.slice(0,6)}"""
 def size():
     'في التطبيق المثبت تبقى الصفحة على حجمها، والإصبعان يكبّران النوتة والصورة'
+    if BROWSER != 'chromium': return 'لا يُجرَّب هنا: هذا المتصفح لا يقبل أصابع من الاختبار. يُجرَّب في Chromium وعلى الآيفون المحاكى'
     SCALE = '()=>Math.round(visualViewport.scale*100)/100'; TALL = "()=>Math.round(document.querySelector('.score svg').getBoundingClientRect().height)"
     REACH = "()=>{const v=visualViewport;return ['main .head button[aria-label=\"رجوع\"]','.navi button:last-child'].map(q=>document.querySelector(q)).filter(e=>e&&e.getClientRects().length).map(e=>{const r=e.getBoundingClientRect(),x=(r.x+r.width/2-v.offsetLeft)*v.scale,y=(r.y+r.height/2-v.offsetTop)*v.scale;return x>0&&x<428&&y>0&&y<926})}"
     ph = Phone(claude=False, w=428, h=926); pg = ph.pg; pg.add_init_script("Object.defineProperty(navigator,'standalone',{value:true});window.__gestures=0;(()=>{const o=Document.prototype.addEventListener;document.addEventListener=function(k,...a){if(/^gesture/.test(k))window.__gestures++;return o.call(this,k,...a)}})()"); sheet(ph); pid = stored(pg, 'pieces')[0]['id']; f, _ = take('size', TXT, 90, {'wrong': {'14': 2}}); a = grade(ph, f)[0]; did = stored(pg, 'drills')[0]['id']; n = 0

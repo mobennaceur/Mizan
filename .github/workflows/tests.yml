@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15-intel, browser: webkit, tests: practice size leaving }
+          - { os: macos-15-intel, browser: webkit, tests: practice leaving }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env: { MIZAN_BROWSER: "${{ matrix.browser }}" }
