@@ -127,6 +127,19 @@ final class Install: XCTestCase {
     tell("it plays"); touch(web, play, 20); rest(5); page.pinch(withScale: 1.5, velocity: 1); look("player two fingers while it plays"); if let p = find(web, ["إيقاف مؤقت"], 10) { touch(web, p, 4) }; arrow.doubleTap(); rest(3); look("player two touches on the arrow"); tell("the end")
   }
 
+  /// Only in the trial: two fingers on the notes of the installed copy, on a machine that is too slow to read a page out to the test. The page makes its account and opens the long piece by itself;
+  /// the test only touches the screen, and the page writes down what became of the notes and of its own size.
+  func testBlind() throws {
+    continueAfterFailure = true; let f = DateFormatter(); f.dateFormat = "HH:mm:ss"; f.timeZone = TimeZone(identifier: "UTC"); func tell(_ s: String) { say(f.string(from: Date()) + " " + s) }
+    open(""); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 240), "the steps are not on the first page"); rest(2); closeTip(); let words = quoted()
+    guard let add = follow(words, "en", "") else { return }; add.tap(); rest(8); guard openIcon() else { shot("no-icon"); XCTFail("no icon on the Home Screen"); return }
+    func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { web.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+    tell("the page is left to itself"); rest(100); shot("after-100"); if let b = find(home, ["Not Now"], 2) ?? find(web, ["Not Now"], 2) { b.tap() }; rest(80); shot("notes-at-first")
+    tell("two fingers apart"); web.pinch(withScale: 1.5, velocity: 1); rest(6); shot("notes-two-fingers-apart"); tell("two fingers together"); web.pinch(withScale: 0.5, velocity: -1); rest(6); shot("notes-two-fingers-together")
+    tell("one finger"); at(0.5, 0.6).press(forDuration: 0.05, thenDragTo: at(0.5, 0.35)); rest(4); shot("notes-one-finger"); tell("two quick touches"); at(0.35, 0.45).doubleTap(); rest(4); shot("notes-two-touches")
+    tell("two quick touches on the arrow"); at(0.92, 0.075).doubleTap(); rest(5); shot("after-the-arrow"); tell("the end")
+  }
+
   func testInstall() throws {
     continueAfterFailure = true
     open(""); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 150), "the steps are not on the first page"); rest(2); closeTip(); shot("safari"); let words = quoted()
