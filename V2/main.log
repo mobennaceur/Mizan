@@ -1,0 +1,2076 @@
+Command line invocation:
+    /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/xcodebuild test -project test/ios/safari/Safari.xcodeproj -scheme Safari -destination id=84580152-07FE-46A4-9F6A-F9B165C1FE69 -derivedDataPath build/saf -resultBundlePath build/main.xcresult "-only-testing:SafariTests/Install/testInstall" CODE_SIGN_IDENTITY=-
+
+Build settings from command line:
+    CODE_SIGN_IDENTITY = -
+
+Writing result bundle at path:
+	/Users/runner/work/Mizan/Mizan/build/main.xcresult
+
+note: Using codesigning identity override: -
+ComputePackagePrebuildTargetDependencyGraph
+
+Prepare packages
+
+CreateBuildRequest
+
+SendProjectDescription
+
+CreateBuildOperation
+
+ComputeTargetDependencyGraph
+note: Building targets in dependency order
+note: Target dependency graph (1 target)
+    Target 'SafariTests' in project 'Safari' (no dependencies)
+
+GatherProvisioningInputs
+
+CreateBuildDescription
+
+ExecuteExternalTool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc --version
+
+ExecuteExternalTool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -isysroot /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -x c -c /dev/null
+
+ExecuteExternalTool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld -version_details
+
+Build description signature: 4923ff77ad04fa254313fa82893fb0ea
+Build description path: /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/XCBuildData/4923ff77ad04fa254313fa82893fb0ea.xcbuilddata
+CreateBuildDirectory /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari/Safari.xcodeproj
+    builtin-create-build-directory /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex
+
+ClangStatCache /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk /Users/runner/work/Mizan/Mizan/build/saf/SDKStatCaches.noindex/iphonesimulator26.2-23C57-dc75598d0054f22ec865fa860f139d72e244bd9a5feaf902f95f61bf06266e52.sdkstatcache
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari/Safari.xcodeproj
+    /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -o /Users/runner/work/Mizan/Mizan/build/saf/SDKStatCaches.noindex/iphonesimulator26.2-23C57-dc75598d0054f22ec865fa860f139d72e244bd9a5feaf902f95f61bf06266e52.sdkstatcache
+
+CreateBuildDirectory /Users/runner/work/Mizan/Mizan/build/saf/Build/Products
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari/Safari.xcodeproj
+    builtin-create-build-directory /Users/runner/work/Mizan/Mizan/build/saf/Build/Products
+
+CreateBuildDirectory /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari/Safari.xcodeproj
+    builtin-create-build-directory /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+
+CreateBuildDirectory /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/ExplicitPrecompiledModules
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari/Safari.xcodeproj
+    builtin-create-build-directory /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/ExplicitPrecompiledModules
+
+WriteAuxiliaryFile /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/Safari-e728ce87cc9637f1556f924c0dc0eb88-VFS-iphonesimulator/all-product-headers.yaml
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari/Safari.xcodeproj
+    write-file /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/Safari-e728ce87cc9637f1556f924c0dc0eb88-VFS-iphonesimulator/all-product-headers.yaml
+
+CreateBuildDirectory /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari/Safari.xcodeproj
+    builtin-create-build-directory /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator
+
+CreateBuildDirectory /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari/Safari.xcodeproj
+    builtin-create-build-directory /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator
+
+WriteAuxiliaryFile /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/empty-SafariTests.plist (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    write-file /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/empty-SafariTests.plist
+
+WriteAuxiliaryFile /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests.hmap (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    write-file /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests.hmap
+
+WriteAuxiliaryFile /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests.DependencyStaticMetadataFileList (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    write-file /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests.DependencyStaticMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests.DependencyMetadataFileList (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    write-file /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests.DependencyMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-project-headers.hmap (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    write-file /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-project-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-own-target-headers.hmap (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    write-file /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-own-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-generated-files.hmap (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    write-file /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-generated-files.hmap
+
+WriteAuxiliaryFile /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-all-target-headers.hmap (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    write-file /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-all-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-all-non-framework-target-headers.hmap (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    write-file /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-all-non-framework-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/ProductTypeInfoPlistAdditions.plist (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    write-file /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/ProductTypeInfoPlistAdditions.plist
+
+WriteAuxiliaryFile /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests_const_extract_protocols.json (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    write-file /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests_const_extract_protocols.json
+
+WriteAuxiliaryFile /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.SwiftFileList (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    write-file /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.SwiftFileList
+
+WriteAuxiliaryFile /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.SwiftConstValuesFileList (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    write-file /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.SwiftConstValuesFileList
+
+WriteAuxiliaryFile /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.LinkFileList (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    write-file /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.LinkFileList
+
+WriteAuxiliaryFile /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests-OutputFileMap.json (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    write-file /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests-OutputFileMap.json
+
+WriteAuxiliaryFile /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/DerivedSources/Entitlements-Simulated.plist (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    write-file /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/DerivedSources/Entitlements-Simulated.plist
+
+MkDir /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    /bin/mkdir -p /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest
+
+ProcessProductPackaging "" /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests.xctest-Simulated.xcent (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    
+    Entitlements:
+    
+    {
+    "application-identifier" = "FAKETEAMID.tn.mizan.oud.safaritests.xctrunner";
+    "keychain-access-groups" =     (
+        "FAKETEAMID.tn.mizan.oud.safaritests.xctrunner"
+    );
+}
+    
+    builtin-productPackagingUtility -entitlements -format xml -o /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests.xctest-Simulated.xcent
+
+ProcessProductPackagingDER /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests.xctest-Simulated.xcent /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests.xctest-Simulated.xcent.der (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    /usr/bin/derq query -f xml -i /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests.xctest-Simulated.xcent -o /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests.xctest-Simulated.xcent.der --raw
+
+ProcessInfoPlistFile /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest/Info.plist /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/empty-SafariTests.plist (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    builtin-infoPlistUtility /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/empty-SafariTests.plist -producttype com.apple.product-type.bundle.ui-testing -expandbuildsettings -format binary -platform iphonesimulator -additionalcontentfile /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/ProductTypeInfoPlistAdditions.plist -o /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest/Info.plist
+
+SwiftDriver SafariTests normal x86_64 com.apple.xcode.tools.swift.compiler (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    builtin-SwiftDriver -- /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name SafariTests -Onone -enforce-exclusivity\=checked @/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.SwiftFileList -module-alias Testing\=_Testing_Unavailable -plugin-path /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -target x86_64-apple-ios18.0-simulator -g -module-cache-path /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex -Xfrontend -serialize-debugging-options -index-store-path /Users/runner/work/Mizan/Mizan/build/saf/Index.noindex/DataStore -swift-version 5 -I /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator -F /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk/Developer/Library/Frameworks -parse-as-library -c -j4 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/Mizan/Mizan/build/saf/SDKStatCaches.noindex/iphonesimulator26.2-23C57-dc75598d0054f22ec865fa860f139d72e244bd9a5feaf902f95f61bf06266e52.sdkstatcache -output-file-map /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-generated-files.hmap -Xcc -I/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-own-target-headers.hmap -Xcc -I/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-project-headers.hmap -Xcc -I/Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/DerivedSources-normal/x86_64 -Xcc -I/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/DerivedSources/x86_64 -Xcc -I/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/DerivedSources -emit-objc-header -emit-objc-header-path /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests-Swift.h -working-directory /Users/runner/work/Mizan/Mizan/test/ios/safari -experimental-emit-module-separately -disable-cmo
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/SwiftShims-6UJ6BSUR1B6A6NAJ3EN6IAJXH.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/_SwiftConcurrencyShims-2NBZL8BHAAWNGFYDNQ9H5MV6S.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/DeveloperToolsSupport-1Z1U55K7QDM5VU3T8B6DIKZK2.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/_Builtin_float-YTTWT1XTSHJFP4JG28UH0DA3.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/_Builtin_stdbool-13D36EVO5FCTJEPCG1KJYF5QO.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/_AvailabilityInternal-EHE6U2KPMTSFUY8HA8B39BOKI.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/_Builtin_stddef-E5MS1VP4UKSQNVLDWN2KD5BJO.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/ptrcheck-A4UVQFNR6FPLXIXS9OBP3NLAD.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/_Builtin_stdarg-3YD7E2EX03TSM5A2R70L2KV5K.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/ptrauth-7MOL712F2GO3Q1JMFKFGIDD5C.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/_DarwinFoundation1-4UHPFWEMAHY099DV6VQDD5QOT.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/_Builtin_limits-6KTKVSRABQUMJOD16LPLCR9WI.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/_DarwinFoundation2-2IRQKNCCOYH8TX0EY5V6WB1SA.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/sys_types-5ETFOL2140XSRXEYCS59KQL8E.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/_Builtin_stdint-3321NRA2482MJH50YJHBE7M8G.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/_DarwinFoundation3-5WV8O2QTE95GLL1X538I3NTUF.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/_Builtin_stdatomic-DDETVOEFNG6W9UA3BIJSKMTJQ.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/_Builtin_inttypes-4DUDHGWIQCBLWN9SSCR85QDF7.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/Darwin-F4Y84I66RM3KFTRE0ZAEE5SXN.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/ObjectiveC-DYOKVZMRNQB5GMOOQH3VFZFAG.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/MachO-8JIZ2ANSUH1N20D7N4Y61OHLV.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/os_object-6MRBOJRKNPTFY83ESN9F5ZVSD.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/os_workgroup-8QCIA69VZTWZMKUOKUA67XNJ0.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/Dispatch-AHTSDB3LPJGOAHP7028LNZYS3.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/XPC-D47221FMMG7XI6F4BFA1UQ8WK.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/CoreFoundation-4F2ANX1TIKQ2HZFHS96B7LOAP.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/os-6ELHMLUB27OKYCPJZ5DC2WVIN.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/CFNetwork-1I863DX13L1D457DBKZSTK0FB.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/CoreGraphics-DTT4R3E3POH8T6BNO6VFIOZO9.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/Security-1PAHG20LBXNX47K4WTBXY2JRD.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/ImageIO-7UQAO8UB9O93FBBPVH0YHC5SL.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/CoreText-YZJ6RK5EQ1OQYP0GVDJWGQVC.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/Foundation-D2RYM3ENMEA3OV41U4YQMKPIA.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/IOSurface-2F5QB5SGIKIWOI26HAWIZTR9F.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/Symbols-10SHEG7EPLWXY2HR4T556L0W6.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/Accessibility-3OK1FQ8J7G5359E45U136QDVZ.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/UniformTypeIdentifiers-CJ9LGWEZD8TZBCMULBSI5YGFM.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/OpenGLES-8LBSLAVHANBXFPILG1SULIDUA.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/DataDetection-D3N5LZX2HTRHMUET3JSF07DT9.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/OSLog-F2F4PG9TSZ9Q2P7DCB6DG7P0Z.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/UIUtilities-75NJEXRNAZ35JMB2TCNFA269R.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/CoreTransferable-6OA534IIWZ7DGN8Z02ZW6OO94.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/FileProvider-V9FZTBWSYM30EE849UG8RZV6.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/UserNotifications-79Q16MMIXZ0919MZ3KIONJ5YD.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/Metal-XSDKBLY7GJIAGTRFQPFL90E4.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/CoreVideo-51QCMKKRRQEWJM8KMGOEX4JHQ.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/CoreImage-9QETTAEIGDSVRNRIGKZ5HCFOT.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/QuartzCore-5E1AGMUOW5J3MT0HB32Q1MSR6.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/SwiftUICore-89VAB4MQSMC524YE1KIAHICE7.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/UIKit-20EZ0K2W5ERK8AEDY0SWQKUE2.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCUIAutomation-BNTN1I2VYVLG8K4M50EOGZTY8.pcm
+
+SwiftExplicitDependencyCompileModuleFromInterface x86_64 /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCUIAutomation-3DCDLCSVLRZEO.swiftmodule
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCTest-6KHVF14XJBHK1PY44KC32FIVE.pcm
+
+SwiftExplicitDependencyCompileModuleFromInterface x86_64 /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCTest-3AYWJM9XF4RFD.swiftmodule
+
+SwiftEmitModule normal x86_64 Emitting\ module\ for\ SafariTests (in target 'SafariTests' from project 'Safari')
+
+SwiftCompile normal x86_64 /Users/runner/work/Mizan/Mizan/test/ios/safari/Install.swift (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    
+
+SwiftCompile normal x86_64 Compiling\ Install.swift /Users/runner/work/Mizan/Mizan/test/ios/safari/Install.swift (in target 'SafariTests' from project 'Safari')
+SwiftCompile normal x86_64 /Users/runner/work/Mizan/Mizan/test/ios/safari/Install.swift (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    
+
+SwiftDriverJobDiscovery normal x86_64 Emitting module for SafariTests (in target 'SafariTests' from project 'Safari')
+
+SwiftDriver\ Compilation\ Requirements SafariTests normal x86_64 com.apple.xcode.tools.swift.compiler (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    builtin-Swift-Compilation-Requirements -- /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name SafariTests -Onone -enforce-exclusivity\=checked @/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.SwiftFileList -module-alias Testing\=_Testing_Unavailable -plugin-path /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -target x86_64-apple-ios18.0-simulator -g -module-cache-path /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex -Xfrontend -serialize-debugging-options -index-store-path /Users/runner/work/Mizan/Mizan/build/saf/Index.noindex/DataStore -swift-version 5 -I /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator -F /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk/Developer/Library/Frameworks -parse-as-library -c -j4 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/Mizan/Mizan/build/saf/SDKStatCaches.noindex/iphonesimulator26.2-23C57-dc75598d0054f22ec865fa860f139d72e244bd9a5feaf902f95f61bf06266e52.sdkstatcache -output-file-map /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-generated-files.hmap -Xcc -I/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-own-target-headers.hmap -Xcc -I/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-project-headers.hmap -Xcc -I/Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/DerivedSources-normal/x86_64 -Xcc -I/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/DerivedSources/x86_64 -Xcc -I/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/DerivedSources -emit-objc-header -emit-objc-header-path /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests-Swift.h -working-directory /Users/runner/work/Mizan/Mizan/test/ios/safari -experimental-emit-module-separately -disable-cmo
+
+SwiftMergeGeneratedHeaders /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/DerivedSources/SafariTests-Swift.h /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests-Swift.h (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    builtin-swiftHeaderTool -arch x86_64 /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests-Swift.h -o /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/DerivedSources/SafariTests-Swift.h
+
+Copy /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests.swiftmodule/x86_64-apple-ios-simulator.swiftmodule /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.swiftmodule (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks -rename /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.swiftmodule /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests.swiftmodule/x86_64-apple-ios-simulator.swiftmodule
+
+Copy /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests.swiftmodule/x86_64-apple-ios-simulator.swiftdoc /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.swiftdoc (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks -rename /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.swiftdoc /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests.swiftmodule/x86_64-apple-ios-simulator.swiftdoc
+
+Copy /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests.swiftmodule/x86_64-apple-ios-simulator.abi.json /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.abi.json (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks -rename /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.abi.json /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests.swiftmodule/x86_64-apple-ios-simulator.abi.json
+
+Copy /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests.swiftmodule/Project/x86_64-apple-ios-simulator.swiftsourceinfo /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.swiftsourceinfo (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks -rename /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.swiftsourceinfo /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests.swiftmodule/Project/x86_64-apple-ios-simulator.swiftsourceinfo
+
+SwiftDriverJobDiscovery normal x86_64 Compiling Install.swift (in target 'SafariTests' from project 'Safari')
+
+SwiftDriver\ Compilation SafariTests normal x86_64 com.apple.xcode.tools.swift.compiler (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    builtin-Swift-Compilation -- /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name SafariTests -Onone -enforce-exclusivity\=checked @/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.SwiftFileList -module-alias Testing\=_Testing_Unavailable -plugin-path /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -target x86_64-apple-ios18.0-simulator -g -module-cache-path /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex -Xfrontend -serialize-debugging-options -index-store-path /Users/runner/work/Mizan/Mizan/build/saf/Index.noindex/DataStore -swift-version 5 -I /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator -F /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk/Developer/Library/Frameworks -parse-as-library -c -j4 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/Mizan/Mizan/build/saf/SDKStatCaches.noindex/iphonesimulator26.2-23C57-dc75598d0054f22ec865fa860f139d72e244bd9a5feaf902f95f61bf06266e52.sdkstatcache -output-file-map /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/Mizan/Mizan/build/saf/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-generated-files.hmap -Xcc -I/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-own-target-headers.hmap -Xcc -I/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests-project-headers.hmap -Xcc -I/Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/DerivedSources-normal/x86_64 -Xcc -I/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/DerivedSources/x86_64 -Xcc -I/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/DerivedSources -emit-objc-header -emit-objc-header-path /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests-Swift.h -working-directory /Users/runner/work/Mizan/Mizan/test/ios/safari -experimental-emit-module-separately -disable-cmo
+
+Ld /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest/SafariTests normal (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target x86_64-apple-ios18.0-simulator -bundle -isysroot /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -Os -L/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -L/Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator -L/Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -F/Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator -iframework /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -iframework /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk/Developer/Library/Frameworks -filelist /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.LinkFileList -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker @loader_path/Frameworks -dead_strip -Xlinker -object_path_lto -Xlinker /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests_lto.o -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphonesimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.swiftmodule @/Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests-linker-args.resp -Xlinker -needed_framework -Xlinker XCTest -framework XCTest -Xlinker -needed-lXCTestSwiftSupport -lXCTestSwiftSupport -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests.xctest-Simulated.xcent -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests.xctest-Simulated.xcent.der -Xlinker -no_adhoc_codesign -o /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest/SafariTests
+
+GenerateDSYMFile /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest.dSYM /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest/SafariTests (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/dsymutil /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest/SafariTests -o /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest.dSYM
+
+ExtractAppIntentsMetadata (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /Users/runner/Library/Developer/DVTDownloads/MetalToolchain/mounts/058e1b31129b642e40598a87b55aa54b2a29e538/Metal.xctoolchain --module-name SafariTests --sdk-root /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk --xcode-version 17C529 --platform-family iOS --deployment-target 18.0 --bundle-identifier tn.mizan.oud.safaritests --output /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest --target-triple x86_64-apple-ios18.0-simulator --binary-file /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest/SafariTests --dependency-file /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests_dependency_info.dat --stringsdata-file /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.SwiftFileList --metadata-file-list /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/Objects-normal/x86_64/SafariTests.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
+2026-12-26 20:54:03.421 appintentsmetadataprocessor[12225:38327] Starting appintentsmetadataprocessor export
+2026-12-26 20:54:03.431 appintentsmetadataprocessor[12225:38327] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+
+CopySwiftLibs /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    builtin-swiftStdLibTool --copy --verbose --sign - --scan-executable /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest/SafariTests --scan-folder /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest/Frameworks --scan-folder /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest/PlugIns --scan-folder /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest/SystemExtensions --scan-folder /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest/Extensions --platform iphonesimulator --toolchain /Users/runner/Library/Developer/DVTDownloads/MetalToolchain/mounts/058e1b31129b642e40598a87b55aa54b2a29e538/Metal.xctoolchain --toolchain /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest/Frameworks --strip-bitcode --scan-executable /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib --strip-bitcode-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os
+
+AppIntentsSSUTraining (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsnltrainingprocessor --infoplist-path /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest/Info.plist --temp-dir-path /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/ssu --bundle-id tn.mizan.oud.safaritests --product-path /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest --extracted-metadata-path /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest/Metadata.appintents --metadata-file-list /Users/runner/work/Mizan/Mizan/build/saf/Build/Intermediates.noindex/Safari.build/Debug-iphonesimulator/SafariTests.build/SafariTests.DependencyMetadataFileList --archive-ssu-assets
+2026-12-26 20:54:03.507 appintentsnltrainingprocessor[12232:38350] Parsing options for appintentsnltrainingprocessor
+2026-12-26 20:54:03.511 appintentsnltrainingprocessor[12232:38350] No AppShortcuts found - Skipping.
+
+MkDir /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    /bin/mkdir -p /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app
+
+CopyPlistFile /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/Info.plist /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/Info.plist (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    builtin-copyPlist --validate --convert xml1 --macro-expansion WRAPPEDPRODUCTNAME SafariTests-Runner --macro-expansion WRAPPEDPRODUCTBUNDLEIDENTIFIER tn.mizan.oud.safaritests.xctrunner --macro-expansion TESTPRODUCTNAME SafariTests --macro-expansion TESTPRODUCTBUNDLEIDENTIFIER tn.mizan.oud.safaritests --copy-value UIDeviceFamily /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest/Info.plist --outdir /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app -- /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/Info.plist
+
+CopyAndPreserveArchs /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/SafariTests-Runner (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/lipo /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/XCTRunner -output /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/SafariTests-Runner -extract x86_64
+
+Copy /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PkgInfo /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/PkgInfo (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/PkgInfo /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app
+
+Copy /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/Frameworks/libXCTestSwiftSupport.dylib /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/Frameworks
+warning: not stripping binary because it is signed: /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib (in target 'SafariTests' from project 'Safari')
+
+Copy /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/Frameworks/XCUnit.framework /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCUnit.framework (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCUnit.framework /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/Frameworks
+warning: not stripping binary because it is signed: /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCUnit.framework/XCUnit (in target 'SafariTests' from project 'Safari')
+
+Copy /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/Frameworks/XCUIAutomation.framework /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCUIAutomation.framework (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCUIAutomation.framework /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/Frameworks
+warning: not stripping binary because it is signed: /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCUIAutomation.framework/XCUIAutomation (in target 'SafariTests' from project 'Safari')
+
+Copy /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/Frameworks/XCTestSupport.framework /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestSupport.framework (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestSupport.framework /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/Frameworks
+warning: not stripping binary because it is signed: /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestSupport.framework/XCTestSupport (in target 'SafariTests' from project 'Safari')
+
+Copy /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/Frameworks/XCTestCore.framework /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestCore.framework (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestCore.framework /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/Frameworks
+warning: not stripping binary because it is signed: /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestCore.framework/XCTestCore (in target 'SafariTests' from project 'Safari')
+
+Copy /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/Frameworks/XCTest.framework /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCTest.framework (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCTest.framework /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/Frameworks
+warning: not stripping binary because it is signed: /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCTest.framework/XCTest (in target 'SafariTests' from project 'Safari')
+
+Copy /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/Frameworks/XCTAutomationSupport.framework /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTAutomationSupport.framework (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTAutomationSupport.framework /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/Frameworks
+warning: not stripping binary because it is signed: /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTAutomationSupport.framework/XCTAutomationSupport (in target 'SafariTests' from project 'Safari')
+
+Copy /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/Frameworks/Testing.framework /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/Testing.framework (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/Testing.framework /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/Frameworks
+warning: not stripping binary because it is signed: /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/Testing.framework/Testing (in target 'SafariTests' from project 'Safari')
+
+CodeSign /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest
+
+CodeSign /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app
+/Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app: replacing existing signature
+
+RegisterExecutionPolicyException /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    builtin-RegisterExecutionPolicyException /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest
+
+Touch /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest (in target 'SafariTests' from project 'Safari')
+    cd /Users/runner/work/Mizan/Mizan/test/ios/safari
+    /usr/bin/touch -c /Users/runner/work/Mizan/Mizan/build/saf/Build/Products/Debug-iphonesimulator/SafariTests-Runner.app/PlugIns/SafariTests.xctest
+
+warning: Traditional headermap style is no longer supported; please migrate to using separate headermaps and set 'ALWAYS_SEARCH_USER_PATHS' to NO. (in target 'SafariTests' from project 'Safari')
+2026-12-26 20:55:02.014036+0000 SafariTests-Runner[13102:41021] [Default] Running tests...
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'Selected tests' started at 2026-12-26 20:55:19.725.
+Test Suite 'SafariTests.xctest' started at 2026-12-26 20:55:19.727.
+Test Suite 'Install' started at 2026-12-26 20:55:19.728.
+Test Case '-[SafariTests.Install testInstall]' started.
+    t =     0.01s Start Test at 2026-12-26 20:55:19.734
+    t =    24.06s Set Up
+    t =    24.06s Open com.apple.mobilesafari
+    t =    24.07s     Launch com.apple.mobilesafari
+    t =    40.86s         Setting up automation session
+    t =    70.07s         Wait for com.apple.mobilesafari to idle
+    t =    96.04s Open com.apple.mobilesafari with URL http://localhost:8140/
+    t =    96.05s     Launch com.apple.mobilesafari
+    t =    96.12s         Setting up automation session
+    t =    96.13s         Wait for com.apple.mobilesafari to idle
+    t =    98.10s Waiting 150.0s for "ثبّت ميزان أولاً" StaticText to exist
+    t =    99.17s     Checking `Expect predicate `existsNoRetry == 1` for object "ثبّت ميزان أولاً" StaticText`
+    t =    99.17s         Checking existence of `"ثبّت ميزان أولاً" StaticText`
+    t =    99.96s         Capturing element debug description
+    t =   100.16s     Checking `Expect predicate `existsNoRetry == 1` for object "ثبّت ميزان أولاً" StaticText`
+    t =   100.16s         Checking existence of `"ثبّت ميزان أولاً" StaticText`
+    t =   100.59s         Capturing element debug description
+    t =   101.10s     Checking `Expect predicate `existsNoRetry == 1` for object "ثبّت ميزان أولاً" StaticText`
+    t =   101.10s         Checking existence of `"ثبّت ميزان أولاً" StaticText`
+    t =   101.84s         Capturing element debug description
+    t =   102.13s     Checking `Expect predicate `existsNoRetry == 1` for object "ثبّت ميزان أولاً" StaticText`
+    t =   102.13s         Checking existence of `"ثبّت ميزان أولاً" StaticText`
+    t =   102.33s         Capturing element debug description
+    t =   103.17s     Checking `Expect predicate `existsNoRetry == 1` for object "ثبّت ميزان أولاً" StaticText`
+    t =   103.17s         Checking existence of `"ثبّت ميزان أولاً" StaticText`
+    t =   103.36s         Capturing element debug description
+    t =   104.19s     Checking `Expect predicate `existsNoRetry == 1` for object "ثبّت ميزان أولاً" StaticText`
+    t =   104.19s         Checking existence of `"ثبّت ميزان أولاً" StaticText`
+    t =   104.62s         Capturing element debug description
+    t =   105.11s     Checking `Expect predicate `existsNoRetry == 1` for object "ثبّت ميزان أولاً" StaticText`
+    t =   105.12s         Checking existence of `"ثبّت ميزان أولاً" StaticText`
+    t =   105.31s         Capturing element debug description
+    t =   106.11s     Checking `Expect predicate `existsNoRetry == 1` for object "ثبّت ميزان أولاً" StaticText`
+    t =   106.11s         Checking existence of `"ثبّت ميزان أولاً" StaticText`
+    t =   107.62s         Capturing element debug description
+    t =   108.13s     Checking `Expect predicate `existsNoRetry == 1` for object "ثبّت ميزان أولاً" StaticText`
+    t =   108.13s         Checking existence of `"ثبّت ميزان أولاً" StaticText`
+    t =   108.56s         Capturing element debug description
+    t =   109.10s     Checking `Expect predicate `existsNoRetry == 1` for object "ثبّت ميزان أولاً" StaticText`
+    t =   109.10s         Checking existence of `"ثبّت ميزان أولاً" StaticText`
+    t =   109.20s         Capturing element debug description
+    t =   110.14s     Checking `Expect predicate `existsNoRetry == 1` for object "ثبّت ميزان أولاً" StaticText`
+    t =   110.14s         Checking existence of `"ثبّت ميزان أولاً" StaticText`
+    t =   111.02s         Capturing element debug description
+    t =   111.12s     Checking `Expect predicate `existsNoRetry == 1` for object "ثبّت ميزان أولاً" StaticText`
+    t =   111.12s         Checking existence of `"ثبّت ميزان أولاً" StaticText`
+    t =   111.24s         Capturing element debug description
+    t =   112.16s     Checking `Expect predicate `existsNoRetry == 1` for object "ثبّت ميزان أولاً" StaticText`
+    t =   112.46s         Checking existence of `"ثبّت ميزان أولاً" StaticText`
+    t =   112.58s         Capturing element debug description
+    t =   113.10s     Checking `Expect predicate `existsNoRetry == 1` for object "ثبّت ميزان أولاً" StaticText`
+    t =   113.10s         Checking existence of `"ثبّت ميزان أولاً" StaticText`
+    t =   113.47s         Capturing element debug description
+    t =   114.11s     Checking `Expect predicate `existsNoRetry == 1` for object "ثبّت ميزان أولاً" StaticText`
+    t =   114.11s         Checking existence of `"ثبّت ميزان أولاً" StaticText`
+    t =   115.32s         Capturing element debug description
+    t =   116.19s     Checking `Expect predicate `existsNoRetry == 1` for object "ثبّت ميزان أولاً" StaticText`
+    t =   116.19s         Checking existence of `"ثبّت ميزان أولاً" StaticText`
+    t =   118.59s Get all elements bound by index for: Elements matching predicate 'identifier == "xmark.circle.fill" OR label == "xmark.circle.fill"'
+    t =   119.16s Get all elements bound by index for: Elements matching predicate 'identifier == "xmark.circle.fill" OR label == "xmark.circle.fill"'
+    t =   119.81s Get all elements bound by index for: Elements matching predicate 'identifier == "xmark.circle.fill" OR label == "xmark.circle.fill"'
+    t =   120.40s Get all elements bound by index for: Elements matching predicate 'identifier == "xmark.circle.fill" OR label == "xmark.circle.fill"'
+    t =   120.95s Get all elements bound by index for: Elements matching predicate 'identifier == "xmark.circle.fill" OR label == "xmark.circle.fill"'
+    t =   121.65s Get all elements bound by index for: Elements matching predicate 'identifier == "xmark.circle.fill" OR label == "xmark.circle.fill"'
+    t =   122.33s Get all elements bound by index for: Elements matching predicate 'identifier == "xmark.circle.fill" OR label == "xmark.circle.fill"'
+    t =   124.69s Added attachment named '01-safari'
+    t =   124.70s Get all elements bound by index for: Descendants matching type StaticText
+    t =   124.90s Find the StaticText (Element at index 0)
+    t =   125.04s Find the StaticText (Element at index 1)
+    t =   125.17s Find the StaticText (Element at index 2)
+    t =   125.40s Find the StaticText (Element at index 3)
+    t =   125.60s Find the StaticText (Element at index 4)
+    t =   125.80s Find the StaticText (Element at index 5)
+    t =   126.00s Find the StaticText (Element at index 6)
+    t =   126.16s Find the StaticText (Element at index 7)
+    t =   126.29s Find the StaticText (Element at index 8)
+    t =   126.55s Find the StaticText (Element at index 9)
+    t =   126.75s Find the StaticText (Element at index 10)
+    t =   126.93s Find the StaticText (Element at index 11)
+    t =   127.18s Find the StaticText (Element at index 12)
+    t =   127.71s Find the StaticText (Element at index 13)
+    t =   128.17s Find the StaticText (Element at index 14)
+    t =   128.42s Find the Application 'com.apple.mobilesafari'
+    t =   128.73s Find the Application 'com.apple.mobilesafari'
+    t =   133.17s Tap Application 'com.apple.mobilesafari'[0.00, 0.00] -> (344.0, 816.0)
+    t =   133.18s     Wait for com.apple.mobilesafari to idle
+    t =   133.27s     Find the Application 'com.apple.mobilesafari'
+    t =   133.56s     Check for interrupting elements affecting "Safari" Application
+    t =   133.71s     Synthesize event
+    t =   133.72s         Find the Application 'com.apple.mobilesafari'
+    t =   133.83s         Find the Application 'com.apple.mobilesafari'
+    t =   133.94s         Find the Application 'com.apple.mobilesafari'
+    t =   135.09s     Wait for com.apple.mobilesafari to idle
+    t =   143.40s Added attachment named '02-en-dots'
+    t =   143.40s Waiting 10.0s for "Share" Button to exist
+    t =   144.45s     Checking `Expect predicate `existsNoRetry == 1` for object "Share" Button`
+    t =   144.45s         Checking existence of `"Share" Button`
+    t =   144.71s Tap "Share" Button
+    t =   144.71s     Wait for com.apple.mobilesafari to idle
+    t =   144.72s     Find the "Share" Button
+    t =   145.18s     Check for interrupting elements affecting "Share" Button
+    t =   145.47s     Synthesize event
+    t =   145.83s     Wait for com.apple.mobilesafari to idle
+    t =   155.41s Added attachment named '03-en-share'
+    t =   155.41s Waiting 45.0s for "Add to Home Screen" Cell to exist
+    t =   156.43s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   156.43s         Checking existence of `"Add to Home Screen" Cell`
+    t =   157.00s         Capturing element debug description
+    t =   157.42s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   157.42s         Checking existence of `"Add to Home Screen" Cell`
+    t =   162.12s         Capturing element debug description
+    t =   163.08s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   163.08s         Checking existence of `"Add to Home Screen" Cell`
+    t =   166.18s         Capturing element debug description
+    t =   166.63s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   166.63s         Checking existence of `"Add to Home Screen" Cell`
+    t =   168.73s         Capturing element debug description
+    t =   169.43s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   169.44s         Checking existence of `"Add to Home Screen" Cell`
+    t =   170.22s         Capturing element debug description
+    t =   170.50s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   170.50s         Checking existence of `"Add to Home Screen" Cell`
+    t =   170.98s         Capturing element debug description
+    t =   171.48s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   171.48s         Checking existence of `"Add to Home Screen" Cell`
+    t =   172.07s         Capturing element debug description
+    t =   172.47s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   172.47s         Checking existence of `"Add to Home Screen" Cell`
+    t =   172.95s         Capturing element debug description
+    t =   173.48s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   173.48s         Checking existence of `"Add to Home Screen" Cell`
+    t =   173.82s         Capturing element debug description
+    t =   174.43s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   174.43s         Checking existence of `"Add to Home Screen" Cell`
+    t =   174.79s         Capturing element debug description
+    t =   175.50s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   175.50s         Checking existence of `"Add to Home Screen" Cell`
+    t =   175.92s         Capturing element debug description
+    t =   176.43s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   176.43s         Checking existence of `"Add to Home Screen" Cell`
+    t =   176.99s         Capturing element debug description
+    t =   177.42s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   177.42s         Checking existence of `"Add to Home Screen" Cell`
+    t =   177.81s         Capturing element debug description
+    t =   178.43s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   178.43s         Checking existence of `"Add to Home Screen" Cell`
+    t =   178.88s         Capturing element debug description
+    t =   179.42s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   179.42s         Checking existence of `"Add to Home Screen" Cell`
+    t =   179.80s         Capturing element debug description
+    t =   180.43s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   180.43s         Checking existence of `"Add to Home Screen" Cell`
+    t =   180.72s         Capturing element debug description
+    t =   181.43s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   181.43s         Checking existence of `"Add to Home Screen" Cell`
+    t =   181.95s         Capturing element debug description
+    t =   182.43s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   182.43s         Checking existence of `"Add to Home Screen" Cell`
+    t =   182.72s         Capturing element debug description
+    t =   183.45s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   183.45s         Checking existence of `"Add to Home Screen" Cell`
+    t =   184.13s         Capturing element debug description
+    t =   184.43s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   184.43s         Checking existence of `"Add to Home Screen" Cell`
+    t =   184.85s         Capturing element debug description
+    t =   185.43s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   185.43s         Checking existence of `"Add to Home Screen" Cell`
+    t =   186.01s         Capturing element debug description
+    t =   186.42s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   186.42s         Checking existence of `"Add to Home Screen" Cell`
+    t =   186.81s         Capturing element debug description
+    t =   187.43s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   187.43s         Checking existence of `"Add to Home Screen" Cell`
+    t =   187.87s         Capturing element debug description
+    t =   188.50s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   188.50s         Checking existence of `"Add to Home Screen" Cell`
+    t =   188.87s         Capturing element debug description
+    t =   189.48s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   189.48s         Checking existence of `"Add to Home Screen" Cell`
+    t =   189.89s         Capturing element debug description
+    t =   190.42s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   190.42s         Checking existence of `"Add to Home Screen" Cell`
+    t =   191.00s         Capturing element debug description
+    t =   191.42s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   191.42s         Checking existence of `"Add to Home Screen" Cell`
+    t =   191.80s         Capturing element debug description
+    t =   192.42s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   192.42s         Checking existence of `"Add to Home Screen" Cell`
+    t =   192.76s         Capturing element debug description
+    t =   193.43s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   193.43s         Checking existence of `"Add to Home Screen" Cell`
+    t =   193.73s         Capturing element debug description
+    t =   194.45s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   194.45s         Checking existence of `"Add to Home Screen" Cell`
+    t =   194.85s         Capturing element debug description
+    t =   195.46s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   195.46s         Checking existence of `"Add to Home Screen" Cell`
+    t =   195.88s         Capturing element debug description
+    t =   196.50s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   196.50s         Checking existence of `"Add to Home Screen" Cell`
+    t =   197.04s         Capturing element debug description
+    t =   197.43s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   197.43s         Checking existence of `"Add to Home Screen" Cell`
+    t =   197.75s         Capturing element debug description
+    t =   198.46s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   198.46s         Checking existence of `"Add to Home Screen" Cell`
+    t =   198.75s         Capturing element debug description
+    t =   199.46s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   199.46s         Checking existence of `"Add to Home Screen" Cell`
+    t =   199.90s         Capturing element debug description
+    t =   200.42s     Checking `Expect predicate `existsNoRetry == 1` for object "Add to Home Screen" Cell`
+    t =   200.42s         Checking existence of `"Add to Home Screen" Cell`
+    t =   200.70s         Capturing element debug description
+    t =   200.71s     Checking existence of `"Add to Home Screen" Cell`
+    t =   201.17s Collecting debug information to assist test failure triage
+    t =   201.17s     Requesting snapshot of accessibility hierarchy for app with pid 14672
+    t =   201.95s Checking existence of `"Add to Home Screen" Cell`
+    t =   202.65s Press Application 'com.apple.mobilesafari'[0.50, 0.80] for 0.1 seconds, then drag to Application 'com.apple.mobilesafari'[0.50, 0.25] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =   202.65s     Wait for com.apple.mobilesafari to idle
+    t =   202.66s     Find the Application 'com.apple.mobilesafari'
+    t =   202.92s     Check for interrupting elements affecting "Safari" Application
+    t =   203.18s     Synthesize event
+    t =   203.21s         Find the Application 'com.apple.mobilesafari'
+    t =   203.41s         Find the Application 'com.apple.mobilesafari'
+    t =   203.62s         Find the Application 'com.apple.mobilesafari'
+    t =   203.81s         Find the Application 'com.apple.mobilesafari'
+    t =   204.02s         Find the Application 'com.apple.mobilesafari'
+    t =   205.49s     Wait for com.apple.mobilesafari to idle
+    t =   207.11s Checking existence of `"Add to Home Screen" Cell`
+    t =   207.72s Find the "Add to Home Screen" Cell
+    t =   208.27s Checking existence of `"actionGroupCell" Cell`
+    t =   208.89s Find the "actionGroupCell" Cell
+    t =   209.40s Checking existence of `"actionGroupCell" Cell`
+    t =   209.90s Find the "actionGroupCell" Cell
+    t =   210.37s Checking existence of `"actionGroupCell" Cell`
+    t =   210.80s Find the "actionGroupCell" Cell
+    t =   211.26s Checking existence of `"actionGroupCell" Cell`
+    t =   211.68s Find the "actionGroupCell" Cell
+    t =   212.10s Checking existence of `"actionGroupCell" Cell`
+    t =   212.45s Find the "actionGroupCell" Cell
+    t =   212.92s Checking existence of `"actionGroupCell" Cell`
+    t =   213.60s Find the "actionGroupCell" Cell
+    t =   215.25s Added attachment named '04-en-list'
+    t =   215.25s Checking existence of `"actionGroupCell" Cell`
+    t =   215.72s Find the "actionGroupCell" Cell
+    t =   216.15s Tap "actionGroupCell" Cell
+    t =   216.15s     Wait for com.apple.mobilesafari to idle
+    t =   216.16s     Find the "actionGroupCell" Cell
+    t =   216.70s     Check for interrupting elements affecting "actionGroupCell" Cell
+    t =   217.01s     Synthesize event
+    t =   217.37s     Wait for com.apple.mobilesafari to idle
+    t =   218.16s Checking existence of `"Add" Button`
+    t =   218.76s Find the "Add" Button
+    t =   219.43s Checking existence of `"Add" Button`
+    t =   219.59s Find the "Add" Button
+    t =   220.15s Checking existence of `"Add" Button`
+    t =   220.39s Find the "Add" Button
+    t =   220.93s Checking existence of `"Add" Button`
+    t =   221.06s Find the "Add" Button
+    t =   221.60s Checking existence of `"Add" Button`
+    t =   221.92s Find the "Add" Button
+    t =   222.63s Checking existence of `"Add" Button`
+    t =   222.77s Find the "Add" Button
+    t =   223.31s Checking existence of `"Add" Button`
+    t =   223.45s Find the "Add" Button
+    t =   224.00s Checking existence of `"Add" Button`
+    t =   224.30s Find the "Add" Button
+    t =   233.21s Added attachment named '05-en-add'
+MIZAN en: the phone has the words of the steps: Share, Add to Home Screen, Add
+    t =   233.21s Tap "Add" Button
+    t =   233.21s     Wait for com.apple.mobilesafari to idle
+    t =   233.24s     Find the "Add" Button
+    t =   234.70s     Check for interrupting elements affecting "Add" Button
+    t =   235.47s     Synthesize event
+    t =   236.03s     Wait for com.apple.mobilesafari to idle
+    t =   246.97s Added attachment named '06-icon'
+    t =   246.98s Pressing Home button
+    t =   248.96s Find the "ميزان" Icon
+    t =   250.82s Find the "ميزان" Icon
+    t =   251.60s Find the "ميزان" Icon
+    t =   252.35s Find the "ميزان" Icon
+    t =   253.16s Find the "ميزان" Icon
+    t =   254.07s Find the "ميزان" Icon
+    t =   254.93s Find the "ميزان" Icon
+    t =   255.65s Find the "ميزان" Icon
+    t =   256.38s Find the "ميزان" Icon
+    t =   257.14s Find the "ميزان" Icon
+    t =   257.87s Find the "ميزان" Icon
+    t =   258.64s Find the "ميزان" Icon
+    t =   259.37s Find the "ميزان" Icon
+    t =   260.09s Find the "ميزان" Icon
+    t =   260.87s Find the "ميزان" Icon
+    t =   261.78s Pressing Home button
+    t =   263.75s Find the "ميزان" Icon
+    t =   264.54s Find the "ميزان" Icon
+    t =   265.43s Find the "ميزان" Icon
+    t =   266.22s Find the "ميزان" Icon
+    t =   267.00s Find the "ميزان" Icon
+    t =   267.88s Find the "ميزان" Icon
+    t =   268.77s Find the "ميزان" Icon
+    t =   269.60s Find the "ميزان" Icon
+    t =   272.72s Find the "ميزان" Icon
+    t =   273.80s Find the "ميزان" Icon
+    t =   274.95s Find the "ميزان" Icon
+    t =   276.05s Pressing Home button
+    t =   278.02s Swipe left Application 'com.apple.springboard'
+    t =   278.02s     Wait for com.apple.springboard to idle
+    t =   278.03s     Find the Application 'com.apple.springboard'
+    t =   287.04s     Check for interrupting elements affecting " " Application
+    t =   287.60s     Synthesize event
+    t =   288.10s     Wait for com.apple.springboard to idle
+    t =   302.18s Find the "ميزان" Icon
+    t =   303.20s Find the "ميزان" Icon
+    t =   303.77s Find the "ميزان" Icon
+    t =   304.47s Tap Application 'com.apple.springboard'[0.00, 0.00] -> (340.0, 233.8)
+    t =   304.47s     Wait for com.apple.springboard to idle
+    t =   304.49s     Find the Application 'com.apple.springboard'
+    t =   304.79s     Check for interrupting elements affecting " " Application
+    t =   305.05s     Synthesize event
+    t =   305.06s         Find the Application 'com.apple.springboard'
+    t =   305.32s         Find the Application 'com.apple.springboard'
+    t =   305.60s         Find the Application 'com.apple.springboard'
+    t =   311.16s     Wait for com.apple.springboard to idle
+    t =   314.78s Waiting 90.0s for "أنشئ حسابك" StaticText to exist
+    t =   315.80s     Checking `Expect predicate `existsNoRetry == 1` for object "أنشئ حسابك" StaticText`
+    t =   315.80s         Checking existence of `"أنشئ حسابك" StaticText`
+    t =   323.36s         Capturing element debug description
+    t =   323.86s     Checking `Expect predicate `existsNoRetry == 1` for object "أنشئ حسابك" StaticText`
+    t =   323.86s         Checking existence of `"أنشئ حسابك" StaticText`
+    t =   324.68s         Capturing element debug description
+    t =   324.78s     Checking `Expect predicate `existsNoRetry == 1` for object "أنشئ حسابك" StaticText`
+    t =   324.78s         Checking existence of `"أنشئ حسابك" StaticText`
+    t =   324.85s         Capturing element debug description
+    t =   325.83s     Checking `Expect predicate `existsNoRetry == 1` for object "أنشئ حسابك" StaticText`
+    t =   325.83s         Checking existence of `"أنشئ حسابك" StaticText`
+    t =   328.37s         Capturing element debug description
+    t =   328.79s     Checking `Expect predicate `existsNoRetry == 1` for object "أنشئ حسابك" StaticText`
+    t =   328.79s         Checking existence of `"أنشئ حسابك" StaticText`
+    t =   328.91s         Capturing element debug description
+    t =   329.78s     Checking `Expect predicate `existsNoRetry == 1` for object "أنشئ حسابك" StaticText`
+    t =   329.79s         Checking existence of `"أنشئ حسابك" StaticText`
+    t =   330.01s         Capturing element debug description
+    t =   330.83s     Checking `Expect predicate `existsNoRetry == 1` for object "أنشئ حسابك" StaticText`
+    t =   330.83s         Checking existence of `"أنشئ حسابك" StaticText`
+    t =   330.90s         Capturing element debug description
+    t =   331.86s     Checking `Expect predicate `existsNoRetry == 1` for object "أنشئ حسابك" StaticText`
+    t =   331.86s         Checking existence of `"أنشئ حسابك" StaticText`
+    t =   332.15s         Capturing element debug description
+    t =   332.78s     Checking `Expect predicate `existsNoRetry == 1` for object "أنشئ حسابك" StaticText`
+    t =   332.78s         Checking existence of `"أنشئ حسابك" StaticText`
+    t =   332.84s         Capturing element debug description
+    t =   333.85s     Checking `Expect predicate `existsNoRetry == 1` for object "أنشئ حسابك" StaticText`
+    t =   333.85s         Checking existence of `"أنشئ حسابك" StaticText`
+    t =   333.95s         Capturing element debug description
+    t =   334.85s     Checking `Expect predicate `existsNoRetry == 1` for object "أنشئ حسابك" StaticText`
+    t =   334.85s         Checking existence of `"أنشئ حسابك" StaticText`
+    t =   334.97s         Capturing element debug description
+    t =   335.81s     Checking `Expect predicate `existsNoRetry == 1` for object "أنشئ حسابك" StaticText`
+    t =   335.81s         Checking existence of `"أنشئ حسابك" StaticText`
+    t =   336.33s         Capturing element debug description
+    t =   336.85s     Checking `Expect predicate `existsNoRetry == 1` for object "أنشئ حسابك" StaticText`
+    t =   336.85s         Checking existence of `"أنشئ حسابك" StaticText`
+    t =   336.93s         Capturing element debug description
+    t =   337.86s     Checking `Expect predicate `existsNoRetry == 1` for object "أنشئ حسابك" StaticText`
+    t =   337.86s         Checking existence of `"أنشئ حسابك" StaticText`
+    t =   338.05s         Capturing element debug description
+    t =   338.78s     Checking `Expect predicate `existsNoRetry == 1` for object "أنشئ حسابك" StaticText`
+    t =   338.78s         Checking existence of `"أنشئ حسابك" StaticText`
+    t =   339.09s         Capturing element debug description
+    t =   339.83s     Checking `Expect predicate `existsNoRetry == 1` for object "أنشئ حسابك" StaticText`
+    t =   339.83s         Checking existence of `"أنشئ حسابك" StaticText`
+    t =   340.07s         Capturing element debug description
+    t =   340.78s     Checking `Expect predicate `existsNoRetry == 1` for object "أنشئ حسابك" StaticText`
+    t =   340.79s         Checking existence of `"أنشئ حسابك" StaticText`
+    t =   341.00s         Capturing element debug description
+    t =   341.83s     Checking `Expect predicate `existsNoRetry == 1` for object "أنشئ حسابك" StaticText`
+    t =   341.83s         Checking existence of `"أنشئ حسابك" StaticText`
+    t =   341.95s         Capturing element debug description
+    t =   342.78s     Checking `Expect predicate `existsNoRetry == 1` for object "أنشئ حسابك" StaticText`
+    t =   342.78s         Checking existence of `"أنشئ حسابك" StaticText`
+    t =   348.16s Added attachment named '07-installed'
+    t =   348.16s Waiting 20.0s for "اسمك" TextField to exist
+    t =   349.19s     Checking `Expect predicate `existsNoRetry == 1` for object "اسمك" TextField`
+    t =   349.19s         Checking existence of `"اسمك" TextField`
+    t =   349.30s Find the Application 'com.apple.webapp'
+    t =   349.38s Find the "اسمك" TextField
+    t =   349.52s Find the "اسمك" TextField
+    t =   349.67s Find the "اسمك" TextField
+    t =   349.85s Tap "اسمك" TextField
+    t =   349.85s     Wait for com.apple.webapp to idle
+    t =   349.86s     Find the "اسمك" TextField
+    t =   349.99s     Check for interrupting elements affecting "اسمك" TextField
+    t =   350.12s     Synthesize event
+    t =   350.49s     Wait for com.apple.webapp to idle
+    t =   352.00s Checking existence of `Keyboard (First Match)`
+    t =   356.69s Type 'Sami' into Application 'com.apple.webapp'
+    t =   356.70s     Wait for com.apple.webapp to idle
+    t =   356.72s     Find the Application 'com.apple.webapp'
+    t =   357.09s     Check for interrupting elements affecting "Web" Application
+    t =   357.46s     Synthesize event
+    t =   358.69s     Wait for com.apple.webapp to idle
+    t =   359.50s Find the "اسمك" TextField
+    t =   360.03s Waiting 20.0s for "البريد أو اسم مستخدم" TextField to exist
+    t =   361.10s     Checking `Expect predicate `existsNoRetry == 1` for object "البريد أو اسم مستخدم" TextField`
+    t =   361.10s         Checking existence of `"البريد أو اسم مستخدم" TextField`
+    t =   361.41s Find the Application 'com.apple.webapp'
+    t =   361.55s Find the "البريد أو اسم مستخدم" TextField
+    t =   361.81s Find the "البريد أو اسم مستخدم" TextField
+    t =   362.15s Find the "البريد أو اسم مستخدم" TextField
+    t =   362.48s Tap "البريد أو اسم مستخدم" TextField
+    t =   362.48s     Wait for com.apple.webapp to idle
+    t =   362.49s     Find the "البريد أو اسم مستخدم" TextField
+    t =   362.72s     Check for interrupting elements affecting "البريد أو اسم مستخدم" TextField
+    t =   362.93s     Synthesize event
+    t =   363.34s     Wait for com.apple.webapp to idle
+    t =   364.90s Checking existence of `Keyboard (First Match)`
+    t =   365.57s Type 'sami' into Application 'com.apple.webapp'
+    t =   365.57s     Wait for com.apple.webapp to idle
+    t =   365.58s     Find the Application 'com.apple.webapp'
+    t =   365.81s     Check for interrupting elements affecting "Web" Application
+    t =   366.52s     Synthesize event
+    t =   368.13s     Wait for com.apple.webapp to idle
+    t =   368.97s Find the "البريد أو اسم مستخدم" TextField
+    t =   369.45s Waiting 20.0s for "كلمة المرور" SecureTextField to exist
+    t =   370.50s     Checking `Expect predicate `existsNoRetry == 1` for object "كلمة المرور" SecureTextField`
+    t =   370.50s         Checking existence of `"كلمة المرور" SecureTextField`
+    t =   370.98s Find the Application 'com.apple.webapp'
+    t =   371.28s Find the "كلمة المرور" SecureTextField
+    t =   371.71s Find the "كلمة المرور" SecureTextField
+    t =   372.00s Find the "كلمة المرور" SecureTextField
+    t =   372.42s Tap "كلمة المرور" SecureTextField
+    t =   372.42s     Wait for com.apple.webapp to idle
+    t =   372.43s     Find the "كلمة المرور" SecureTextField
+    t =   372.85s     Check for interrupting elements affecting "كلمة المرور" SecureTextField
+    t =   373.08s     Synthesize event
+    t =   373.70s     Wait for com.apple.webapp to idle
+    t =   375.25s Checking existence of `Keyboard (First Match)`
+    t =   376.99s Find the "كلمة المرور" SecureTextField
+    t =   377.47s Type 'oud-2026-test' into Application 'com.apple.webapp'
+    t =   377.47s     Wait for com.apple.webapp to idle
+    t =   377.48s     Find the Application 'com.apple.webapp'
+    t =   377.68s     Check for interrupting elements affecting "Web" Application
+    t =   377.90s     Synthesize event
+    t =   378.93s     Wait for com.apple.webapp to idle
+    t =   379.75s Find the "كلمة المرور" SecureTextField
+    t =   380.45s Get all elements bound by index for: Elements matching predicate 'identifier == "Done" OR label == "Done"'
+    t =   380.70s Get all elements bound by index for: Elements matching predicate 'identifier == "selected" OR label == "selected"'
+    t =   380.86s Get all elements bound by index for: Elements matching predicate 'identifier == "checkmark" OR label == "checkmark"'
+    t =   381.48s Get all elements bound by index for: Elements matching predicate 'identifier == "Done" OR label == "Done"'
+    t =   381.66s Get all elements bound by index for: Elements matching predicate 'identifier == "selected" OR label == "selected"'
+    t =   381.82s Get all elements bound by index for: Elements matching predicate 'identifier == "checkmark" OR label == "checkmark"'
+    t =   382.45s Get all elements bound by index for: Elements matching predicate 'identifier == "Done" OR label == "Done"'
+    t =   382.62s Get all elements bound by index for: Elements matching predicate 'identifier == "selected" OR label == "selected"'
+    t =   382.80s Get all elements bound by index for: Elements matching predicate 'identifier == "checkmark" OR label == "checkmark"'
+    t =   383.40s Get all elements bound by index for: Elements matching predicate 'identifier == "Done" OR label == "Done"'
+    t =   383.59s Get all elements bound by index for: Elements matching predicate 'identifier == "selected" OR label == "selected"'
+    t =   383.78s Get all elements bound by index for: Elements matching predicate 'identifier == "checkmark" OR label == "checkmark"'
+    t =   385.23s Added attachment named '08-account'
+    t =   385.23s Checking existence of `"احفظ رمز الاستعادة" StaticText`
+    t =   385.52s Find the Application 'com.apple.webapp'
+    t =   385.65s Find the "أنشئ الحساب" Button
+    t =   385.87s Find the "أنشئ الحساب" Button
+    t =   386.15s Find the "أنشئ الحساب" Button
+    t =   386.49s Tap "أنشئ الحساب" Button
+    t =   386.49s     Wait for com.apple.webapp to idle
+    t =   386.50s     Find the "أنشئ الحساب" Button
+    t =   386.71s     Check for interrupting elements affecting "أنشئ الحساب" Button
+    t =   387.08s     Synthesize event
+    t =   387.61s     Wait for com.apple.webapp to idle
+    t =   387.62s Checking existence of `"احفظ رمز الاستعادة" StaticText`
+    t =   388.62s Checking existence of `"Not Now" Button`
+    t =   388.92s Checking existence of `"Not Now" Button`
+    t =   389.81s Checking existence of `"احفظ رمز الاستعادة" StaticText`
+    t =   389.99s Checking existence of `"Not Now" Button`
+    t =   390.19s Checking existence of `"Not Now" Button`
+    t =   391.48s Checking existence of `"احفظ رمز الاستعادة" StaticText`
+    t =   391.63s Checking existence of `"Not Now" Button`
+    t =   391.80s Checking existence of `"Not Now" Button`
+    t =   392.71s Checking existence of `"احفظ رمز الاستعادة" StaticText`
+    t =   392.85s Checking existence of `"Not Now" Button`
+    t =   393.01s Checking existence of `"Not Now" Button`
+    t =   393.91s Checking existence of `"احفظ رمز الاستعادة" StaticText`
+    t =   394.26s Checking existence of `"Not Now" Button`
+    t =   394.53s Checking existence of `"Not Now" Button`
+    t =   395.36s Checking existence of `"احفظ رمز الاستعادة" StaticText`
+    t =   395.55s Checking existence of `"احفظ رمز الاستعادة" StaticText`
+    t =   395.68s Checking existence of `"احفظ رمز الاستعادة" StaticText`
+    t =   395.81s Checking existence of `"احفظ رمز الاستعادة" StaticText`
+    t =   396.49s Added attachment named '09-code'
+    t =   396.50s Find the Application 'com.apple.webapp'
+    t =   396.69s Find the Any (First Match)
+    t =   396.86s Find the "حفظته في مكان آمن" Switch
+    t =   397.02s Find the "حفظته في مكان آمن" Switch
+    t =   397.18s Tap "حفظته في مكان آمن" Switch
+    t =   397.18s     Wait for com.apple.webapp to idle
+    t =   397.19s     Find the "حفظته في مكان آمن" Switch
+    t =   397.33s     Check for interrupting elements affecting "حفظته في مكان آمن" Switch
+    t =   397.51s     Synthesize event
+    t =   397.89s     Wait for com.apple.webapp to idle
+    t =   399.74s Added attachment named '10-code-kept'
+    t =   399.75s Checking existence of `"ابدأ" Button`
+    t =   399.93s Find the Application 'com.apple.webapp'
+    t =   400.02s Find the "تابع" Button
+    t =   400.19s Find the "تابع" Button
+    t =   400.42s Find the "تابع" Button
+    t =   400.65s Tap "تابع" Button
+    t =   400.65s     Wait for com.apple.webapp to idle
+    t =   400.66s     Find the "تابع" Button
+    t =   400.87s     Check for interrupting elements affecting "تابع" Button
+    t =   401.10s     Synthesize event
+    t =   401.48s     Wait for com.apple.webapp to idle
+    t =   401.50s Checking existence of `"ابدأ" Button`
+    t =   403.27s Checking existence of `"ابدأ" Button`
+    t =   403.86s Checking existence of `"ابدأ" Button`
+    t =   404.06s Checking existence of `"ابدأ" Button`
+    t =   405.47s Added attachment named '11-about'
+    t =   405.48s Find the Application 'com.apple.webapp'
+    t =   405.63s Find the "ابدأ" Button
+    t =   406.11s Find the "ابدأ" Button
+    t =   406.80s Find the "ابدأ" Button
+    t =   407.14s Tap "ابدأ" Button
+    t =   407.14s     Wait for com.apple.webapp to idle
+    t =   407.16s     Find the "ابدأ" Button
+    t =   407.43s     Check for interrupting elements affecting "ابدأ" Button
+    t =   407.59s     Synthesize event
+    t =   408.46s     Wait for com.apple.webapp to idle
+    t =   408.54s Checking existence of `Any (First Match)`
+    t =   412.13s Added attachment named '12-after-entrance'
+MIZAN an account was made in the installed copy, and the first page is open
+    t =   415.01s Added attachment named '13-home'
+    t =   415.02s Checking existence of `"ثبّت ميزان أولاً" StaticText`
+    t =   415.22s Find the WebView (First Match)
+MIZAN opened from its icon, frame (0.0, 0.0, 402.0, 874.0)
+    t =   415.37s Checking existence of `"Not Now" Button`
+    t =   415.60s Checking existence of `"Not Now" Button`
+    t =   416.37s Checking existence of `"Not Now" Button`
+    t =   416.58s Checking existence of `"Not Now" Button`
+    t =   417.24s Checking existence of `"Not Now" Button`
+    t =   417.64s Checking existence of `"Not Now" Button`
+    t =   418.72s Checking existence of `"Not Now" Button`
+    t =   418.94s Checking existence of `"Not Now" Button`
+    t =   419.69s Checking existence of `"Not Now" Button`
+    t =   419.91s Checking existence of `"Not Now" Button`
+    t =   420.70s Checking existence of `"Not Now" Button`
+    t =   420.98s Checking existence of `"Not Now" Button`
+    t =   421.76s Checking existence of `"Not Now" Button`
+    t =   421.97s Checking existence of `"Not Now" Button`
+    t =   422.65s Checking existence of `"Not Now" Button`
+    t =   422.93s Checking existence of `"Not Now" Button`
+    t =   423.67s Checking existence of `"Not Now" Button`
+    t =   423.91s Checking existence of `"Not Now" Button`
+    t =   424.61s Checking existence of `"Not Now" Button`
+    t =   424.83s Checking existence of `"Not Now" Button`
+    t =   425.52s Checking existence of `"Not Now" Button`
+    t =   426.25s Checking existence of `"Not Now" Button`
+    t =   427.03s Checking existence of `"Not Now" Button`
+    t =   427.27s Checking existence of `"Not Now" Button`
+    t =   428.06s Find the "المكتبة" Button
+    t =   428.31s Double tap Application 'com.apple.webapp'[0.55, 0.19]
+    t =   428.31s     Wait for com.apple.webapp to idle
+    t =   428.33s     Find the Application 'com.apple.webapp'
+    t =   428.53s     Check for interrupting elements affecting "Web" Application
+    t =   428.68s     Synthesize event
+    t =   428.70s         Find the Application 'com.apple.webapp'
+    t =   428.81s         Find the Application 'com.apple.webapp'
+    t =   428.96s         Find the Application 'com.apple.webapp'
+    t =   429.88s     Wait for com.apple.webapp to idle
+    t =   432.39s Checking existence of `"Not Now" Button`
+    t =   432.64s Checking existence of `"Not Now" Button`
+    t =   432.96s Find the "المكتبة" Button
+MIZAN the page keeps its size after two quick touches on words
+    t =   433.28s Pinch with scale 2, velocity 2 in WebView (First Match)
+    t =   433.28s     Wait for com.apple.webapp to idle
+    t =   433.29s     Find the WebView (First Match)
+    t =   433.44s     Check for interrupting elements affecting WebView
+    t =   433.65s     Synthesize event
+    t =   434.16s         Pinching with rect {{50, 50}, {302, 774}}
+    t =   435.59s     Wait for com.apple.webapp to idle
+    t =   438.11s Checking existence of `"Not Now" Button`
+    t =   438.34s Checking existence of `"Not Now" Button`
+    t =   438.61s Find the "المكتبة" Button
+MIZAN the page keeps its size after two fingers drawn apart
+    t =   438.87s Find the Application 'com.apple.webapp'
+    t =   439.09s Find the "المكتبة" Button
+    t =   439.33s Find the "المكتبة" Button
+    t =   439.56s Find the "المكتبة" Button
+    t =   439.80s Tap "المكتبة" Button
+    t =   439.80s     Wait for com.apple.webapp to idle
+    t =   439.81s     Find the "المكتبة" Button
+    t =   440.01s     Check for interrupting elements affecting "المكتبة" Button
+    t =   440.25s     Synthesize event
+    t =   440.62s     Wait for com.apple.webapp to idle
+    t =   440.63s Waiting 8.0s for Any (First Match) to exist
+    t =   441.65s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   441.65s         Checking existence of `Any (First Match)`
+    t =   441.86s Checking existence of `Any (First Match)`
+    t =   442.11s Find the Application 'com.apple.webapp'
+    t =   442.21s Find the Any (First Match)
+    t =   442.39s Find the "أضف أول مقطوعة" Button
+    t =   442.62s Find the "أضف أول مقطوعة" Button
+    t =   442.89s Tap "أضف أول مقطوعة" Button
+    t =   442.90s     Wait for com.apple.webapp to idle
+    t =   442.98s     Find the "أضف أول مقطوعة" Button
+    t =   443.16s     Check for interrupting elements affecting "أضف أول مقطوعة" Button
+    t =   443.34s     Synthesize event
+    t =   443.72s     Wait for com.apple.webapp to idle
+    t =   444.13s Checking existence of `Any (First Match)`
+    t =   444.99s Checking existence of `Any (First Match)`
+    t =   445.25s Find the Application 'com.apple.webapp'
+    t =   445.34s Find the Any (First Match)
+    t =   445.52s Find the "اكتبها نوتة نوتة" Button
+    t =   445.67s Find the "اكتبها نوتة نوتة" Button
+    t =   445.89s Tap "اكتبها نوتة نوتة" Button
+    t =   445.89s     Wait for com.apple.webapp to idle
+    t =   445.90s     Find the "اكتبها نوتة نوتة" Button
+    t =   446.11s     Check for interrupting elements affecting "اكتبها نوتة نوتة" Button
+    t =   446.37s     Synthesize event
+    t =   446.83s     Wait for com.apple.webapp to idle
+    t =   446.93s Checking existence of `Any (First Match)`
+    t =   448.55s Checking existence of `Any (First Match)`
+    t =   448.72s Find the Application 'com.apple.webapp'
+    t =   448.82s Find the Any (First Match)
+    t =   448.99s Find the "اسمعها" Button
+    t =   449.18s Find the "اسمعها" Button
+    t =   449.45s Tap "اسمعها" Button
+    t =   449.45s     Wait for com.apple.webapp to idle
+    t =   449.46s     Find the "اسمعها" Button
+    t =   449.66s     Check for interrupting elements affecting "اسمعها" Button
+    t =   449.87s     Synthesize event
+    t =   450.23s     Wait for com.apple.webapp to idle
+    t =   450.29s Checking existence of `"تشغيل" Button`
+    t =   455.89s Swipe up Application 'com.apple.webapp'
+    t =   455.89s     Wait for com.apple.webapp to idle
+    t =   455.90s     Find the Application 'com.apple.webapp'
+    t =   456.25s     Check for interrupting elements affecting "Web" Application
+    t =   456.47s     Synthesize event
+    t =   457.12s     Wait for com.apple.webapp to idle
+    t =   458.84s Added attachment named '14-leave-scrolled'
+    t =   458.84s Checking existence of `"رجوع" Button`
+    t =   459.31s Find the "رجوع" Button
+    t =   459.73s Tap "رجوع" Button
+    t =   459.73s     Wait for com.apple.webapp to idle
+    t =   459.74s     Find the "رجوع" Button
+    t =   460.00s     Check for interrupting elements affecting "رجوع" Button
+    t =   460.19s     Synthesize event
+    t =   460.65s     Wait for com.apple.webapp to idle
+    t =   460.73s Checking existence of `"اسمعها" Button`
+    t =   462.41s Checking existence of `"اسمعها" Button`
+    t =   462.72s Find the Application 'com.apple.webapp'
+    t =   462.82s Find the "اسمعها" Button
+    t =   463.13s Find the "اسمعها" Button
+    t =   463.36s Find the "اسمعها" Button
+    t =   463.58s Tap "اسمعها" Button
+    t =   463.58s     Wait for com.apple.webapp to idle
+    t =   463.59s     Find the "اسمعها" Button
+    t =   463.86s     Check for interrupting elements affecting "اسمعها" Button
+    t =   464.19s     Synthesize event
+    t =   464.57s     Wait for com.apple.webapp to idle
+    t =   464.66s Checking existence of `"تشغيل" Button`
+    t =   466.44s Checking existence of `"رجوع" Button`
+    t =   466.72s Find the "رجوع" Button
+    t =   466.98s Double tap "رجوع" Button
+    t =   466.98s     Wait for com.apple.webapp to idle
+    t =   466.99s     Find the "رجوع" Button
+    t =   467.22s     Check for interrupting elements affecting "رجوع" Button
+    t =   467.39s     Synthesize event
+    t =   467.87s     Wait for com.apple.webapp to idle
+    t =   467.91s Checking existence of `"تشغيل" Button`
+    t =   471.95s Added attachment named '15-leave-two-touches'
+    t =   471.95s Checking existence of `"تشغيل" Button`
+    t =   472.19s Checking existence of `Any (First Match)`
+    t =   472.46s Checking existence of `"اسمعها" Button`
+    t =   472.66s Tap "رجوع" Button
+    t =   472.66s     Wait for com.apple.webapp to idle
+    t =   472.67s     Find the "رجوع" Button
+    t =   472.89s     Check for interrupting elements affecting "رجوع" Button
+    t =   473.05s     Synthesize event
+    t =   473.46s     Wait for com.apple.webapp to idle
+    t =   473.47s Checking existence of `Any (First Match)`
+    t =   473.90s Checking existence of `Any (First Match)`
+MIZAN the phone took two quick touches on the arrow for one: one page back, and the next touch another
+    t =   476.59s Checking existence of `"Not Now" Button`
+    t =   476.83s Checking existence of `"Not Now" Button`
+    t =   477.21s Find the "المكتبة" Button
+MIZAN the page keeps its size after two quick touches on the arrow
+    t =   477.43s Checking existence of `Any (First Match)`
+    t =   477.68s Find the Application 'com.apple.webapp'
+    t =   477.78s Find the Any (First Match)
+    t =   478.00s Find the "مقطوعة جديدة 4/4، مازورة سهلة جداً بطيئة" Button
+    t =   478.24s Find the "مقطوعة جديدة 4/4، مازورة سهلة جداً بطيئة" Button
+    t =   478.47s Tap "مقطوعة جديدة 4/4، مازورة سهلة جداً بطيئة" Button
+    t =   478.47s     Wait for com.apple.webapp to idle
+    t =   478.49s     Find the "مقطوعة جديدة 4/4، مازورة سهلة جداً بطيئة" Button
+    t =   478.66s     Check for interrupting elements affecting "مقطوعة جديدة 4/4، مازورة سهلة جداً بطيئة" Button
+    t =   478.84s     Synthesize event
+    t =   479.21s     Wait for com.apple.webapp to idle
+    t =   479.23s Checking existence of `Any (First Match)`
+    t =   479.86s Checking existence of `Any (First Match)`
+    t =   480.21s Find the Application 'com.apple.webapp'
+    t =   480.35s Find the Any (First Match)
+    t =   480.70s Find the "ابدأ التدريب" Button
+    t =   480.99s Find the "ابدأ التدريب" Button
+    t =   481.36s Tap "ابدأ التدريب" Button
+    t =   481.36s     Wait for com.apple.webapp to idle
+    t =   481.37s     Find the "ابدأ التدريب" Button
+    t =   481.66s     Check for interrupting elements affecting "ابدأ التدريب" Button
+    t =   481.87s     Synthesize event
+    t =   482.29s     Wait for com.apple.webapp to idle
+    t =   482.33s Checking existence of `"تشغيل" Button`
+    t =   487.52s Checking existence of `"Not Now" Button`
+    t =   492.68s Checking existence of `"Not Now" Button`
+    t =   494.00s Checking existence of `"تشغيل" Button`
+    t =   499.10s Checking existence of `"Not Now" Button`
+    t =   504.21s Checking existence of `"Not Now" Button`
+    t =   505.29s Checking existence of `"تشغيل" Button`
+    t =   510.42s Checking existence of `"Not Now" Button`
+    t =   515.53s Checking existence of `"Not Now" Button`
+    t =   516.66s Checking existence of `"ابدأ التدريب" Button`
+    t =   521.78s Checking existence of `"تشغيل" Button`
+    t =   526.92s Checking existence of `"Not Now" Button`
+    t =   532.04s Checking existence of `"Not Now" Button`
+    t =   533.16s Checking existence of `"تشغيل" Button`
+    t =   538.28s Checking existence of `"Not Now" Button`
+    t =   543.40s Checking existence of `"Not Now" Button`
+    t =   544.59s Checking existence of `"تشغيل" Button`
+    t =   549.72s Checking existence of `"Not Now" Button`
+    t =   554.88s Checking existence of `"Not Now" Button`
+    t =   556.10s Checking existence of `"ابدأ التدريب" Button`
+    t =   561.22s Checking existence of `"تشغيل" Button`
+    t =   566.35s Checking existence of `"Not Now" Button`
+    t =   571.46s Checking existence of `"Not Now" Button`
+    t =   572.57s Checking existence of `"تشغيل" Button`
+    t =   577.72s Checking existence of `"Not Now" Button`
+    t =   582.87s Checking existence of `"Not Now" Button`
+    t =   583.90s Checking existence of `"تشغيل" Button`
+    t =   589.02s Checking existence of `"Not Now" Button`
+    t =   594.16s Checking existence of `"Not Now" Button`
+    t =   595.40s Checking existence of `"ابدأ التدريب" Button`
+    t =   600.92s Checking existence of `"تشغيل" Button`
+    t =   606.14s Checking existence of `"Not Now" Button`
+    t =   611.30s Checking existence of `"Not Now" Button`
+    t =   612.43s Checking existence of `"تشغيل" Button`
+    t =   617.53s Checking existence of `"Not Now" Button`
+    t =   683.65s Checking existence of `"Not Now" Button` (retry 1)
+    t =   744.75s Checking existence of `"Not Now" Button` (retry 2)
+    t =   804.85s Checking existence of `"Not Now" Button`
+    t =   806.07s Checking existence of `"تشغيل" Button`
+    t =   867.61s Checking existence of `"تشغيل" Button` (retry 1)
+    t =   879.62s Checking existence of `"خيارات" Button`
+    t =   879.76s Checking existence of `Any (First Match)`
+    t =   879.90s Checking existence of `"Not Now" Button`
+    t =   880.02s Find the "Not Now" Button
+    t =   880.22s Tap "Not Now" Button
+    t =   880.22s     Wait for com.apple.webapp to idle
+    t =   880.23s     Find the "Not Now" Button
+    t =   880.43s     Check for interrupting elements affecting "Not Now" Button
+    t =   880.69s     Synthesize event
+    t =   881.10s     Wait for com.apple.webapp to idle
+    t =   883.06s Checking existence of `Any (First Match)`
+    t =   883.75s Checking existence of `"Not Now" Button`
+    t =   884.20s Checking existence of `"Not Now" Button`
+    t =   885.06s Checking existence of `Any (First Match)`
+    t =   885.36s Checking existence of `"Not Now" Button`
+    t =   885.66s Checking existence of `"Not Now" Button`
+    t =   886.73s Checking existence of `Any (First Match)`
+    t =   887.01s Checking existence of `"Not Now" Button`
+    t =   887.24s Checking existence of `"Not Now" Button`
+    t =   888.25s Checking existence of `Any (First Match)`
+    t =   888.49s Checking existence of `"Not Now" Button`
+    t =   888.76s Checking existence of `"Not Now" Button`
+    t =   889.43s Checking existence of `Any (First Match)`
+    t =   889.80s Checking existence of `"Not Now" Button`
+    t =   889.99s Checking existence of `"Not Now" Button`
+    t =   890.68s Checking existence of `Any (First Match)`
+    t =   890.91s Checking existence of `"Not Now" Button`
+    t =   891.15s Checking existence of `"Not Now" Button`
+    t =   891.82s Checking existence of `Any (First Match)`
+    t =   892.20s Checking existence of `"Not Now" Button`
+    t =   892.49s Checking existence of `"Not Now" Button`
+    t =   893.23s Checking existence of `Any (First Match)`
+    t =   893.49s Checking existence of `"Not Now" Button`
+    t =   893.70s Checking existence of `"Not Now" Button`
+    t =   894.47s Checking existence of `Any (First Match)`
+    t =   894.71s Checking existence of `"Not Now" Button`
+    t =   894.95s Checking existence of `"Not Now" Button`
+    t =   895.58s Checking existence of `Any (First Match)`
+    t =   895.88s Checking existence of `"Not Now" Button`
+    t =   896.17s Checking existence of `"Not Now" Button`
+    t =   897.04s Checking existence of `Any (First Match)`
+    t =   897.28s Checking existence of `"Not Now" Button`
+    t =   897.46s Checking existence of `"Not Now" Button`
+    t =   898.11s Checking existence of `Any (First Match)`
+    t =   898.35s Checking existence of `"Not Now" Button`
+    t =   898.54s Checking existence of `"Not Now" Button`
+    t =   899.18s Checking existence of `Any (First Match)`
+    t =   900.01s Checking existence of `"Not Now" Button`
+    t =   900.34s Checking existence of `"Not Now" Button`
+    t =   901.02s Checking existence of `Any (First Match)`
+    t =   901.34s Checking existence of `"Not Now" Button`
+    t =   901.70s Checking existence of `"Not Now" Button`
+    t =   902.33s Checking existence of `Any (First Match)`
+    t =   902.61s Checking existence of `"Not Now" Button`
+    t =   902.83s Checking existence of `"Not Now" Button`
+    t =   903.57s Checking existence of `Any (First Match)`
+    t =   903.87s Checking existence of `"Not Now" Button`
+    t =   904.08s Checking existence of `"Not Now" Button`
+    t =   904.99s Checking existence of `"خيارات" Button`
+    t =   905.20s Find the Application 'com.apple.webapp'
+    t =   905.31s Find the "خيارات" Button
+    t =   905.55s Find the "خيارات" Button
+    t =   905.79s Find the "خيارات" Button
+    t =   905.98s Tap "خيارات" Button
+    t =   905.98s     Wait for com.apple.webapp to idle
+    t =   905.99s     Find the "خيارات" Button
+    t =   906.29s     Check for interrupting elements affecting "خيارات" Button
+    t =   906.43s     Synthesize event
+    t =   906.84s     Wait for com.apple.webapp to idle
+    t =   906.86s Checking existence of `Any (First Match)`
+MIZAN a touch was given 2 times before it was taken
+    t =   907.18s Find the Application 'com.apple.webapp'
+    t =   907.97s Find the Any (First Match)
+    t =   908.67s Find the "صدّر ملف MIDI" Button
+    t =   908.85s Find the "صدّر ملف MIDI" Button
+    t =   909.02s Tap "صدّر ملف MIDI" Button
+    t =   909.02s     Wait for com.apple.webapp to idle
+    t =   909.04s     Find the "صدّر ملف MIDI" Button
+    t =   909.20s     Check for interrupting elements affecting "صدّر ملف MIDI" Button
+    t =   909.34s     Synthesize event
+    t =   909.72s     Wait for com.apple.webapp to idle
+    t =   918.07s Added attachment named '16-leave-file'
+    t =   918.13s Checking existence of `"رجوع" Button`
+    t =   918.61s Get all elements bound by index for: Elements matching predicate 'identifier == "Close" OR label == "Close"'
+    t =   918.87s Get all elements bound by index for: Elements matching predicate 'identifier == "header.closeButton" OR label == "header.closeButton"'
+    t =   919.04s Get all elements bound by index for: Elements matching predicate 'identifier == "xmark" OR label == "xmark"'
+    t =   919.58s Get all elements bound by index for: Elements matching predicate 'identifier == "Close" OR label == "Close"'
+    t =   919.69s Get all elements bound by index for: Elements matching predicate 'identifier == "header.closeButton" OR label == "header.closeButton"'
+    t =   919.82s Get all elements bound by index for: Elements matching predicate 'identifier == "xmark" OR label == "xmark"'
+    t =   920.33s Get all elements bound by index for: Elements matching predicate 'identifier == "Close" OR label == "Close"'
+    t =   920.44s Get all elements bound by index for: Elements matching predicate 'identifier == "header.closeButton" OR label == "header.closeButton"'
+    t =   920.55s Get all elements bound by index for: Elements matching predicate 'identifier == "xmark" OR label == "xmark"'
+    t =   921.05s Press Application 'com.apple.webapp'[0.50, 0.62] for 0.1 seconds, then drag to Application 'com.apple.webapp'[0.50, 0.98] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =   921.05s     Wait for com.apple.webapp to idle
+    t =   921.06s     Find the Application 'com.apple.webapp'
+    t =   921.16s     Check for interrupting elements affecting "Web" Application
+    t =   921.26s     Synthesize event
+    t =   921.27s         Find the Application 'com.apple.webapp'
+    t =   921.36s         Find the Application 'com.apple.webapp'
+    t =   921.45s         Find the Application 'com.apple.webapp'
+    t =   921.53s         Find the Application 'com.apple.webapp'
+    t =   921.62s         Find the Application 'com.apple.webapp'
+    t =   922.66s     Wait for com.apple.webapp to idle
+    t =   924.67s Checking existence of `"رجوع" Button`
+    t =   925.19s Find the "رجوع" Button
+    t =   925.43s Checking existence of `"رجوع" Button`
+    t =   925.66s Find the "رجوع" Button
+    t =   925.89s Checking existence of `"رجوع" Button`
+    t =   926.06s Find the "رجوع" Button
+    t =   926.88s Added attachment named '17-leave-after-file'
+    t =   926.89s Checking existence of `"رجوع" Button`
+    t =   927.11s Find the "رجوع" Button
+    t =   927.35s Checking existence of `"رجوع" Button`
+    t =   927.56s Find the "رجوع" Button
+MIZAN the phone's sheet for a file closes, and the app is where it was
+    t =   927.77s Checking existence of `"رجوع" Button`
+    t =   928.00s Find the "رجوع" Button
+    t =   928.26s Tap "رجوع" Button
+    t =   928.26s     Wait for com.apple.webapp to idle
+    t =   928.27s     Find the "رجوع" Button
+    t =   928.49s     Check for interrupting elements affecting "رجوع" Button
+    t =   928.68s     Synthesize event
+    t =   929.08s     Wait for com.apple.webapp to idle
+    t =   930.65s Checking existence of `"رجوع" Button`
+    t =   931.10s Find the "رجوع" Button
+    t =   931.40s Tap "رجوع" Button
+    t =   931.40s     Wait for com.apple.webapp to idle
+    t =   931.41s     Find the "رجوع" Button
+    t =   931.76s     Check for interrupting elements affecting "رجوع" Button
+    t =   931.93s     Synthesize event
+    t =   932.42s     Wait for com.apple.webapp to idle
+    t =   933.94s Checking existence of `"رجوع" Button`
+    t =   934.20s Checking existence of `"رجوع" Button`
+    t =   934.42s Checking existence of `"رجوع" Button`
+    t =   934.64s Checking existence of `"رجوع" Button`
+    t =   934.84s Find the Application 'com.apple.webapp'
+    t =   935.05s Find the "الرئيسية" Button
+    t =   935.30s Find the "الرئيسية" Button
+    t =   935.50s Find the "الرئيسية" Button
+    t =   935.74s Tap "الرئيسية" Button
+    t =   935.74s     Wait for com.apple.webapp to idle
+    t =   935.76s     Find the "الرئيسية" Button
+    t =   935.96s     Check for interrupting elements affecting "الرئيسية" Button
+    t =   936.15s     Synthesize event
+    t =   936.57s     Wait for com.apple.webapp to idle
+    t =   936.63s Waiting 8.0s for "الموالف" Button to exist
+    t =   937.64s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =   937.64s         Checking existence of `"الموالف" Button`
+    t =   938.79s Find the Application 'com.apple.webapp'
+    t =   938.96s Find the "المترونوم" Button
+    t =   939.27s Find the "المترونوم" Button
+    t =   939.57s Find the "المترونوم" Button
+    t =   939.87s Tap "المترونوم" Button
+    t =   939.87s     Wait for com.apple.webapp to idle
+    t =   939.89s     Find the "المترونوم" Button
+    t =   940.11s     Check for interrupting elements affecting "المترونوم" Button
+    t =   940.38s     Synthesize event
+    t =   940.82s     Wait for com.apple.webapp to idle
+    t =   941.06s Waiting 8.0s for "السرعة" TextField to exist
+    t =   942.06s     Checking `Expect predicate `existsNoRetry == 1` for object "السرعة" TextField`
+    t =   942.06s         Checking existence of `"السرعة" TextField`
+    t =   942.56s Checking existence of `"Not Now" Button`
+    t =   943.00s Checking existence of `"Not Now" Button`
+    t =   943.77s Checking existence of `"Not Now" Button`
+    t =   944.31s Checking existence of `"Not Now" Button`
+    t =   945.08s Checking existence of `"Not Now" Button`
+    t =   945.44s Checking existence of `"Not Now" Button`
+    t =   946.13s Checking existence of `"Not Now" Button`
+    t =   946.50s Checking existence of `"Not Now" Button`
+    t =   947.43s Checking existence of `"Not Now" Button`
+    t =   947.75s Checking existence of `"Not Now" Button`
+    t =   948.47s Checking existence of `"Not Now" Button`
+    t =   948.90s Checking existence of `"Not Now" Button`
+    t =   949.56s Checking existence of `"Not Now" Button`
+    t =   950.33s Checking existence of `"Not Now" Button`
+    t =   951.31s Checking existence of `"Not Now" Button`
+    t =   951.62s Checking existence of `"Not Now" Button`
+    t =   952.55s Checking existence of `"Not Now" Button`
+    t =   953.15s Checking existence of `"Not Now" Button`
+    t =   954.03s Checking existence of `"Not Now" Button`
+    t =   954.36s Checking existence of `"Not Now" Button`
+    t =   955.16s Find the "السرعة" TextField
+MIZAN in the installed copy the speed was 80
+    t =   955.51s Find the "السرعة" TextField
+    t =   955.76s Find the Application 'com.apple.webapp'
+    t =   955.91s Find the "السرعة" TextField
+    t =   956.17s Find the "السرعة" TextField
+    t =   956.44s Find the "السرعة" TextField
+    t =   956.74s Tap "السرعة" TextField
+    t =   956.74s     Wait for com.apple.webapp to idle
+    t =   956.76s     Find the "السرعة" TextField
+    t =   956.99s     Check for interrupting elements affecting "السرعة" TextField
+    t =   957.20s     Synthesize event
+    t =   957.58s     Wait for com.apple.webapp to idle
+    t =   959.61s Checking existence of `"Not Now" Button`
+    t =  1020.66s Checking existence of `"Not Now" Button` (retry 1)
+    t =  1024.23s Checking existence of `"Not Now" Button`
+    t =  1025.88s Added attachment named '18-keypad'
+    t =  1025.89s Find the Application 'com.apple.webapp'
+    t =  1026.04s Find the "1" Key
+    t =  1027.30s     Find the "1" Key (retry 1)
+    t =  1028.64s     Find the "1" Key (retry 2)
+    t =  1030.36s Type '1' into Application 'com.apple.webapp'
+    t =  1030.36s     Wait for com.apple.webapp to idle
+    t =  1030.37s     Find the Application 'com.apple.webapp'
+    t =  1030.52s     Check for interrupting elements affecting "Web" Application
+    t =  1030.70s     Synthesize event
+    t =  1031.33s     Wait for com.apple.webapp to idle
+    t =  1031.69s Find the Application 'com.apple.webapp'
+    t =  1031.89s Find the "0" Key
+    t =  1033.20s     Find the "0" Key (retry 1)
+    t =  1034.77s     Find the "0" Key (retry 2)
+    t =  1035.45s Type '0' into Application 'com.apple.webapp'
+    t =  1035.46s     Wait for com.apple.webapp to idle
+    t =  1035.47s     Find the Application 'com.apple.webapp'
+    t =  1035.70s     Check for interrupting elements affecting "Web" Application
+    t =  1035.86s     Synthesize event
+    t =  1036.96s     Wait for com.apple.webapp to idle
+    t =  1037.28s Find the Application 'com.apple.webapp'
+    t =  1037.43s Find the "0" Key
+    t =  1038.72s     Find the "0" Key (retry 1)
+    t =  1039.97s     Find the "0" Key (retry 2)
+    t =  1040.64s Type '0' into Application 'com.apple.webapp'
+    t =  1040.64s     Wait for com.apple.webapp to idle
+    t =  1040.65s     Find the Application 'com.apple.webapp'
+    t =  1040.76s     Check for interrupting elements affecting "Web" Application
+    t =  1040.89s     Synthesize event
+    t =  1041.52s     Wait for com.apple.webapp to idle
+    t =  1042.43s Find the "السرعة" TextField
+MIZAN the number pad gave «80» for «100», so it is written again
+    t =  1042.77s Find the Application 'com.apple.webapp'
+    t =  1042.88s Find the "Delete" Key
+    t =  1044.18s     Find the "Delete" Key (retry 1)
+    t =  1045.45s     Find the "Delete" Key (retry 2)
+    t =  1046.15s Type '' into Application 'com.apple.webapp'
+    t =  1046.15s     Wait for com.apple.webapp to idle
+    t =  1046.16s     Find the Application 'com.apple.webapp'
+    t =  1046.34s     Check for interrupting elements affecting "Web" Application
+    t =  1046.52s     Synthesize event
+    t =  1047.54s     Wait for com.apple.webapp to idle
+    t =  1047.55s Find the Application 'com.apple.webapp'
+    t =  1047.72s Find the "Delete" Key
+    t =  1049.09s     Find the "Delete" Key (retry 1)
+    t =  1050.43s     Find the "Delete" Key (retry 2)
+    t =  1051.18s Type '' into Application 'com.apple.webapp'
+    t =  1051.18s     Wait for com.apple.webapp to idle
+    t =  1051.19s     Find the Application 'com.apple.webapp'
+    t =  1051.33s     Check for interrupting elements affecting "Web" Application
+    t =  1051.47s     Synthesize event
+    t =  1052.11s     Wait for com.apple.webapp to idle
+    t =  1052.12s Find the Application 'com.apple.webapp'
+    t =  1052.24s Find the "Delete" Key
+    t =  1053.44s     Find the "Delete" Key (retry 1)
+    t =  1054.69s     Find the "Delete" Key (retry 2)
+    t =  1055.33s Type '' into Application 'com.apple.webapp'
+    t =  1055.33s     Wait for com.apple.webapp to idle
+    t =  1055.34s     Find the Application 'com.apple.webapp'
+    t =  1055.45s     Check for interrupting elements affecting "Web" Application
+    t =  1055.59s     Synthesize event
+    t =  1056.28s     Wait for com.apple.webapp to idle
+    t =  1056.29s Find the Application 'com.apple.webapp'
+    t =  1056.43s Find the "Delete" Key
+    t =  1057.70s     Find the "Delete" Key (retry 1)
+    t =  1058.95s     Find the "Delete" Key (retry 2)
+    t =  1059.61s Type '' into Application 'com.apple.webapp'
+    t =  1059.61s     Wait for com.apple.webapp to idle
+    t =  1059.62s     Find the Application 'com.apple.webapp'
+    t =  1059.77s     Check for interrupting elements affecting "Web" Application
+    t =  1059.95s     Synthesize event
+    t =  1060.80s     Wait for com.apple.webapp to idle
+    t =  1060.81s Find the Application 'com.apple.webapp'
+    t =  1060.95s Find the "Delete" Key
+    t =  1062.27s     Find the "Delete" Key (retry 1)
+    t =  1063.61s     Find the "Delete" Key (retry 2)
+    t =  1064.30s Type '' into Application 'com.apple.webapp'
+    t =  1064.30s     Wait for com.apple.webapp to idle
+    t =  1064.31s     Find the Application 'com.apple.webapp'
+    t =  1064.44s     Check for interrupting elements affecting "Web" Application
+    t =  1064.57s     Synthesize event
+    t =  1065.27s     Wait for com.apple.webapp to idle
+    t =  1065.27s Find the Application 'com.apple.webapp'
+    t =  1065.40s Find the "1" Key
+    t =  1066.65s     Find the "1" Key (retry 1)
+    t =  1068.13s     Find the "1" Key (retry 2)
+    t =  1068.77s Type '1' into Application 'com.apple.webapp'
+    t =  1068.77s     Wait for com.apple.webapp to idle
+    t =  1068.78s     Find the Application 'com.apple.webapp'
+    t =  1068.91s     Check for interrupting elements affecting "Web" Application
+    t =  1069.06s     Synthesize event
+    t =  1069.81s     Wait for com.apple.webapp to idle
+    t =  1070.13s Find the Application 'com.apple.webapp'
+    t =  1070.28s Find the "0" Key
+    t =  1071.51s     Find the "0" Key (retry 1)
+    t =  1072.74s     Find the "0" Key (retry 2)
+    t =  1073.32s Type '0' into Application 'com.apple.webapp'
+    t =  1073.33s     Wait for com.apple.webapp to idle
+    t =  1073.33s     Find the Application 'com.apple.webapp'
+    t =  1073.50s     Check for interrupting elements affecting "Web" Application
+    t =  1073.66s     Synthesize event
+    t =  1074.48s     Wait for com.apple.webapp to idle
+    t =  1074.80s Find the Application 'com.apple.webapp'
+    t =  1074.95s Find the "0" Key
+    t =  1076.18s     Find the "0" Key (retry 1)
+    t =  1077.43s     Find the "0" Key (retry 2)
+    t =  1078.03s Type '0' into Application 'com.apple.webapp'
+    t =  1078.03s     Wait for com.apple.webapp to idle
+    t =  1078.04s     Find the Application 'com.apple.webapp'
+    t =  1078.19s     Check for interrupting elements affecting "Web" Application
+    t =  1078.35s     Synthesize event
+    t =  1079.42s     Wait for com.apple.webapp to idle
+    t =  1080.33s Find the "السرعة" TextField
+MIZAN the number pad gave «80» for «100», so it is written again
+    t =  1080.59s Find the Application 'com.apple.webapp'
+    t =  1080.74s Find the "Delete" Key
+    t =  1081.96s     Find the "Delete" Key (retry 1)
+    t =  1083.30s     Find the "Delete" Key (retry 2)
+    t =  1083.97s Type '' into Application 'com.apple.webapp'
+    t =  1083.97s     Wait for com.apple.webapp to idle
+    t =  1083.98s     Find the Application 'com.apple.webapp'
+    t =  1084.10s     Check for interrupting elements affecting "Web" Application
+    t =  1084.26s     Synthesize event
+    t =  1084.94s     Wait for com.apple.webapp to idle
+    t =  1084.95s Find the Application 'com.apple.webapp'
+    t =  1085.13s Find the "Delete" Key
+    t =  1086.49s     Find the "Delete" Key (retry 1)
+    t =  1087.77s     Find the "Delete" Key (retry 2)
+    t =  1088.37s Type '' into Application 'com.apple.webapp'
+    t =  1088.37s     Wait for com.apple.webapp to idle
+    t =  1088.38s     Find the Application 'com.apple.webapp'
+    t =  1088.51s     Check for interrupting elements affecting "Web" Application
+    t =  1088.71s     Synthesize event
+    t =  1089.75s     Wait for com.apple.webapp to idle
+    t =  1089.77s Find the Application 'com.apple.webapp'
+    t =  1089.90s Find the "Delete" Key
+    t =  1091.15s     Find the "Delete" Key (retry 1)
+    t =  1092.52s     Find the "Delete" Key (retry 2)
+    t =  1093.18s Type '' into Application 'com.apple.webapp'
+    t =  1093.18s     Wait for com.apple.webapp to idle
+    t =  1093.19s     Find the Application 'com.apple.webapp'
+    t =  1093.33s     Check for interrupting elements affecting "Web" Application
+    t =  1093.46s     Synthesize event
+    t =  1093.95s     Wait for com.apple.webapp to idle
+    t =  1093.96s Find the Application 'com.apple.webapp'
+    t =  1094.07s Find the "Delete" Key
+    t =  1095.31s     Find the "Delete" Key (retry 1)
+    t =  1096.62s     Find the "Delete" Key (retry 2)
+    t =  1097.33s Type '' into Application 'com.apple.webapp'
+    t =  1097.33s     Wait for com.apple.webapp to idle
+    t =  1097.35s     Find the Application 'com.apple.webapp'
+    t =  1097.53s     Check for interrupting elements affecting "Web" Application
+    t =  1097.72s     Synthesize event
+    t =  1098.86s     Wait for com.apple.webapp to idle
+    t =  1098.87s Find the Application 'com.apple.webapp'
+    t =  1099.03s Find the "Delete" Key
+    t =  1100.33s     Find the "Delete" Key (retry 1)
+    t =  1101.61s     Find the "Delete" Key (retry 2)
+    t =  1102.32s Type '' into Application 'com.apple.webapp'
+    t =  1102.32s     Wait for com.apple.webapp to idle
+    t =  1102.33s     Find the Application 'com.apple.webapp'
+    t =  1102.52s     Check for interrupting elements affecting "Web" Application
+    t =  1102.72s     Synthesize event
+    t =  1103.44s     Wait for com.apple.webapp to idle
+    t =  1103.45s Find the Application 'com.apple.webapp'
+    t =  1103.59s Find the "1" Key
+    t =  1104.82s     Find the "1" Key (retry 1)
+    t =  1106.08s     Find the "1" Key (retry 2)
+    t =  1106.91s Type '1' into Application 'com.apple.webapp'
+    t =  1106.91s     Wait for com.apple.webapp to idle
+    t =  1106.94s     Find the Application 'com.apple.webapp'
+    t =  1107.27s     Check for interrupting elements affecting "Web" Application
+    t =  1107.54s     Synthesize event
+    t =  1108.87s     Wait for com.apple.webapp to idle
+    t =  1109.19s Find the Application 'com.apple.webapp'
+    t =  1109.36s Find the "0" Key
+    t =  1110.66s     Find the "0" Key (retry 1)
+    t =  1112.12s     Find the "0" Key (retry 2)
+    t =  1113.10s Type '0' into Application 'com.apple.webapp'
+    t =  1113.10s     Wait for com.apple.webapp to idle
+    t =  1113.11s     Find the Application 'com.apple.webapp'
+    t =  1113.29s     Check for interrupting elements affecting "Web" Application
+    t =  1113.49s     Synthesize event
+    t =  1114.76s     Wait for com.apple.webapp to idle
+    t =  1115.12s Find the Application 'com.apple.webapp'
+    t =  1115.27s Find the "0" Key
+    t =  1116.53s     Find the "0" Key (retry 1)
+    t =  1117.82s     Find the "0" Key (retry 2)
+    t =  1118.49s Type '0' into Application 'com.apple.webapp'
+    t =  1118.49s     Wait for com.apple.webapp to idle
+    t =  1118.50s     Find the Application 'com.apple.webapp'
+    t =  1118.67s     Check for interrupting elements affecting "Web" Application
+    t =  1118.89s     Synthesize event
+    t =  1120.09s     Wait for com.apple.webapp to idle
+    t =  1121.01s Find the "السرعة" TextField
+MIZAN the number pad gave «80» for «100», so it is written again
+    t =  1121.42s Find the Application 'com.apple.webapp'
+    t =  1121.58s Find the "Delete" Key
+    t =  1122.88s     Find the "Delete" Key (retry 1)
+    t =  1124.24s     Find the "Delete" Key (retry 2)
+    t =  1124.90s Type '' into Application 'com.apple.webapp'
+    t =  1124.91s     Wait for com.apple.webapp to idle
+    t =  1124.91s     Find the Application 'com.apple.webapp'
+    t =  1125.05s     Check for interrupting elements affecting "Web" Application
+    t =  1125.20s     Synthesize event
+    t =  1125.85s     Wait for com.apple.webapp to idle
+    t =  1125.86s Find the Application 'com.apple.webapp'
+    t =  1125.99s Find the "Delete" Key
+    t =  1127.23s     Find the "Delete" Key (retry 1)
+    t =  1128.54s     Find the "Delete" Key (retry 2)
+    t =  1129.20s Type '' into Application 'com.apple.webapp'
+    t =  1129.20s     Wait for com.apple.webapp to idle
+    t =  1129.21s     Find the Application 'com.apple.webapp'
+    t =  1129.32s     Check for interrupting elements affecting "Web" Application
+    t =  1129.46s     Synthesize event
+    t =  1130.19s     Wait for com.apple.webapp to idle
+    t =  1130.20s Find the Application 'com.apple.webapp'
+    t =  1130.32s Find the "Delete" Key
+    t =  1131.60s     Find the "Delete" Key (retry 1)
+    t =  1132.92s     Find the "Delete" Key (retry 2)
+    t =  1133.67s Type '' into Application 'com.apple.webapp'
+    t =  1133.67s     Wait for com.apple.webapp to idle
+    t =  1133.68s     Find the Application 'com.apple.webapp'
+    t =  1133.84s     Check for interrupting elements affecting "Web" Application
+    t =  1134.03s     Synthesize event
+    t =  1134.88s     Wait for com.apple.webapp to idle
+    t =  1134.89s Find the Application 'com.apple.webapp'
+    t =  1135.08s Find the "Delete" Key
+    t =  1136.45s     Find the "Delete" Key (retry 1)
+    t =  1137.79s     Find the "Delete" Key (retry 2)
+    t =  1138.52s Type '' into Application 'com.apple.webapp'
+    t =  1138.52s     Wait for com.apple.webapp to idle
+    t =  1138.53s     Find the Application 'com.apple.webapp'
+    t =  1138.69s     Check for interrupting elements affecting "Web" Application
+    t =  1138.88s     Synthesize event
+    t =  1139.61s     Wait for com.apple.webapp to idle
+    t =  1139.63s Find the Application 'com.apple.webapp'
+    t =  1139.79s Find the "Delete" Key
+    t =  1141.14s     Find the "Delete" Key (retry 1)
+    t =  1142.77s     Find the "Delete" Key (retry 2)
+    t =  1143.57s Type '' into Application 'com.apple.webapp'
+    t =  1143.57s     Wait for com.apple.webapp to idle
+    t =  1143.58s     Find the Application 'com.apple.webapp'
+    t =  1143.72s     Check for interrupting elements affecting "Web" Application
+    t =  1143.88s     Synthesize event
+    t =  1144.90s     Wait for com.apple.webapp to idle
+    t =  1144.91s Find the Application 'com.apple.webapp'
+    t =  1145.07s Find the "1" Key
+    t =  1146.40s     Find the "1" Key (retry 1)
+    t =  1147.86s     Find the "1" Key (retry 2)
+    t =  1148.78s Type '1' into Application 'com.apple.webapp'
+    t =  1148.78s     Wait for com.apple.webapp to idle
+    t =  1148.79s     Find the Application 'com.apple.webapp'
+    t =  1148.96s     Check for interrupting elements affecting "Web" Application
+    t =  1149.18s     Synthesize event
+    t =  1150.06s     Wait for com.apple.webapp to idle
+    t =  1150.38s Find the Application 'com.apple.webapp'
+    t =  1150.54s Find the "0" Key
+    t =  1151.85s     Find the "0" Key (retry 1)
+    t =  1153.28s     Find the "0" Key (retry 2)
+    t =  1154.04s Type '0' into Application 'com.apple.webapp'
+    t =  1154.04s     Wait for com.apple.webapp to idle
+    t =  1154.05s     Find the Application 'com.apple.webapp'
+    t =  1154.20s     Check for interrupting elements affecting "Web" Application
+    t =  1154.35s     Synthesize event
+    t =  1155.05s     Wait for com.apple.webapp to idle
+    t =  1155.37s Find the Application 'com.apple.webapp'
+    t =  1155.52s Find the "0" Key
+    t =  1156.83s     Find the "0" Key (retry 1)
+    t =  1158.09s     Find the "0" Key (retry 2)
+    t =  1158.75s Type '0' into Application 'com.apple.webapp'
+    t =  1158.76s     Wait for com.apple.webapp to idle
+    t =  1158.77s     Find the Application 'com.apple.webapp'
+    t =  1158.94s     Check for interrupting elements affecting "Web" Application
+    t =  1159.14s     Synthesize event
+    t =  1159.79s     Wait for com.apple.webapp to idle
+    t =  1160.72s Find the "السرعة" TextField
+    t =  1161.19s Get all elements bound by index for: Elements matching predicate 'identifier == "Done" OR label == "Done"'
+    t =  1161.44s Get all elements bound by index for: Elements matching predicate 'identifier == "selected" OR label == "selected"'
+    t =  1161.69s Get all elements bound by index for: Elements matching predicate 'identifier == "checkmark" OR label == "checkmark"'
+    t =  1162.35s Get all elements bound by index for: Elements matching predicate 'identifier == "Done" OR label == "Done"'
+    t =  1162.67s Get all elements bound by index for: Elements matching predicate 'identifier == "selected" OR label == "selected"'
+    t =  1162.94s Get all elements bound by index for: Elements matching predicate 'identifier == "checkmark" OR label == "checkmark"'
+    t =  1163.62s Get all elements bound by index for: Elements matching predicate 'identifier == "Done" OR label == "Done"'
+    t =  1163.91s Get all elements bound by index for: Elements matching predicate 'identifier == "selected" OR label == "selected"'
+    t =  1164.17s Get all elements bound by index for: Elements matching predicate 'identifier == "checkmark" OR label == "checkmark"'
+    t =  1164.88s Get all elements bound by index for: Elements matching predicate 'identifier == "Done" OR label == "Done"'
+    t =  1165.13s Get all elements bound by index for: Elements matching predicate 'identifier == "selected" OR label == "selected"'
+    t =  1165.44s Get all elements bound by index for: Elements matching predicate 'identifier == "checkmark" OR label == "checkmark"'
+    t =  1166.12s Requesting snapshot of accessibility hierarchy for app with pid 19862
+    t =  1170.69s Requesting snapshot of accessibility hierarchy for app with pid 19862
+TREE keyboard >>>
+Attributes: Application, 0x10a8e8660, pid: 19862, label: 'Web'
+Element subtree:
+ →Application, 0x10a8e8660, pid: 19862, label: 'Web'
+    Window (Main), 0x11041c650, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x10a8b2650, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x10a8e24c0, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x11040c5d0, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x10a8c4f40, {{0.0, 0.0}, {402.0, 874.0}}
+              Other, 0x110423450, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x110423570, {{0.0, 0.0}, {804.0, 1748.0}}
+                  Other, 0x110423690, {{0.0, 0.0}, {402.0, 874.0}}
+                    Other, 0x1104237b0, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x1104238d0, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x1104239f0, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x110423b10, {{0.0, 0.0}, {402.0, 874.0}}
+                            Other, 0x110423c30, {{0.0, 0.0}, {402.0, 874.0}}
+                              Other, 0x110423d50, {{0.0, 0.0}, {402.0, 874.0}}
+                                Other, 0x110423e70, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'BrowserView?IsPageLoaded=true&WebViewProcessID=20238'
+                                  Other, 0x110423f90, {{0.0, 0.0}, {402.0, 20.0}}
+                                  Other, 0x1104240b0, {{0.0, 0.0}, {402.0, 62.0}}
+                                  Other, 0x1104241d0, {{0.0, 0.0}, {402.0, 874.0}}
+                                    Other, 0x1104242f0, {{0.0, 0.0}, {402.0, 874.0}}
+                                      WebView, 0x110424410, {{0.0, 0.0}, {402.0, 874.0}}
+                                        WebView, 0x110424530, {{0.0, 0.0}, {402.0, 874.0}}
+                                          WebView, 0x110424650, {{0.0, 0.0}, {402.0, 874.0}}
+                                            Other, 0x110424770, {{0.0, 0.0}, {402.0, 875.0}}
+                                              Other, 0x110424890, {{0.0, 0.0}, {402.0, 875.0}}
+                                                Other, 0x1104249b0, {{0.0, -329.0}, {402.0, 875.0}}
+                                                  Other, 0x110424ad0, {{0.0, -329.0}, {402.0, 1870.0}}, label: 'ميزان'
+                                                    Other, 0x110424bf0, {{0.0, 774.0}, {402.0, 101.0}}, label: 'الأقسام, navigation'
+                                                      Other, 0x110424d10, {{0.0, 774.0}, {402.0, 67.0}}
+                                                        Other, 0x110424e30, {{321.0, 774.0}, {81.0, 67.0}}
+                                                          Button, 0x1104217b0, {{321.0, 774.0}, {81.0, 67.0}}, label: 'الرئيسية'
+                                                        Other, 0x1104218d0, {{241.0, 774.0}, {81.0, 67.0}}
+                                                          Button, 0x1104219f0, {{241.0, 774.0}, {81.0, 67.0}}, label: 'المكتبة'
+                                                        Other, 0x110421b10, {{160.0, 774.0}, {82.0, 67.0}}
+                                                          Button, 0x110421c30, {{160.0, 774.0}, {82.0, 67.0}}, label: 'التقييم'
+                                                        Other, 0x110421d50, {{80.0, 774.0}, {81.0, 67.0}}
+                                                          Button, 0x110422130, {{80.0, 774.0}, {81.0, 67.0}}, label: 'المقامات'
+                                                        Other, 0x110422250, {{0.0, 774.0}, {81.0, 67.0}}
+                                                          Button, 0x110422370, {{0.0, 774.0}, {81.0, 67.0}}, label: 'المدرب'
+                                                    Other, 0x110422490, {{0.0, -329.0}, {402.0, 1870.0}}, label: 'main'
+                                                      Other, 0x1104225b0, {{0.0, -33.0}, {402.0, 152.0}}, label: 'section header'
+                                                        Button, 0x1104226d0, {{348.0, 65.0}, {44.0, 46.0}}, label: 'رجوع'
+                                                        Other, 0x1104227f0, {{14.0, 72.0}, {326.0, 32.0}}, label: 'المترونوم', value: 1
+                                                          StaticText, 0x110422910, {{270.0, 70.0}, {70.0, 36.0}}, label: 'المترونوم', value: المترونوم
+                                                      Slider, 0x110422a30, {{21.0, -173.0}, {360.0, 362.0}}, label: 'السرعة', value: 80.00
+                                                      StaticText, 0x110422b50, {{155.0, -74.0}, {92.0, 120.0}}, label: '80', value: 80
+                                                      StaticText, 0x110422c70, {{220.0, 23.0}, {18.0, 25.0}}, label: 'نوار', value: نوار
+                                                      StaticText, 0x110422d90, {{164.0, 23.0}, {57.0, 25.0}}, label: 'في الدقيقة', value:  في الدقيقة
+                                                      StaticText, 0x110422eb0, {{182.0, 45.0}, {38.0, 25.0}}, label: 'متمهّل', value: متمهّل
+                                                      Button, 0x110425260, {{257.0, 224.0}, {125.0, 50.0}}, label: 'انقر السرعة'
+                                                      Button, 0x110425380, {{163.0, 210.0}, {76.0, 78.0}}, label: 'تشغيل'
+                                                      Other, 0x1104254a0, {{20.0, 224.0}, {125.0, 50.0}}, label: 'السرعة'
+                                                        Button, 0x1104255c0, {{107.0, 224.0}, {38.0, 50.0}}, label: 'السرعة أقل'
+                                                        Other, 0x1104256e0, {{58.0, 224.0}, {49.0, 50.0}}
+                                                          TextField, 0x110425800, {{67.0, 233.0}, {30.0, 32.0}}, label: 'السرعة', value: 80, Keyboard Focused, Focused
+                                                        Button, 0x110425920, {{20.0, 224.0}, {38.0, 50.0}}, label: 'السرعة أكثر'
+                                                      Other, 0x110425a40, {{289.0, 319.0}, {93.0, 32.0}}, label: 'الإيقاع المرافق', value: 2
+                                                        StaticText, 0x110425b60, {{289.0, 319.0}, {93.0, 32.0}}, label: 'الإيقاع المرافق', value: الإيقاع المرافق
+                                                      StaticText, 0x110425c80, {{227.0, 356.0}, {155.0, 69.0}}, label: 'المترونوم مستقل الآن: سرعته وميزانه له وحده، ولا يغيّران سرعة الإيقاعات.', value: المترونوم مستقل ال...
+                                                      Button, 0x110425da0, {{20.0, 370.0}, {189.0, 42.0}}, label: 'أضف إيقاعاً'
+                                                      Other, 0x110425ec0, {{336.0, 443.0}, {46.0, 32.0}}, label: 'الميزان', value: 2
+                                                        StaticText, 0x110425fe0, {{336.0, 443.0}, {46.0, 32.0}}, label: 'الميزان', value: الميزان
+                                                      Other, 0x110426100, {{206.0, 481.0}, {176.0, 50.0}}, label: 'عدد النقرات في المازورة'
+                                                        Button, 0x110426220, {{336.0, 481.0}, {46.0, 50.0}}, label: 'عدد النقرات في المازورة أقل'
+                                                        Other, 0x110426340, {{252.0, 481.0}, {84.0, 50.0}}
+                                                          TextField, 0x110426460, {{294.0, 490.0}, {30.0, 32.0}}, label: 'عدد النقرات في المازورة', value: 4
+                                                          StaticText, 0x110426580, {{263.0, 495.0}, {28.0, 23.0}}, label: 'نقرات', value: نقرات
+                                                        Button, 0x1104266a0, {{206.0, 481.0}, {46.0, 50.0}}, label: 'عدد النقرات في المازورة أكثر'
+                                                      Other, 0x1104267c0, {{20.0, 481.0}, {184.0, 50.0}}, label: 'قيمة النقرة'
+                                                        Other, 0x1104268e0, {{137.0, 485.0}, {64.0, 42.0}}, label: 'بلانش', value: 0
+                                                        Other, 0x110426a00, {{88.0, 485.0}, {48.0, 42.0}}, label: 'نوار', value: 1
+                                                        Other, 0x110426b20, {{19.0, 485.0}, {68.0, 42.0}}, label: 'كروش', value: 0
+                                                      Other, 0x110426c40, {{20.0, 529.0}, {362.0, 47.0}}
+                                                        StaticText, 0x110426d60, {{47.0, 537.0}, {335.0, 25.0}}, label: 'المس نقرة على الدائرة لتغيير قوتها: قوية، عادية، خفيفة، صامتة.', value: المس نقرة على الدا...
+                                                      Other, 0x110426e80, {{282.0, 594.0}, {100.0, 32.0}}, label: 'شكل النقرات', value: 2
+                                                        StaticText, 0x110426fa0, {{282.0, 594.0}, {100.0, 32.0}}, label: 'شكل النقرات', value: شكل النقرات
+                                                      Other, 0x1104270c0, {{20.0, 632.0}, {362.0, 276.0}}, label: 'شكل النقرات'
+                                                        Other, 0x1104271e0, {{266.0, 632.0}, {117.0, 106.0}}, label: 'روند: 4 نبضات، أولاها أقوى', value: 0
+                                                        Other, 0x110427300, {{143.0, 632.0}, {116.0, 106.0}}, label: 'بلانش: نبضتان، أولاها أقوى', value: 0
+                                                        Other, 0x110427420, {{20.0, 632.0}, {116.0, 106.0}}, label: 'نوار: نبضة واحدة', value: 1
+                                                        Other, 0x110427540, {{266.0, 744.0}, {117.0, 120.0}}, label: 'كروش: نصف نبضة: نقرتان في النوار', value: 0
+                                                        Other, 0x110427660, {{143.0, 744.0}, {116.0, 120.0}}, label: 'دوبل كروش: ربع نبضة: 4 نقرات في النوار', value: 0
+                                                        Other, 0x110427780, {{20.0, 744.0}, {116.0, 120.0}}, label: 'تريبل كروش: ثُمن نبضة: 8 نقرات في النوار', value: 0
+                                                        Button, 0x1104278a0, {{267.0, 862.0}, {115.0, 46.0}}, label: 'أشكال مركّبة وثلاثيات'
+                                                      Other, 0x1104279c0, {{242.0, 926.0}, {140.0, 32.0}}, label: 'تغيير السرعة تدريجياً', value: 2
+                                                        StaticText, 0x10a5c4580, {{242.0, 926.0}, {140.0, 32.0}}, label: 'تغيير السرعة تدريجياً', value: تغيير السرعة تدريج...
+                                                      Switch, 0x10a5ca6c0, {{20.0, 964.0}, {362.0, 58.0}}, label: 'زد السرعة أثناء العزف لتصل إلى سرعة المقطوعة خطوة خطوة', value: 0
+                                                      Other, 0x10a5fc740, {{327.0, 1040.0}, {55.0, 32.0}}, label: 'الصوت', value: 2
+                                                        StaticText, 0x10a5ec120, {{327.0, 1040.0}, {55.0, 32.0}}, label: 'الصوت', value: الصوت
+                                                      Other, 0x10a5fb320, {{20.0, 1078.0}, {362.0, 42.0}}, label: 'صوت المترونوم'
+                                                        Other, 0x10a5c1610, {{316.0, 1078.0}, {66.0, 42.0}}, label: 'خشب', value: 1
+                                                        Other, 0x10a5bd910, {{256.0, 1078.0}, {53.0, 42.0}}, label: 'نقرة', value: 0
+                                                        Other, 0x10a5f6fd0, {{187.0, 1078.0}, {62.0, 42.0}}, label: 'جرس', value: 0
+                                                        Other, 0x10a5bdc50, {{135.0, 1078.0}, {46.0, 42.0}}, label: 'رق', value: 0
+                                                        Other, 0x10a5bff10, {{62.0, 1078.0}, {65.0, 42.0}}, label: 'دربوكة', value: 0
+                                                      Other, 0x10a5a0770, {{20.0, 1118.0}, {362.0, 77.0}}
+                                                        StaticText, 0x10a5fe860, {{355.0, 1122.0}, {27.0, 25.0}}, label: 'القوة', value: القوة
+                                                        Other, 0x10a5c48c0, {{20.0, 1122.0}, {31.0, 25.0}}
+                                                          StaticText, 0x10a5beb80, {{20.0, 1122.0}, {31.0, 25.0}}, label: '75%', value: 75%
+                                                        Slider, 0x10a5826d0, {{20.0, 1145.0}, {362.0, 38.0}}, label: 'القوة 75%', value: 0.75
+                                                      Switch, 0x10a5eb0a0, {{20.0, 1193.0}, {362.0, 56.0}}, label: 'عدّ مازورة قبل البداية', value: 0
+                                                      Other, 0x10a5d5dc0, {{280.0, 1267.0}, {103.0, 32.0}}, label: 'والشاشة مقفلة', value: 2
+                                                        StaticText, 0x110314a00, {{280.0, 1267.0}, {102.0, 32.0}}, label: 'والشاشة مقفلة', value: والشاشة مقفلة
+                                                      Other, 0x10a5f5bd0, {{20.0, 1304.0}, {362.0, 47.0}}
+                                                        StaticText, 0x10a5b6410, {{24.0, 1304.0}, {358.0, 47.0}}, label: 'يجهّز الهاتف مساراً صوتياً بهذه السرعة يستمر بعد قفل الشاشة. تغيير السرعة أثناءه يحتاج إلى تجهيز مسار جديد.', value: يجهّز الهاتف مسارا...
+                                                      Button, 0x10a5f9250, {{20.0, 1359.0}, {362.0, 50.0}}, label: 'شغّله في الخلفية'
+                                                    Other, 0x10a5bc720, {{0.0, -329.0}, {402.0, 11.0}}, label: 'application status'
+                                          Other, 0x11030ffc0, {{369.0, 62.0}, {30.0, 812.0}}, label: 'Vertical scroll bar, 3 pages', value: 33%
+                                            Other, 0x1103278a0, {{396.0, 206.7}, {3.0, 377.0}}
+                                          Other, 0x10a5693a0, {{0.0, 841.0}, {402.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                                            Other, 0x10a585da0, {{3.0, 868.0}, {393.0, 3.0}}
+                                          Other, 0x10a5f6360, {{369.0, 62.0}, {30.0, 812.0}}, label: 'Vertical scroll bar, 3 pages', value: 33%
+                                            Other, 0x110307800, {{396.0, 206.7}, {3.0, 377.0}}
+                                          Other, 0x10a5a0d10, {{0.0, 841.0}, {402.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                                            Other, 0x10a5b5370, {{3.0, 868.0}, {393.0, 3.0}}
+                  Other, 0x10a5b3e60, {{0.0, 0.0}, {402.0, 874.0}}
+                    Other, 0x10a5cbfd0, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x10a5ff000, {{0.0, 0.0}, {402.0, 874.0}}
+    Window, 0x10a5ff420, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x10a5d0a30, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x10a5bf790, {{0.0, 0.0}, {402.0, 874.0}}
+Path to element:
+ →Application, 0x10a8e8660, pid: 19862, label: 'Web'
+Query chain:
+ →Find: Application 'com.apple.webapp'
+  Output: {
+    Application, 0x10a5f0a40, pid: 19862, label: 'Web'
+  }
+
+<<< TREE keyboard
+    t =  1171.09s Find the Application 'com.apple.webapp'
+    t =  1171.26s Find the "المترونوم" StaticText
+    t =  1171.63s Find the "المترونوم" StaticText
+    t =  1171.99s Find the "المترونوم" StaticText
+    t =  1172.39s Tap "المترونوم" StaticText
+    t =  1172.39s     Wait for com.apple.webapp to idle
+    t =  1172.40s     Find the "المترونوم" StaticText
+    t =  1172.77s     Check for interrupting elements affecting "المترونوم" StaticText
+    t =  1173.00s     Synthesize event
+    t =  1173.37s     Wait for com.apple.webapp to idle
+    t =  1177.59s Added attachment named '19-metronome'
+    t =  1177.60s Find the "السرعة" TextField
+/Users/runner/work/Mizan/Mizan/test/ios/safari/Install.swift:85: error: -[SafariTests.Install testInstall] : XCTAssertEqual failed: ("80") is not equal to ("100") - the typed speed
+    t =  1182.87s Find the Application 'com.apple.webapp'
+    t =  1183.07s Find the "تشغيل" Button
+    t =  1183.58s Find the "تشغيل" Button
+    t =  1184.06s Find the "تشغيل" Button
+    t =  1184.44s Tap "تشغيل" Button
+    t =  1184.44s     Wait for com.apple.webapp to idle
+    t =  1184.45s     Find the "تشغيل" Button
+    t =  1184.78s     Check for interrupting elements affecting "تشغيل" Button
+    t =  1185.01s     Synthesize event
+    t =  1185.51s     Wait for com.apple.webapp to idle
+    t =  1185.53s Waiting 8.0s for "إيقاف" Button to exist
+    t =  1186.55s     Checking `Expect predicate `existsNoRetry == 1` for object "إيقاف" Button`
+    t =  1186.56s         Checking existence of `"إيقاف" Button`
+    t =  1190.02s Find the Application 'com.apple.webapp'
+    t =  1190.21s Find the "إيقاف" Button
+    t =  1190.60s Find the "إيقاف" Button
+    t =  1191.04s Find the "إيقاف" Button
+    t =  1191.57s Tap "إيقاف" Button
+    t =  1191.58s     Wait for com.apple.webapp to idle
+    t =  1191.59s     Find the "إيقاف" Button
+    t =  1191.97s     Check for interrupting elements affecting "إيقاف" Button
+    t =  1192.41s     Synthesize event
+    t =  1192.78s     Wait for com.apple.webapp to idle
+    t =  1192.81s Waiting 8.0s for "تشغيل" Button to exist
+    t =  1193.88s     Checking `Expect predicate `existsNoRetry == 1` for object "تشغيل" Button`
+    t =  1193.88s         Checking existence of `"تشغيل" Button`
+MIZAN the metronome starts and stops
+    t =  1194.27s Get all elements bound by index for: Elements matching predicate 'identifier == "شغّله في الخلفية" OR label == "شغّله في الخلفية"'
+    t =  1194.50s Checking existence of `Any (Element at index 0)`
+    t =  1194.78s Find the Any (Element at index 0)
+    t =  1195.45s Get all elements bound by index for: Elements matching predicate 'identifier == "شغّله في الخلفية" OR label == "شغّله في الخلفية"'
+    t =  1195.92s Checking existence of `Any (Element at index 0)`
+    t =  1196.21s Find the Any (Element at index 0)
+    t =  1196.90s Get all elements bound by index for: Elements matching predicate 'identifier == "شغّله في الخلفية" OR label == "شغّله في الخلفية"'
+    t =  1197.16s Checking existence of `Any (Element at index 0)`
+    t =  1197.41s Find the Any (Element at index 0)
+    t =  1198.17s Get all elements bound by index for: Elements matching predicate 'identifier == "شغّله في الخلفية" OR label == "شغّله في الخلفية"'
+    t =  1198.42s Checking existence of `Any (Element at index 0)`
+    t =  1198.61s Find the Any (Element at index 0)
+    t =  1199.27s Swipe up Application 'com.apple.webapp'
+    t =  1199.27s     Wait for com.apple.webapp to idle
+    t =  1199.28s     Find the Application 'com.apple.webapp'
+    t =  1199.44s     Check for interrupting elements affecting "Web" Application
+    t =  1199.63s     Synthesize event
+    t =  1200.28s     Wait for com.apple.webapp to idle
+    t =  1200.35s Get all elements bound by index for: Elements matching predicate 'identifier == "شغّله في الخلفية" OR label == "شغّله في الخلفية"'
+    t =  1202.45s Checking existence of `Any (Element at index 0)`
+    t =  1202.81s Find the Any (Element at index 0)
+    t =  1203.53s Get all elements bound by index for: Elements matching predicate 'identifier == "شغّله في الخلفية" OR label == "شغّله في الخلفية"'
+    t =  1203.87s Checking existence of `Any (Element at index 0)`
+    t =  1204.11s Find the Any (Element at index 0)
+MIZAN no button for the background
+    t =  1204.82s Terminate com.apple.webapp:19862
+    t =  1205.92s Pressing Home button
+    t =  1208.50s Find the "ميزان" Icon
+    t =  1211.15s Find the "ميزان" Icon
+    t =  1212.31s Find the "ميزان" Icon
+    t =  1213.28s Find the "ميزان" Icon
+    t =  1214.37s Find the "ميزان" Icon
+    t =  1215.32s Find the "ميزان" Icon
+    t =  1216.35s Find the "ميزان" Icon
+    t =  1217.43s Find the "ميزان" Icon
+    t =  1218.46s Find the "ميزان" Icon
+    t =  1219.44s Find the "ميزان" Icon
+    t =  1220.43s Find the "ميزان" Icon
+    t =  1221.41s Pressing Home button
+    t =  1223.39s Find the "ميزان" Icon
+    t =  1224.09s Find the "ميزان" Icon
+    t =  1225.11s Find the "ميزان" Icon
+    t =  1226.09s Find the "ميزان" Icon
+    t =  1226.98s Find the "ميزان" Icon
+    t =  1227.82s Find the "ميزان" Icon
+    t =  1228.58s Find the "ميزان" Icon
+    t =  1229.50s Find the "ميزان" Icon
+    t =  1230.35s Find the "ميزان" Icon
+    t =  1231.22s Find the "ميزان" Icon
+    t =  1232.11s Find the "ميزان" Icon
+    t =  1232.82s Find the "ميزان" Icon
+    t =  1245.93s Pressing Home button
+    t =  1252.72s Swipe left Application 'com.apple.springboard'
+    t =  1252.75s     Wait for com.apple.springboard to idle
+    t =  1252.93s     Find the Application 'com.apple.springboard'
+    t =  1253.33s     Check for interrupting elements affecting " " Application
+    t =  1253.59s     Synthesize event
+    t =  1254.27s     Wait for com.apple.springboard to idle
+    t =  1260.70s Find the "ميزان" Icon
+    t =  1263.46s Find the "ميزان" Icon
+    t =  1264.38s Find the "ميزان" Icon
+    t =  1265.14s Tap Application 'com.apple.springboard'[0.00, 0.00] -> (340.0, 233.8)
+    t =  1265.14s     Wait for com.apple.springboard to idle
+    t =  1265.17s     Find the Application 'com.apple.springboard'
+    t =  1265.48s     Check for interrupting elements affecting " " Application
+    t =  1265.95s     Synthesize event
+    t =  1265.96s         Find the Application 'com.apple.springboard'
+    t =  1266.71s         Find the Application 'com.apple.springboard'
+    t =  1267.28s         Find the Application 'com.apple.springboard'
+    t =  1269.02s     Wait for com.apple.springboard to idle
+    t =  1269.69s Waiting 60.0s for "الموالف" Button to exist
+    t =  1270.81s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1270.81s         Checking existence of `"الموالف" Button`
+    t =  1280.15s         Capturing element debug description
+    t =  1280.76s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1280.77s         Checking existence of `"الموالف" Button`
+    t =  1283.74s         Capturing element debug description
+    t =  1284.72s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1284.72s         Checking existence of `"الموالف" Button`
+    t =  1286.05s         Capturing element debug description
+    t =  1286.76s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1286.76s         Checking existence of `"الموالف" Button`
+    t =  1286.95s         Capturing element debug description
+    t =  1287.77s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1287.77s         Checking existence of `"الموالف" Button`
+    t =  1287.85s         Capturing element debug description
+    t =  1288.88s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1288.88s         Checking existence of `"الموالف" Button`
+    t =  1289.11s         Capturing element debug description
+    t =  1289.77s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1289.78s         Checking existence of `"الموالف" Button`
+    t =  1289.87s         Capturing element debug description
+    t =  1290.70s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1290.70s         Checking existence of `"الموالف" Button`
+    t =  1290.83s         Capturing element debug description
+    t =  1291.78s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1291.78s         Checking existence of `"الموالف" Button`
+    t =  1291.87s         Capturing element debug description
+    t =  1292.70s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1292.70s         Checking existence of `"الموالف" Button`
+    t =  1292.81s         Capturing element debug description
+    t =  1293.70s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1293.70s         Checking existence of `"الموالف" Button`
+    t =  1293.79s         Capturing element debug description
+    t =  1294.72s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1294.72s         Checking existence of `"الموالف" Button`
+    t =  1294.80s         Capturing element debug description
+    t =  1295.76s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1295.76s         Checking existence of `"الموالف" Button`
+    t =  1295.84s         Capturing element debug description
+    t =  1296.77s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1296.77s         Checking existence of `"الموالف" Button`
+    t =  1296.83s         Capturing element debug description
+    t =  1297.75s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1297.75s         Checking existence of `"الموالف" Button`
+    t =  1297.82s         Capturing element debug description
+    t =  1298.73s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1298.73s         Checking existence of `"الموالف" Button`
+    t =  1298.79s         Capturing element debug description
+    t =  1299.70s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1299.71s         Checking existence of `"الموالف" Button`
+    t =  1299.83s         Capturing element debug description
+    t =  1300.73s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1300.74s         Checking existence of `"الموالف" Button`
+    t =  1300.98s         Capturing element debug description
+    t =  1301.88s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1301.88s         Checking existence of `"الموالف" Button`
+    t =  1301.97s         Capturing element debug description
+    t =  1302.70s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1302.70s         Checking existence of `"الموالف" Button`
+    t =  1302.80s         Capturing element debug description
+    t =  1303.72s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1303.72s         Checking existence of `"الموالف" Button`
+    t =  1303.91s         Capturing element debug description
+    t =  1304.70s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1304.70s         Checking existence of `"الموالف" Button`
+    t =  1304.92s         Capturing element debug description
+    t =  1305.77s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1305.77s         Checking existence of `"الموالف" Button`
+    t =  1306.22s Find the Application 'com.apple.webapp'
+    t =  1306.43s Find the "المترونوم" Button
+    t =  1307.41s Find the "المترونوم" Button
+    t =  1307.78s Find the "المترونوم" Button
+    t =  1308.36s Tap "المترونوم" Button
+    t =  1308.36s     Wait for com.apple.webapp to idle
+    t =  1308.37s     Find the "المترونوم" Button
+    t =  1308.95s     Check for interrupting elements affecting "المترونوم" Button
+    t =  1309.75s     Synthesize event
+    t =  1310.78s     Wait for com.apple.webapp to idle
+    t =  1310.79s Waiting 8.0s for "السرعة" TextField to exist
+    t =  1311.85s     Checking `Expect predicate `existsNoRetry == 1` for object "السرعة" TextField`
+    t =  1311.86s         Checking existence of `"السرعة" TextField`
+    t =  1314.51s Find the "السرعة" TextField
+/Users/runner/work/Mizan/Mizan/test/ios/safari/Install.swift:89: error: -[SafariTests.Install testInstall] : XCTAssertEqual failed: ("80") is not equal to ("100") - the speed after closing
+    t =  1314.80s Find the "السرعة" TextField
+MIZAN after closing and opening the speed is 80
+    t =  1315.25s Find the Application 'com.apple.webapp'
+    t =  1315.38s Find the "رجوع" Button
+    t =  1315.67s Find the "رجوع" Button
+    t =  1315.99s Find the "رجوع" Button
+    t =  1316.30s Tap "رجوع" Button
+    t =  1316.30s     Wait for com.apple.webapp to idle
+    t =  1316.31s     Find the "رجوع" Button
+    t =  1316.60s     Check for interrupting elements affecting "رجوع" Button
+    t =  1316.82s     Synthesize event
+    t =  1317.27s     Wait for com.apple.webapp to idle
+    t =  1317.29s Waiting 8.0s for "الموالف" Button to exist
+    t =  1318.31s     Checking `Expect predicate `existsNoRetry == 1` for object "الموالف" Button`
+    t =  1318.31s         Checking existence of `"الموالف" Button`
+    t =  1319.21s Find the Application 'com.apple.webapp'
+    t =  1320.17s Find the "الموالف" Button
+    t =  1321.15s Find the "الموالف" Button
+    t =  1321.45s Find the "الموالف" Button
+    t =  1321.89s Tap "الموالف" Button
+    t =  1321.89s     Wait for com.apple.webapp to idle
+    t =  1321.90s     Find the "الموالف" Button
+    t =  1322.15s     Check for interrupting elements affecting "الموالف" Button
+    t =  1322.33s     Synthesize event
+    t =  1322.69s     Wait for com.apple.webapp to idle
+    t =  1322.76s Waiting 8.0s for "شغّل الموالف" Button to exist
+    t =  1323.80s     Checking `Expect predicate `existsNoRetry == 1` for object "شغّل الموالف" Button`
+    t =  1323.81s         Checking existence of `"شغّل الموالف" Button`
+    t =  1325.74s Find the Application 'com.apple.webapp'
+    t =  1325.83s Find the "شغّل الموالف" Button
+    t =  1326.07s Find the "شغّل الموالف" Button
+    t =  1326.26s Find the "شغّل الموالف" Button
+    t =  1326.46s Tap "شغّل الموالف" Button
+    t =  1326.47s     Wait for com.apple.webapp to idle
+    t =  1326.48s     Find the "شغّل الموالف" Button
+    t =  1326.66s     Check for interrupting elements affecting "شغّل الموالف" Button
+    t =  1326.79s     Synthesize event
+    t =  1327.44s     Wait for com.apple.webapp to idle
+    t =  1327.46s Get all elements bound by index for: Elements matching predicate 'identifier == "Allow" OR label == "Allow"'
+    t =  1328.05s Get all elements bound by index for: Elements matching predicate 'identifier == "OK" OR label == "OK"'
+    t =  1328.90s Get all elements bound by index for: Elements matching predicate 'identifier == "Allow" OR label == "Allow"'
+    t =  1329.17s Get all elements bound by index for: Elements matching predicate 'identifier == "OK" OR label == "OK"'
+    t =  1329.88s Get all elements bound by index for: Elements matching predicate 'identifier == "Allow" OR label == "Allow"'
+    t =  1330.14s Get all elements bound by index for: Elements matching predicate 'identifier == "OK" OR label == "OK"'
+    t =  1330.67s Get all elements bound by index for: Elements matching predicate 'identifier == "Allow" OR label == "Allow"'
+    t =  1330.80s Checking existence of `Any (Element at index 0)`
+    t =  1330.89s Find the Any (Element at index 0)
+    t =  1332.08s Added attachment named '20-microphone-0'
+    t =  1332.10s Find the "Allow" Button
+    t =  1332.23s Tap "Allow" Button
+    t =  1332.23s     Wait for com.apple.webapp to idle
+    t =  1332.24s     Find the "Allow" Button
+    t =  1332.33s     Check for interrupting elements affecting "Allow" Button
+    t =  1332.54s     Synthesize event
+    t =  1333.02s     Wait for com.apple.webapp to idle
+    t =  1334.67s Get all elements bound by index for: Elements matching predicate 'identifier == "Allow" OR label == "Allow"'
+    t =  1335.72s Get all elements bound by index for: Elements matching predicate 'identifier == "OK" OR label == "OK"'
+    t =  1336.39s Get all elements bound by index for: Elements matching predicate 'identifier == "Allow" OR label == "Allow"'
+    t =  1336.55s Get all elements bound by index for: Elements matching predicate 'identifier == "OK" OR label == "OK"'
+    t =  1337.47s Get all elements bound by index for: Elements matching predicate 'identifier == "Allow" OR label == "Allow"'
+    t =  1337.79s Get all elements bound by index for: Elements matching predicate 'identifier == "OK" OR label == "OK"'
+    t =  1338.57s Get all elements bound by index for: Elements matching predicate 'identifier == "Allow" OR label == "Allow"'
+    t =  1338.76s Get all elements bound by index for: Elements matching predicate 'identifier == "OK" OR label == "OK"'
+    t =  1339.37s Get all elements bound by index for: Elements matching predicate 'identifier == "Allow" OR label == "Allow"'
+    t =  1339.60s Get all elements bound by index for: Elements matching predicate 'identifier == "OK" OR label == "OK"'
+    t =  1340.39s Get all elements bound by index for: Elements matching predicate 'identifier == "Allow" OR label == "Allow"'
+    t =  1340.77s Get all elements bound by index for: Elements matching predicate 'identifier == "OK" OR label == "OK"'
+    t =  1348.31s Added attachment named '21-tuner'
+    t =  1348.32s Checking existence of `Button (First Match)`
+MIZAN the tuner listens
+    t =  1350.23s Tear Down
+Test Case '-[SafariTests.Install testInstall]' failed (1356.634 seconds).
+Test Suite 'Install' failed at 2026-12-26 21:17:56.368.
+	 Executed 1 test, with 2 failures (0 unexpected) in 1356.634 (1356.640) seconds
+Test Suite 'SafariTests.xctest' failed at 2026-12-26 21:17:56.371.
+	 Executed 1 test, with 2 failures (0 unexpected) in 1356.634 (1356.643) seconds
+Test Suite 'Selected tests' failed at 2026-12-26 21:17:56.372.
+	 Executed 1 test, with 2 failures (0 unexpected) in 1356.634 (1356.646) seconds
+2026-12-26 21:23:56.474 xcodebuild[6071:22798] [MT] IDETestOperationsObserverDebug: 1791.918 elapsed -- Testing started completed.
+2026-12-26 21:23:56.485 xcodebuild[6071:22798] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-26 21:23:56.485 xcodebuild[6071:22798] [MT] IDETestOperationsObserverDebug: 1791.919 sec, +1791.919 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/Mizan/Mizan/build/main.xcresult
+
+** TEST FAILED **
+
+Testing started
