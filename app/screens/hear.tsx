@@ -1,4 +1,5 @@
 /* A recording examined without a score: choose one or record it here, then read its maqam beside its sound. */
+import { told } from '../faults.ts';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Bar, Btn, Card, Empty, Head, Icon, NoFilm, Note, Pick, Row, Sec, Seg, Tap, Toggle, ask, menu, mmss, openSheet, closeSheet, quote, toast, useFilm, useFrame, useLeaving, when } from '../ui/kit.tsx';
 import { ModeView, Sure } from '../ui/mode.tsx';
@@ -32,7 +33,7 @@ function Start() {
 function Recorder() {
   const [st, setSt] = useState<'off' | 'on' | 'busy'>('off'), [err, setErr] = useState(''), [sec, setSec] = useState(0), [lev, setLev] = useState(-70), mic = useRef<Mic | null>(null), t0 = useRef(0), free = useRef<() => void>(() => {}), gone = useRef(false);
   const shut = () => { mic.current?.close(); mic.current = null; free.current(); }; useEffect(() => () => { gone.current = true; shut(); }, []);
-  const start = async () => { setErr(''); const m = new Mic(); try { await m.open(4096); if (gone.current) { m.close(); return; } m.startRec(); mic.current = m; free.current = await awake(); t0.current = Date.now(); setSec(0); setSt('on'); } catch (e: any) { m.close(); setErr(e.message); } };
+  const start = async () => { setErr(''); const m = new Mic(); try { await m.open(4096); if (gone.current) { m.close(); return; } m.startRec(); mic.current = m; free.current = await awake(); t0.current = Date.now(); setSec(0); setSt('on'); } catch (e: any) { m.close(); setErr(told(e)); } };
   const end = async () => { const m = mic.current; if (!m) return; setSt('busy'); const f: any = await m.stopRec(); shut(); if (f.size < 6000) { setErr('التسجيل فارغ. أعد المحاولة.'); setSt('off'); return; } const d = new Date(), name = 'تسجيل ' + d.getDate() + '-' + (d.getMonth() + 1) + ' ' + String(d.getHours()).padStart(2, '0') + '.' + String(d.getMinutes()).padStart(2, '0'); try { f.name = name + (/mp4/.test(f.type) ? '.m4a' : '.webm'); f.lastModified = Date.now(); } catch { /* fixed name */ } closeSheet(); examine(f, { title: name }); };
   useLeaving(st === 'on', () => { toast('غادرت ميزان، فتوقف التسجيل ويُفحص ما سُجّل.', 5000); end(); });
   useFrame(() => { if (!mic.current) return; const s = Math.floor((Date.now() - t0.current) / 1000); if (s !== sec) setSec(s); const l = Math.round(mic.current.level()); if (Math.abs(l - lev) > 1) setLev(l); }, st === 'on');

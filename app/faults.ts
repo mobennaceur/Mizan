@@ -20,6 +20,9 @@ export function fault(kind: FaultKind, e: any, note = ''): void {
     if ((kind === 'app' || kind === 'late') && Date.now() - quiet > 20000) { quiet = Date.now(); onFault.f?.(f); }
   } catch { /* the one who writes down faults makes none */ }
 }
+/** What the player is told of a fault. The app's own words stay as they are. The phone's and the browser's are in English and say nothing to him: he gets plain ones, and theirs are written down with the faults, for whoever looks for the cause. */
+export const ours = (e: any): string => { const m = String(e?.message || ''); return /[\u0600-\u06ff]/.test(m) ? m : ''; };
+export function told(e: any, plain = 'لم يكتمل هذا الآن. أعد المحاولة.'): string { const m = String(e?.message || ''), o = ours(e); if (o) return o; fault('work', e instanceof Error || e?.name ? e : new Error(m || 'unknown')); return plain; }
 export const clearFaults = () => { faults.value = []; try { localStorage.removeItem(KEY); } catch { /* none */ } };
 const KIND_AR: Record<FaultKind, string> = { page: 'توقفت صفحة', sheet: 'توقفت نافذة', late: 'عمل لم يكتمل', still: 'توقفت الواجهة عن الاستجابة', work: 'توقف عمل في الخلفية', sound: 'توقف مخرج الصوت', app: 'خطأ غير متوقع' };
 export const kindAr = (f: Fault) => KIND_AR[f.kind] || KIND_AR.app;

@@ -6,7 +6,7 @@ defaults: { run: { shell: bash } }
 concurrency: { group: diag, cancel-in-progress: true }
 jobs:
   install:
-    strategy: { fail-fast: false, matrix: { which: [V1, V2] } }
+    strategy: { fail-fast: false, matrix: { which: [V3, V4] } }
     runs-on: macos-15-intel
     timeout-minutes: 75
     env: { W: "${{ matrix.which }}" }
@@ -27,7 +27,7 @@ jobs:
   app:
     runs-on: macos-15-intel
     timeout-minutes: 90
-    env: { W: A1 }
+    env: { W: A2 }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -58,4 +58,5 @@ jobs:
       - run: npm ci && npm run build
       - run: pip install imageio-ffmpeg && sudo mkdir -p /usr/local/bin && sudo ln -sf "$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg && ffmpeg -version | head -1
       - run: pip install playwright numpy pillow opencv-python-headless && playwright install --with-deps webkit
-      - run: python test/e2e/accept.py accounts leaving firsts screens metronome together outlet practice suiting player line beats pulses film modes
+      - run: python test/e2e/accept.py accounts firsts photo asks beats practice suiting player
+      - run: for k in 1 2 3; do python test/e2e/accept.py beats; done

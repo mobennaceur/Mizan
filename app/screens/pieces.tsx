@@ -1,4 +1,5 @@
 /* The library: every piece with what is known about it, found by name, maqam, difficulty or tempo, and put in the player's own lists. */
+import { told } from '../faults.ts';
 import { totalOf } from '../../engine/progress.ts';
 import { useEffect } from 'preact/hooks';
 import { effect, signal } from '@preact/signals';
@@ -18,7 +19,7 @@ function openWhenRead(sid: string) {
   let told = false; const off = effect(() => { const s = sources.value.find((x) => x.id === sid), pid = s?.pid; if (told || (s && !pid && s.status !== 'error')) return; told = true; setTimeout(() => { off(); if (!pid || !pieceById(pid)) return; const to = () => { setCur(pid); go('card/' + pid); }; if (route.peek().name === 'pieces' && !document.querySelector('.veil')) { to(); toast('قُرئت النوتة. اختر كيف تتدرّب عليها.'); } else toast('قُرئت النوتة', 6000, { ar: 'افتحها', go: to }); }, 0); });
 }
 /** Used wherever a piece can be added. after gets the new piece once it is ready. */
-export async function addFiles(f: File[], to: 'read' | 'studio' = 'read') { closeSheet(); try { const r = await take(f, chooseVoice); if (r.sid && !r.pid) { if (to === 'read') { go('pieces'); openWhenRead(r.sid); } else toast('أُضيفت النوتة. تظهر هنا بعد قراءتها.'); } else if (r.pid) { setCur(r.pid); if (to === 'read') go('card/' + r.pid); toast(r.sid ? 'هذه النوتة محفوظة عندك من قبل' : 'قُرئ الملف. اختر كيف تتدرّب عليه.'); } } catch (e: any) { toast(e.message, 5200); } }
+export async function addFiles(f: File[], to: 'read' | 'studio' = 'read') { closeSheet(); try { const r = await take(f, chooseVoice); if (r.sid && !r.pid) { if (to === 'read') { go('pieces'); openWhenRead(r.sid); } else toast('أُضيفت النوتة. تظهر هنا بعد قراءتها.'); } else if (r.pid) { setCur(r.pid); if (to === 'read') go('card/' + r.pid); toast(r.sid ? 'هذه النوتة محفوظة عندك من قبل' : 'قُرئ الملف. اختر كيف تتدرّب عليه.'); } } catch (e: any) { toast(told(e), 5200); } }
 export const AddMenu = ({ to }: { to?: 'read' | 'studio' }) => <div class="stack"><p class="dimt small">يقرأ ميزان النوتة المطبوعة على هاتفك، بلا اتصال. اختر عدة صور معاً إذا كانت المقطوعة على أكثر من صفحة.</p><Pick kind="main" wide icon="image" accept={SHEETS} multiple onFiles={(f) => addFiles(f, to)}>صورة أو PDF من الهاتف</Pick><Pick wide icon="camera" accept="image/*" capture="environment" onFiles={(f) => addFiles(f, to)}>صوّر النوتة الآن</Pick><Pick wide icon="file" accept={NOTES} onFiles={(f) => addFiles(f, to)}>ملف MusicXML أو MIDI أو ABC</Pick><Btn wide icon="edit" onClick={async () => { closeSheet(); const p = await addPiece('مقطوعة جديدة', 'title: مقطوعة جديدة\nmeter: 4/4\ntempo: 80\n| r:1 |.'); go('read/' + p.id); }}>اكتبها نوتة نوتة</Btn></div>;
 export const openAdd = (to?: 'read' | 'studio') => openSheet('إضافة مقطوعة', () => <AddMenu to={to} />);
 

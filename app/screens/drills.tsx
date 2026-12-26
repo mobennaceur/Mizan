@@ -1,4 +1,5 @@
 /* The exercises: each goes from easy to hard and answers one result of a film. They are practised with the click or the rhythm, and judged by a film alone. */
+import { told } from '../faults.ts';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Bar, Btn, Card, Empty, Head, Icon, Note, Pick, Row, Sec, Seg, Stepper, Tap, Toggle, arrows, ask, count, cx, quote, toast, when } from '../ui/kit.tsx';
 import { ScoreView } from '../ui/views.tsx';
@@ -44,7 +45,7 @@ export function DrillScreen() {
       const { take, full } = await analyse({ file: f, piece: P, bpm, plan: { mode: 'full' }, click: null, hands: !!d.hands, drill: d.id, acc: 'auto' }, (say, p) => here.current && setBusy({ say, p }), { on: false, off: stop.signal }), now = drills.value.find((x) => x.id === d.id) || d0, r = judge(atStage(now, k), full, bpm, gradeNow(take)); let n = record(atStage(now, k), r, bpm, Date.now(), take.id); if (n.stages && n.status !== 'done' && (n.lvl || 1) < (now.lvl || 1)) n = atStage(n, now.lvl || 1);
       await saveDrill(n); setV({ ...r, id: take.id }); if (!r.pass || n.status === 'done') setBpm(r.next || bpm);
       if (n.status === 'done' && now.status !== 'done') { const up = levelUp(n, { piece: scoreOf(pieceById(n.pid)) }); if (up) { await saveDrill({ ...n, next: up.id }); await saveDrill(up); setNext(up.id); } toast(up ? 'أتقنته. كُتب لك مستواه التالي' : 'أتقنت هذا التمرين'); }
-    } catch (e: any) { if (!(e instanceof Stopped)) setErr(e?.message || 'تعذّر التقييم'); } off.current = null; if (here.current) setBusy(null);
+    } catch (e: any) { if (!(e instanceof Stopped)) setErr(told(e, 'تعذّر التقييم. أعد المحاولة.')); } off.current = null; if (here.current) setBusy(null);
   };
   const last = [...d0.tries].reverse().find((t) => !d.stages || t.lvl === k), src = takes.value.find((t) => t.id === d.aid), left = needsMore(d), nx = nextId || d.next || '', after = nx && drills.value.find((x) => x.id === nx), S = d.stages, passed = S ? stageDone(d0, k) : d.status === 'done';
   return <><Head title={d.title} sub={S ? 'المرحلة ' + k + ' من ' + S.length : DRILL_AR[d.kind] + ((d.lvl || 1) > 1 ? '، المستوى ' + d.lvl : '') + (d.status === 'done' ? '، أُتقن' : '')} to="drills" /><Sec><p>{d.why}</p>{d.met != null && <Note kind="ok">بلغ هذا المعيار {d.met} في فيديو لاحق، فأُغلق التمرين.</Note>}</Sec>
