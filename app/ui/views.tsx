@@ -16,7 +16,7 @@ let uid = 0; const own = (s: string, id: string) => s.replace(/rz([ls])/g, 'rz$1
 export function Rosette({ size, small, cls }: { size?: number; small?: boolean; cls?: string }) { const id = useMemo(() => 'r' + ++uid, []); return <svg class={cls} viewBox="-51 -51 102 102" width={size} height={size} aria-hidden="true" dangerouslySetInnerHTML={{ __html: own(small ? ROSETTE_SM : ROSETTE_LG, id) }} />; }
 export const Word = ({ cls, color = 'currentColor' }: { cls?: string; color?: string }) => <svg class={cls} viewBox={WORD_VB} role="img" aria-label="ميزان"><path d={WORD} fill={color} /></svg>;
 /** The oud of the app: the same picture as on the home screen. */
-export const Oud = ({ size = 64 }: { size?: number }) => <img src="icons/icon-192.png" alt="" width={size} height={size} style={{ borderRadius: '22%', display: 'block' }} />;
+export const Oud = ({ size = 64 }: { size?: number }) => <img src="img/oud.webp" alt="" width={size} height={size} style={{ borderRadius: '22%', display: 'block' }} />;
 const ring = (n: number, r: number, h: number) => Array.from({ length: n }, (_, i) => { const a = (2 * Math.PI * i) / n, w = ((2 * Math.PI) / n) * 0.43, p = (q: number, t: number) => pol(t, q).map((v) => v.toFixed(1)).join(' '); return `M${p(r + h, a)}L${p(r, a + w)}L${p(r - h, a)}L${p(r, a - w)}z`; }).join(''), chords = (n: number, k: number, r: number, turn = 0) => Array.from({ length: n }, (_, i) => { const p = (j: number) => pol(((j + turn) * 2 * Math.PI) / n, r).map((v) => v.toFixed(1)).join(' '); return `M${p(i)}L${p(i + k)}`; }).join('');
 let RIM = '', STAR = '';
 /** The face of every dial: a rim of dark wood with mother-of-pearl, as round the rose of the oud, and the star of twelve inside it. */

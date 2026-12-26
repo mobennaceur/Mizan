@@ -19,10 +19,11 @@ ${kind === 'pwa' ? `<link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ميزان">
-<link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/oud-180.png">
+<link rel="icon" href="icons/oud-192.png">
+${START}
 ` : ''}<link rel="stylesheet" href="app.css">
-<style>#splash{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(90% 60% at 50% 42%,rgba(74,188,196,.32),transparent 70%),#0A2B33 url(img/wall.webp) center/118px;z-index:99}#splash>div{display:grid;justify-items:center;gap:26px}#splash img{width:148px;height:148px;border-radius:33px;box-shadow:0 24px 60px -18px rgba(0,0,0,.8)}#splash svg{width:150px}</style>
+<style>${SPLASH}</style>
 </head>
 <body>
 <div id="splash">${splash}</div>
@@ -31,9 +32,13 @@ ${kind === 'pwa' ? `<link rel="manifest" href="manifest.webmanifest">
 </body>
 </html>
 `;
+/* The opening screen: the oud on its wall with the name under it. The iPhone shows a photograph of this same screen (static/start, made by tools/start.py) until the page is there, so the one passes into the other unseen. */
+const SPLASH = '#splash{--s:min(191vw,150vh);position:fixed;inset:0;z-index:99;background:#07242C url(img/start.webp) center/var(--s) no-repeat;transition:opacity .4s}#splash.off{opacity:0;pointer-events:none}#splash svg{position:absolute;left:50%;top:calc(50% + var(--s)*.255);width:calc(var(--s)*.17);transform:translateX(-50%)}';
+const PHONES = [[440, 956, 3], [430, 932, 3], [428, 926, 3], [420, 912, 3], [414, 896, 3], [414, 896, 2], [402, 874, 3], [393, 852, 3], [390, 844, 3], [375, 812, 3], [375, 667, 2]];
+const START = PHONES.map(([w, h, r]) => `<link rel="apple-touch-startup-image" media="(device-width:${w}px) and (device-height:${h}px) and (-webkit-device-pixel-ratio:${r}) and (orientation:portrait)" href="start/${w * r}x${h * r}.jpg">`).join('\n');
 /* Chooses day or night before the first picture, so the page does not flash. A file of its own where the server forbids scripts inside the page. */
 const THEME = 'try{var t=localStorage.getItem("mizan.theme")||"auto";document.documentElement.dataset.theme=t==="auto"?(matchMedia("(prefers-color-scheme: dark)").matches?"night":"day"):t}catch(e){}';
-const brand = readFileSync('app/ui/brand.ts', 'utf8'), get = (n) => JSON.parse(new RegExp('export const ' + n + ' = (".*?");\\n').exec(brand)[1]), splash = `<div><img src="icons/icon-512.png" alt=""><svg viewBox="${get('WORD_VB')}" role="img" aria-label="ميزان"><path fill="#F3C473" d="${get('WORD')}"/></svg></div>`;
+const brand = readFileSync('app/ui/brand.ts', 'utf8'), get = (n) => JSON.parse(new RegExp('export const ' + n + ' = (".*?");\\n').exec(brand)[1]), splash = `<svg viewBox="${get('WORD_VB')}" role="img" aria-label="ميزان"><path fill="#F3C473" d="${get('WORD')}"/></svg>`;
 const PACKED = ['preact', '@preact/signals', '@preact/signals-core', 'fflate', '@capacitor/core']; // what app.js holds besides our own code
 const list = (d, b = '') => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? list(join(d, f), b + f + '/') : [b + f]));
 for (const kind of ['pwa', 'artifact', 'ios']) {
@@ -41,9 +46,10 @@ for (const kind of ['pwa', 'artifact', 'ios']) {
   await build({ ...common, entryPoints: ['app/main.tsx'], outfile: out + '/app.js' }); await build({ ...common, entryPoints: ['app/worker.ts'], outfile: out + '/worker.js' }); await build({ entryPoints: ['app/styles/app.css'], outfile: out + '/app.css', bundle: true, minify: !dev, external: ['*.woff2', '*.webp', '*.svg'], charset: 'utf8' });
   for (const d of ['fonts', 'img', 'icons', 'reader', 'piano', 'drums']) if (existsSync('static/' + d)) cpSync('static/' + d, out + '/' + d, { recursive: true }); for (const d of ['pdf', 'vision']) if (existsSync('static/' + d)) cpSync('static/' + d, out + '/' + d, { recursive: true });
   if (kind !== 'artifact') { cpSync('static/licenses', out + '/licenses', { recursive: true }); writeFileSync(out + '/licenses/packages.txt', PACKED.map((n) => { const d = 'node_modules/' + n + '/', f = readdirSync(d).find((x) => /^licen[sc]e/i.test(x)); return '== ' + n + ' ' + JSON.parse(readFileSync(d + 'package.json', 'utf8')).version + '\n\n' + (f ? readFileSync(d + f, 'utf8') : JSON.parse(readFileSync(d + 'package.json', 'utf8')).license) + '\n'; }).join('\n')); }
+  if (kind === 'pwa' && existsSync('static/start')) cpSync('static/start', out + '/start', { recursive: true });
   if (kind !== 'artifact') writeFileSync(out + '/theme.js', THEME); writeFileSync(out + '/index.html', html(kind)); if (kind !== 'pwa') continue;
-  writeFileSync(out + '/manifest.webmanifest', JSON.stringify({ id: './', name: 'ميزان: مدرب العود', short_name: 'ميزان', description: 'مكتبة نوتات، وخط أخضر يتبع عزفك، وتقييم فيديو العزف، وخطة تدريب، ومقامات وإيقاعات', lang: 'ar', dir: 'rtl', start_url: './#/home', scope: './', display: 'standalone', background_color: '#0A2B33', theme_color: '#0A2B33', categories: ['music', 'education'], icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: 'icons/icon-512-mask.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }, null, 1));
-  const all = list(out).filter((f) => !/^(vision|licenses)\//.test(f)), KEEP = all.filter((f) => f.startsWith('piano/')), files = all.filter((f) => !KEEP.includes(f)), h = createHash('sha256'); files.forEach((f) => h.update(readFileSync(join(out, f)))); const key = 'mizan-' + V + '-' + h.digest('hex').slice(0, 10);
+  writeFileSync(out + '/manifest.webmanifest', JSON.stringify({ id: './', name: 'ميزان: مدرب العود', short_name: 'ميزان', description: 'مكتبة نوتات، وخط أخضر يتبع عزفك، وتقييم فيديو العزف، وخطة تدريب، ومقامات وإيقاعات', lang: 'ar', dir: 'rtl', start_url: './#/home', scope: './', display: 'standalone', background_color: '#0A2B33', theme_color: '#0A2B33', categories: ['music', 'education'], icons: [{ src: 'icons/oud-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icons/oud-512.png', sizes: '512x512', type: 'image/png' }, { src: 'icons/oud-512-mask.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }, null, 1));
+  const all = list(out).filter((f) => !/^(vision|licenses|start)\//.test(f)), KEEP = all.filter((f) => f.startsWith('piano/')), files = all.filter((f) => !KEEP.includes(f)), h = createHash('sha256'); files.forEach((f) => h.update(readFileSync(join(out, f)))); const key = 'mizan-' + V + '-' + h.digest('hex').slice(0, 10);
   writeFileSync(out + '/sw.js', readFileSync('app/sw.js', 'utf8').replace('__KEY__', key).replace('__FILES__', JSON.stringify(['./', ...files.filter((f) => f !== 'index.html')])).replace('__KEEP__', JSON.stringify(KEEP)));
 }
 console.log('built', V, 'app.js', (statSync('dist/pwa/app.js').size / 1024).toFixed(0) + ' KB', 'worker', (statSync('dist/pwa/worker.js').size / 1024).toFixed(0) + ' KB', 'css', (statSync('dist/pwa/app.css').size / 1024).toFixed(0) + ' KB');

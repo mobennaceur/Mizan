@@ -42,7 +42,7 @@ export const bg = signal<{ title: string; sub: string; playing: boolean } | null
 /** The browser stops live sound when the phone is locked. A prepared track in an audio element goes on, with the controls of the lock screen. */
 export async function playTrack(wav: Uint8Array, title: string, sub: string, loop = true) {
   stopTrack(); url = URL.createObjectURL(new Blob([wav as any], { type: 'audio/wav' })); el = new Audio(url); el.loop = loop; el.setAttribute('playsinline', ''); const e = el; e.onpause = () => { if (bg.value) bg.value = { ...bg.value, playing: false }; }; e.onplay = () => { if (bg.value) bg.value = { ...bg.value, playing: true }; }; e.onended = () => stopTrack(); bg.value = { title, sub, playing: true };
-  try { const m = navigator.mediaSession; if (m) { m.metadata = new MediaMetadata({ title, artist: 'ميزان', album: sub, artwork: [{ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }] }); m.setActionHandler('play', () => e.play()); m.setActionHandler('pause', () => e.pause()); m.setActionHandler('stop', () => stopTrack()); } } catch { /* no lock screen controls */ }
+  try { const m = navigator.mediaSession; if (m) { m.metadata = new MediaMetadata({ title, artist: 'ميزان', album: sub, artwork: [{ src: 'icons/oud-512.png', sizes: '512x512', type: 'image/png' }] }); m.setActionHandler('play', () => e.play()); m.setActionHandler('pause', () => e.pause()); m.setActionHandler('stop', () => stopTrack()); } } catch { /* no lock screen controls */ }
   await e.play();
 }
 export const toggleTrack = () => { if (!el) return; if (el.paused) el.play().catch(() => {}); else el.pause(); };

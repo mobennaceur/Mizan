@@ -6,6 +6,7 @@ import { PLACES, TABS, UNDER, go, here, motion, route, startNav } from './nav.ts
 import { fault, onFault, watch } from './faults.ts';
 import { Btn, Empty, Head, Icon, Overlay, cx, toast } from './ui/kit.tsx';
 import { Word } from './ui/views.tsx';
+import { unveil } from './ui/open.ts';
 import { gate, me } from './data/accounts.ts';
 import { db } from './data/db.ts';
 import { start } from './session.ts';
@@ -54,7 +55,7 @@ function View({ name }: { name: string }) { const [err, reset] = useErrorBoundar
 function Whole() { const [err, reset] = useErrorBoundary((e) => fault('app', e)); if (!err) return <App />; return <main class="screen"><Empty icon="warn" title="توقف ميزان عند هذه الخطوة" act={<><Btn kind="main" onClick={() => { go('home', { replace: true }); reset(); }}>الرئيسية</Btn><Btn onClick={() => location.reload()}>أعد فتح التطبيق</Btn></>}>بياناتك محفوظة كما هي. التفصيل: {said(err)}</Empty></main>; }
 function App() {
   const r = route.value, key = r.name + '/' + r.id, g = gate.value, up = ready.value, bad = failed.value, [greet, setGreet] = useState(false); // the entrance stays on top until its last step is done, even though the archive is already open behind it
-  useEffect(() => { if (g === 'in' || g === 'up') setGreet(true); }, [g]); useEffect(() => { if ((up || bad) && !greet) document.getElementById('splash')?.remove(); }, [up, bad, greet]);
+  useEffect(() => { if (g === 'in' || g === 'up') setGreet(true); }, [g]); useEffect(() => { if ((up || bad) && !greet) unveil(); }, [up, bad, greet]);
   if (g === 'wait') return null; if (g !== 'open' || greet) return <><Gate onDone={() => setGreet(false)} /><Overlay /></>;
   if (!up) return bad ? <main class="screen"><Empty icon="warn" title="لم تُفتح المحفوظات" act={<Btn kind="main" onClick={() => location.reload()}>أعد المحاولة</Btn>}>لم يُحذف منها شيء. أغلق ميزان وافتحه من جديد. التفصيل: {bad}</Empty></main> : null;
   return <><Navi at={r.name} bare={BARE.has(r.name)} /><main class={cx('screen', motion.value, BARE.has(r.name) && 'bare', NARROW.has(r.name) && 'narrow')} key={key}><View name={r.name} key={key} /></main><Overlay /></>;
