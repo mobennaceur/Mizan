@@ -8,6 +8,8 @@ import { LEAD } from '../../engine/oud.ts';
 import { type Stroke, bendAt, courseOf, keyOf as nameOf, soundOf } from '../../engine/voice.ts';
 import { roomOf } from '../../engine/room.ts';
 import { KEY_LEAD, PIANO_GAIN, keyFor } from '../../engine/piano.ts';
+import { LOUD } from '../../engine/drummer.ts';
+import { fresh, openDrums } from './drums.ts';
 import { keyBuf, openKeys } from './piano.ts';
 
 export const native = (): any => { const c = (globalThis as any).Capacitor; return c?.isNativePlatform?.() ? c.Plugins : null; };
@@ -67,6 +69,9 @@ export async function prepare(all: Need[]): Promise<void> {
 function buf(key: string, make: (fs: number) => Float32Array | null): AudioBuffer | null { const h = bufs.get(key); if (h) { bufs.delete(key); bufs.set(key, h); return h; } const m = made.get(key), fs = m ? m.fs : ac().sampleRate, y = m ? m.y : make(fs); made.delete(key); return y?.length ? store(key, y, fs) : null; }
 const make = (n: Need) => buf(keyOf(n), (fs) => sound(n, fs));
 export const strokeBuf = (i: InstId, s: string, v = 0) => make(['p', i, s, v]);
+// strokes that were worked out before the recordings came are not kept beside them
+fresh.come = () => { for (const k of [...bufs.keys()]) if (/^p|^c(riqq|darbuka)/.test(k)) { held -= bufs.get(k)!.length; bufs.delete(k); } for (const k of [...made.keys()]) if (k[0] === 'p') made.delete(k); };
+if (typeof document !== 'undefined') setTimeout(() => openDrums(), 1500);
 export const clickBuf = (v: ClickVoice, l: 0 | 1 | 2) => buf('c' + v + l, (fs) => renderClick(v, l, fs));
 /** What a stroke of the oud needs, in the voice of the oud that is chosen. */
 export const needOf = (s: Stroke): Need => { if (s.key) return ['k', keyFor(s.f).k]; const k = settings.value.oud, q = soundOf(s, k); return ['o', nameOf(s, k), q.f, q.sec, q.o]; };
@@ -77,14 +82,21 @@ export function strike(s: Stroke, t: number, gain: number): { src: AudioBufferSo
   const v = start(make(needOf(s)), t - LEAD, gain * s.v, bus.oud); if (!v) return null; if (still) { still = false; const x = ac().currentTime; ring.gain.cancelScheduledValues(x); ring.gain.setTargetAtTime(1, Math.max(x, t - LEAD), 0.004); } const r = v.src.playbackRate, line = (a: number, b: number, n: number) => { const q = new Float32Array(n); for (let i = 0; i < n; i++) q[i] = bendAt(s, a + ((b - a) * i) / (n - 1)); try { r.setValueCurveAtTime(q, Math.max(ac().currentTime, t + a), b - a); } catch { /* an older phone plays the note straight */ } };
   if (s.from && s.slide) line(0, s.slide, 14); if (s.shake && s.d > 0.55) line(0.34, s.d, Math.max(8, Math.round((s.d - 0.34) * 44))); const end = t + s.d; try { v.g.gain.setTargetAtTime(0, end, s.fade); v.src.stop(end + s.fade * 7.5 + 0.02); } catch { /* ended */ } return { ...v, end: end + s.fade * 7.5 };
 }
+let mute = false;
+/** Goes through something that starts sounds without starting any: what they need is made, and nothing is heard. */
+export const hushed = (f: () => void) => { mute = true; try { f(); } finally { mute = false; } };
 export function start(b: AudioBuffer | null, t: number, gain: number, to: AudioNode, pan = 0): { src: AudioBufferSourceNode; g: GainNode } | null {
-  if (!b) return null; const c = ac(), src = c.createBufferSource(), g = c.createGain(); src.buffer = b; g.gain.value = gain; src.connect(g); if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(to); } else g.connect(to); src.start(Math.max(t, c.currentTime)); return { src, g };
+  if (!b || mute) return null; const c = ac(), src = c.createBufferSource(), g = c.createGain(); src.buffer = b; g.gain.value = gain; src.connect(g); if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(to); } else g.connect(to); src.start(Math.max(t, c.currentTime)); return { src, g };
 }
+interface Plucked { t?: number; gain?: number; dur?: number; up?: boolean }
+const single = (freq: number, o: Plucked): Stroke => { const g = o.gain ?? 0.8; return { t: 0, d: o.dur ?? 3.2, fade: 0.05, f: freq, v: 1, up: !!o.up, open: courseOf(freq, openStrings()).open, force: g > 0.95 ? 2 : g < 0.45 ? 0 : 1, touch: 'pick', seed: 0 }; };
 /** Plucks one string of the oud now (or at t). Returns a way to damp it. */
-export function pluck(freq: number, o: { t?: number; gain?: number; dur?: number; up?: boolean } = {}) {
-  const c = ac(), t = Math.max(o.t ?? c.currentTime, c.currentTime) + LEAD, open = courseOf(freq, openStrings()).open, g = o.gain ?? 0.8, v = strike({ t: 0, d: o.dur ?? 3.2, fade: 0.05, f: freq, v: 1, up: !!o.up, open, force: g > 0.95 ? 2 : g < 0.45 ? 0 : 1, touch: 'pick', seed: 0 }, t, g);
+export function pluck(freq: number, o: Plucked = {}) {
+  const c = ac(), t = Math.max(o.t ?? c.currentTime, c.currentTime) + LEAD, v = strike(single(freq, o), t, o.gain ?? 0.8);
   return () => { if (!v) return; const x = ac().currentTime; try { v.g.gain.cancelScheduledValues(x); v.g.gain.setTargetAtTime(0, x, 0.03); v.src.stop(x + 0.25); } catch { /* ended */ } };
 }
-export function stroke(inst: InstId, s: string, t?: number, v = 1, variant = 0) { const I = instById(inst); start(strokeBuf(inst, s, variant), t ?? ac().currentTime, v * I.gain, bus.perc, I.pan * 0.6); }
+/** Notes one after the other, on the clock of the sound: they are made first and then handed over together, so a busy page makes none of them late. Gives their moments and a way to stop them. */
+export async function inTurn(freqs: number[], gap: number, o: Plucked = {}): Promise<{ at: number[]; stop: () => void }> { const c = await unlock(), q = { dur: gap + 0.12, ...o }; await Promise.race([prepare(freqs.map((f) => needOf(single(f, q)))), new Promise((r) => setTimeout(r, 1200))]); const t0 = c.currentTime + 0.08, cut = freqs.map((f, i) => pluck(f, { ...q, t: t0 + i * gap })); return { at: freqs.map((_, i) => t0 + i * gap), stop: () => cut.forEach((x) => x()) }; }
+export function stroke(inst: InstId, s: string, t?: number, v = 1, variant = 0) { const I = instById(inst); start(strokeBuf(inst, s, variant), t ?? ac().currentTime, v * I.gain * LOUD, bus.perc, I.pan * 0.6); }
 /** How long after it is sent a sound is heard: what the phone says, and what the player has added for headphones that do not say it. */
 export const latency = () => (ctx ? ((ctx as any).outputLatency || ctx.baseLatency || 0.02) + settings.value.lag / 1000 : 0);

@@ -40,3 +40,17 @@ test('every maqam has an example that rests on its ghammaz, comes down to its to
   assert.ok(known >= MAQAMS.length - 2, known + ' of ' + MAQAMS.length + ' are heard as their own family'); assert.equal(wayOf(maqamInfo('muhayyar')!), 'high4');
   const rast = maqamInfo('rast')!, third = (s: any, own?: number[]) => exampleOf(rast, rast.home, s, own).cents[3]; assert.equal(third('q24'), 350); assert.notEqual(third('turk'), 350); assert.equal(third('q24', [0, 0, 10, 0, 0, 0, 0]), 360);
 });
+test('every way from one maqam to another says all the notes that change, or the place to rest on, and leads there', () => {
+  const NAMES = ['', '', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة', 'السابعة'], Q = (m: any, d: 'up' | 'down') => scale(m, d).map((x) => x.q), said = (how: string) => [2, 3, 4, 5, 6, 7].filter((i) => new RegExp(NAMES[i] + '|' + NAMES[i].slice(2).replace(/ة$/, 'ته')).test(how)); let n = 0;
+  for (const m of MAQAMS) for (const v of m.moves) {
+    const t = maqamInfo(v.to)!; assert.ok(t, m.id + ' leads to ' + v.to + ', which is not there'); n++; const at = `${m.ar} إلى ${t.ar}: ${v.how}`, S = [Q(m, 'up'), Q(m, 'down')], T = [Q(t, 'up'), Q(t, 'down')];
+    if (/^(اقفل|استقر|ابدأ|أطل|انقل الغمّاز|أعد الغمّاز)/.test(v.how) && !/اجعل/.test(v.how)) { // another resting note: the notes of the new maqam are there already, but for those of one jins
+      const deg = /تحت القرار بدرجتين/.test(v.how) ? 6 : /الدرجة تحت القرار/.test(v.how) ? 7 : /من القرار|من الجواب|الخامسة$|الرابعة$/.test(v.how) && /^(ابدأ|أطل|انقل|أعد)/.test(v.how) ? 1 : said(v.how)[0]; assert.ok(deg, at);
+      const foreign = Math.min(...S.flatMap((A) => T.map((B) => { const P = new Set(A.map((q) => q % 24)); return B.slice(0, 7).filter((q) => !P.has((q + A[deg - 1]) % 24)).length; }))); assert.ok(foreign <= (/^(صبا|بسته)/.test(m.ar) ? 2 : 1), at + ' — نغمات غريبة: ' + foreign); continue; }
+    if (/^انقله إلى/.test(v.how) && !/أنزل/.test(v.how)) { assert.ok(S.some((A) => T.some((B) => A.every((q, i) => q === B[i]))), at); continue; }
+    const jins = /الجنس على الخامسة|اجعله حجازاً|الجنس على الثالثة|الجنس على الرابعة/.test(v.how) ? [4, 5, 6, 7] : /الأصل/.test(v.how) ? [2, 3, 4, 5, 6, 7] : [], cover = new Set([...said(v.how), ...jins, ...(/رابعة الصبا/.test(v.how) ? [6] : [])]); // the fourth note of a saba that stands on the third degree
+    assert.ok(S.some((A) => T.some((B) => A.map((q, i) => (q !== B[i] ? i + 1 : 0)).filter(Boolean).every((i) => cover.has(i)))), at + ' — ' + JSON.stringify(S) + ' ' + JSON.stringify(T));
+    // up is up and down is down
+const w = v.how.match(/^(ارفع|أنزل) (الثانية|الثالثة|الرابعة|الخامسة|السادسة|السابعة)/); if (w) { const i = NAMES.indexOf(w[2]) - 1, up = w[1] === 'ارفع'; const c = (x: any, d: 'up' | 'down') => scale(x, d, 'mashriq')[i].cents, D = ['up', 'down'] as const; assert.ok(D.some((a) => D.some((b) => (up ? c(t, b) > c(m, a) + 5 : c(t, b) < c(m, a) - 5))), at); }
+  } assert.ok(n > 75, String(n));
+});

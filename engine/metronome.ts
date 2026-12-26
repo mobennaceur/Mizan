@@ -8,7 +8,10 @@ export interface Ramp { on: boolean; mode: 'step' | 'smooth'; to: number; step: 
 export interface MetroConfig {
   bpm: number; beats: number; unit: 4 | 8 | 2; accents: Accent[]; sub: 1 | 2 | 3 | 4; /** the note shape that says when it clicks; without it the older number of parts holds */ shape?: string | null; shuffle: boolean;
   voice: ClickVoice; countIn: number; ramp: Ramp;
+  /** the rhythm that is played on the same beats; without one the metronome is on its own */ rhythm?: string | null; /** what the number counts, in ticks, when it is not the unit of the meter: a dotted quarter in 6/8 */ per?: number;
 }
+/** How long one beat of the meter lasts, in seconds, when the number says bpm. */
+export const beatSec = (c: Pick<MetroConfig, 'unit' | 'per'>, bpm: number): number => (60 / bpm) * (c.per ? 192 / c.unit / c.per : 1);
 export const BPM_MIN = 20, BPM_MAX = 320;
 export const clampBpm = (b: number) => Math.max(BPM_MIN, Math.min(BPM_MAX, b));
 export const defaultAccents = (beats: number, unit = 4): Accent[] => {
@@ -27,7 +30,7 @@ export function cellsOf(c: MetroConfig, bar: number, beat: number): { f: number;
   const u = 192 / c.unit, { span, list } = clicksOf([c.beats, c.unit], metroShape(c)), q = ((((bar * c.beats + beat) * u) % span) + span) % span, own = list.filter((h) => h.at >= q - 1e-6 && h.at < q + u - 1e-6).map((h) => ({ f: (h.at - q) / u, hit: true, lvl: h.lvl, held: h.held })); if (c.shuffle && own.length === 2 && Math.abs(own[1].f - 0.5) < 1e-6) own[1].f = 2 / 3;
   return own.length && own[0].f < 1e-6 ? own : [{ f: 0, hit: false, lvl: 0 }, ...own];
 }
-export interface Tick { t: number; dur: number; bar: number; beat: number; sub: number; level: 0 | 1 | 2; silent: boolean; countIn: boolean; bpm: number }
+export interface Tick { t: number; dur: number; /** the whole beat this click belongs to, in seconds */ len: number; bar: number; beat: number; sub: number; level: 0 | 1 | 2; silent: boolean; countIn: boolean; bpm: number }
 
 /** Produces clicks one after the other. Changes of cfg.bpm take effect at the next beat, changes of beats at the next bar. */
 export class BeatClock {
@@ -37,9 +40,9 @@ export class BeatClock {
   /** Sets the tempo from outside: the ramp, if any, goes on from here. */
   setBpm(b: number) { this.cfg.bpm = clampBpm(b); this.bpm = this.cfg.bpm; }
   next(): Tick {
-    const c = this.cfg, beatDur = 60 / this.bpm, count = this.bar < 0, L = count ? [{ f: 0, hit: true, lvl: 1 as const, held: false }] : cellsOf(c, this.bar, this.beat), k = Math.min(this.sub, L.length - 1), x = L[k], end = L[k + 1]?.f ?? 1, acc = count ? (this.beat === 0 ? 3 : 2) : c.accents[this.beat] ?? 2; // the count-in falls on the beats only
+    const c = this.cfg, beatDur = beatSec(c, this.bpm), count = this.bar < 0, L = count ? [{ f: 0, hit: true, lvl: 1 as const, held: false }] : cellsOf(c, this.bar, this.beat), k = Math.min(this.sub, L.length - 1), x = L[k], end = L[k + 1]?.f ?? 1, acc = count ? (this.beat === 0 ? 3 : 2) : c.accents[this.beat] ?? 2; // the count-in falls on the beats only
     const tick: Tick = {
-      t: this.beatStart + x.f * beatDur, dur: (end - x.f) * beatDur, bar: this.bar, beat: this.beat, sub: k,
+      t: this.beatStart + x.f * beatDur, dur: (end - x.f) * beatDur, len: beatDur, bar: this.bar, beat: this.beat, sub: k,
       level: x.f > 0 ? (x.lvl ? 1 : 0) : acc === 3 ? (x.held && this.beat === 0 ? 1 : 2) : acc === 1 || x.held ? 0 : 1, /* a beat inside a long note is softer than its beginning, unless the player has made it a strong one */ silent: !x.hit || (x.f === 0 && acc === 0), countIn: count, bpm: this.bpm,
     };
     this.sub = k + 1;

@@ -4,7 +4,6 @@
 import { type Meter, type Piece, SIGN_AR, TPQ, barTicksOf, noteName, performance, writtenCents } from './score.ts';
 import { judgePiece, type Level } from './verdict.ts';
 import { maqamByName, tonicKey } from './maqam.ts';
-import { type Region, suggest } from './iqa.ts';
 import { placeOf } from './errors.ts';
 import type { Course } from './tuner.ts';
 
@@ -12,7 +11,7 @@ export interface HardSpot { from: number; to: number; v: number; why: string }
 export interface Look {
   v: number; of: string; maqam: { id: string; ar: string; tonic: string; tonicAr: string; sure: boolean; from: 'sheet' | 'notes'; /** how likely it is among all, and how sure the first jins is */ p: number; level: Level; root: string; rootSure: boolean } | null;
   points: number; level: 1 | 2 | 3 | 4 | 5; why: { ar: string; v: number }[]; bpm: number; rate: number; peak: number; /** notes a second in most of the bars: what the tempo to begin with is computed from */ dense: number; meter: Meter; groups: number[]; sub: 1 | 2 | 3 | 4; subWhy: string;
-  rhythms: { id: string; ar: string; why: string }[]; hard: HardSpot[]; bars: number; notes: number; secs: number; low: string; high: string; bar: number[];
+  hard: HardSpot[]; bars: number; notes: number; secs: number; low: string; high: string; bar: number[];
 }
 export const LOOK_V = 3, LEVELS = ['', 'سهلة جداً', 'سهلة', 'متوسطة', 'صعبة', 'صعبة جداً'];
 export type Pace = 'slow' | 'mid' | 'fast'; export const PACE_AR: Record<Pace, string> = { slow: 'بطيئة', mid: 'متوسطة', fast: 'سريعة' };
@@ -52,7 +51,7 @@ export function groupsOf(p: Piece): number[] {
 /** The tempo to begin with: slow enough that the densest beat stays within what a player of this level can follow. */
 export function startTempo(l: Pick<Look, 'dense' | 'bpm'>, level: 'new' | 'mid' | 'adv'): number { const ease = { new: 2.8, mid: 4.6, adv: 7 }[level], t = Math.min(l.bpm * 0.85, l.dense > ease ? (l.bpm * ease) / l.dense : l.bpm * 0.85); return Math.max(40, Math.min(l.bpm, Math.round(t / 5) * 5)); }
 
-export function look(p: Piece, o: { courses: Course[]; a4?: number; regions?: Region[]; key: string }): Look {
+export function look(p: Piece, o: { courses: Course[]; a4?: number; key: string }): Look {
   const B = loads(p, o.courses, o.a4 ?? 440), tot = B.map((b) => b.total), full = B.filter((_, i) => p.measures[i].notes.some((n) => n.kind === 'n')), sorted = full.map((b) => b.total).sort((a, b) => b - a), q = Math.max(1, Math.ceil(sorted.length / 4)), mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0), points = pointsFrom(sorted), level = hardAt(points);
   const once = performance(p, { mode: 'once' }), all = performance(p), secs = (all.totalTicks / TPQ) * (60 / p.bpm), ns = once.events, C = ns.map((e) => e.cents), lo = ns[C.indexOf(Math.min(...C))], hi = ns[C.indexOf(Math.max(...C))];
   // maqam: what the sheet says, else what the notes say
@@ -64,7 +63,7 @@ export function look(p: Piece, o: { courses: Course[]; a4?: number; regions?: Re
   const say = (b: BarLoad): string => { const w: [number, string][] = [[b.speed * 0.36, Math.round(b.peak) + ' نغمات في الثانية على السرعة المكتوبة'], [b.leap * 0.13, b.big >= 12 ? 'قفزة ديوان أو أكثر' : 'قفزة واسعة'], [b.hand * 0.16, 'موضع بعيد عن رأس العود'], [b.cross * 0.1, 'تنقل كثير بين الأوتار'], [b.rhythm * 0.17, b.trip ? 'ثلاثية وسط تقسيم آخر' : b.synco ? 'نغمات تبدأ بين النبضات' : 'مدد متنوعة متجاورة'], [b.signs * 0.08, 'علامات عارضة خارج الدليل']]; const s = w.sort((x, y) => y[0] - x[0]).filter((x) => x[0] > 0.03).slice(0, 2).map((x) => x[1]); return s.join('، ') || 'أكثف من بقية المقطوعة'; };
   const hard = runs.map(([a, b]) => { let m = a; for (let i = a; i <= b; i++) if (tot[i] > tot[m]) m = i; return { from: a, to: b, v: Math.round(100 * Math.min(1, tot[m] * 1.45)), why: say(B[m]) }; }).sort((x, y) => y.v - x.v).slice(0, 6).sort((x, y) => x.from - y.from);
   const why = PART.map((k) => ({ ar: k.ar, v: Math.round(100 * (0.6 * mean(full.map((b) => b[k.k]).sort((a, b) => b - a).slice(0, q)) + 0.4 * mean(full.map((b) => b[k.k])))) })).sort((a, b) => b.v - a.v);
-  return { v: LOOK_V, of: o.key, maqam, points, level, why, bpm: p.bpm, rate: Math.round((10 * ns.length) / Math.max(1, (once.totalTicks / TPQ) * (60 / p.bpm))) / 10, peak: Math.round(10 * Math.max(0, ...B.map((b) => b.peak))) / 10, dense: Math.round(10 * (full.map((b) => b.peak).sort((a, b) => a - b)[Math.floor(full.length * 0.8)] || 0)) / 10, meter: p.meter, groups: groupsOf(p), sub, subWhy, rhythms: suggest(p, p.bpm, o.regions || []).slice(0, 4).map((f) => ({ id: f.rhythm.id, ar: f.rhythm.ar, why: f.reasons.slice(0, 2).join('، ') })), hard, bars: p.measures.length, notes: ns.length, secs: Math.round(secs), low: lo ? noteName(lo) : '', high: hi ? noteName(hi) : '', bar: tot.map((v) => Math.round(100 * v)) };
+  return { v: LOOK_V, of: o.key, maqam, points, level, why, bpm: p.bpm, rate: Math.round((10 * ns.length) / Math.max(1, (once.totalTicks / TPQ) * (60 / p.bpm))) / 10, peak: Math.round(10 * Math.max(0, ...B.map((b) => b.peak))) / 10, dense: Math.round(10 * (full.map((b) => b.peak).sort((a, b) => a - b)[Math.floor(full.length * 0.8)] || 0)) / 10, meter: p.meter, groups: groupsOf(p), sub, subWhy, hard, bars: p.measures.length, notes: ns.length, secs: Math.round(secs), low: lo ? noteName(lo) : '', high: hi ? noteName(hi) : '', bar: tot.map((v) => Math.round(100 * v)) };
 }
 /** Every sign of the sheet that was read, counted: what it is, how many, and in words. */
 function tally(p: Piece): [string, number, string][] {

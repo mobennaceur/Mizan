@@ -2,8 +2,8 @@
    Every cycle carries the state of its notation: 'doc' = strokes found in published notations (MaqamWorld, Frishkopf 2009, Jas's
    Middle Eastern Rhythm List, Play Darbuka library), 'meter' = the meter is documented and the strokes are a plain teaching form on it,
    'draft' = a first form still to be corrected by ear. Nothing is presented as documented when it is not. */
-import { TPQ, type Meter, type Piece, performance, barTicksOf } from './score.ts';
-import { INSTRUMENTS, instById, type InstId, rng, renderStroke, soft } from './percussion.ts';
+import { TPQ, type Meter, barTicksOf } from './score.ts';
+import { INSTRUMENTS, type InstId } from './percussion.ts';
 
 export type Region = 'mashriq' | 'muwashshah' | 'tunisia' | 'algeria' | 'morocco' | 'mine';
 export type Source = 'doc' | 'meter' | 'draft' | 'user';
@@ -177,11 +177,11 @@ export function plain(meter: Meter): Iqa {
 }
 
 /* ---------- from a cycle to timed strokes ---------- */
-export interface Hit { o: number; inst: InstId; s: string; v: number; fill?: boolean }
+export interface Hit { o: number; inst: InstId; s: string; v: number }
 export interface KitSetting { on?: boolean; vol?: number }
-export interface RenderOpt { fill?: boolean; kit?: Partial<Record<InstId, KitSetting>> }
+export interface RenderOpt { kit?: Partial<Record<InstId, KitSetting>> }
 
-const VEL: Record<string, number> = { D: 1, T: 0.84, S: 0.95, K: 0.62, t: 0.5, k: 0.4, J: 0.75, j: 0.5, o: 0.9, x: 0.6, X: 0.85 };
+const VEL: Record<string, number> = { D: 1, T: 0.84, S: 0.95, K: 0.78, t: 0.5, k: 0.4, J: 0.75, j: 0.5, o: 0.9, x: 0.6, X: 0.85 };
 /** Where slot i starts, with the swing of the cycle. */
 export function slotTick(r: Iqa, i: number): number {
   const sw = r.swing || 0.5;
@@ -214,103 +214,25 @@ export function hitsOf(r: Iqa, opt: RenderOpt = {}): Hit[] {
       if (slot === 0) v = Math.min(1, v * 1.06);
       out.push({ o: slotTick(r, slot), inst, s, v: v * vol });
     }
-    if (opt.fill && inst === r.lead && r.slot >= 24) { // light strokes in the silences, as players fill the skeleton
-      const half = r.slot / 2;
-      for (let i = 0; i < p.length; i++) {
-        if (p[i] !== '.') continue;
-        out.push({ o: slotTick(r, i), inst, s: 'k', v: 0.34 * vol, fill: true }, { o: slotTick(r, i) + half, inst, s: 'k', v: 0.42 * vol, fill: true });
-      }
-    }
   }
   return out.filter((h) => h.o < C).sort((a, b) => a.o - b.o || (a.s === 'D' ? -1 : 1));
 }
-/** Small, repeatable differences of force and time between cycles, so that a loop does not sound like a machine. */
-export function humanize(cycle: number, k: number): { dv: number; dt: number } {
-  const r = rng(cycle * 7919 + k * 104729 + 17);
-  return { dv: 1 + (r() - 0.5) * 0.14, dt: (r() - 0.5) * 0.007 };
-}
-
-/** Renders whole cycles to one mono buffer. Used by the background loop and by the tests. */
-export function renderRhythm(r: Iqa, bpm: number, cycles: number, fs: number, opt: RenderOpt & { human?: boolean; tail?: boolean; vol?: number } = {}): Float32Array {
-  const spt = 60 / toQuarterBpm(r, bpm) / TPQ, C = cycleTicks(r), hits = hitsOf(r, opt);
-  const total = Math.round(C * cycles * spt * fs), y = new Float32Array(total + (opt.tail ? fs : 0));
-  const cache = new Map<string, Float32Array | null>();
-  for (let c = 0; c < cycles; c++) hits.forEach((h, k) => {
-    const key = h.inst + h.s; if (!cache.has(key)) cache.set(key, renderStroke(h.inst, h.s, fs));
-    const s = cache.get(key); if (!s) return;
-    const hu = opt.human === false ? { dv: 1, dt: 0 } : humanize(c, k);
-    const at = Math.round((c * C + h.o) * spt * fs + (c + k === 0 ? 0 : hu.dt * fs)), g = h.v * hu.dv * instById(h.inst).gain;
-    for (let i = 0; i < s.length; i++) { let q = at + i; if (q < 0) continue; if (q >= y.length) { if (opt.tail) break; q %= y.length; } y[q] += s[i] * g; }
-  });
-  const vol = opt.vol ?? 0.6; for (let i = 0; i < y.length; i++) y[i] = soft(y[i]) * vol;
-  return y;
-}
-
-/* ---------- which cycle suits a piece ---------- */
-const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
-const mod = (v: number, m: number) => ((v % m) + m) % m;
-export function candidates(meter: Meter, region?: Region): Iqa[] {
-  const bt = barTicksOf(meter), compound = meter[1] >= 8 && meter[0] % 3 === 0 && meter[0] > 3;
-  const out = allRhythms().filter((r) => {
-    if (r.audio) return false;
-    const C = cycleTicks(r), rc = r.beat === 72;
-    return (C % bt === 0 || bt % C === 0) && rc === compound && (!region || r.region === region);
-  });
-  return out.length ? out : [plain(meter)];
-}
-export interface RhythmFit { rhythm: Iqa; score: number; reasons: string[]; dumHit: number; dumTotal: number; onGridPct: number }
-const PRIOR: Record<string, number> = { maqsum: 0.85, baladi: 0.8, saidi: 0.65, wahda: 0.65, malfuf: 0.8, ayyub: 0.75, samai_thaqil: 0.95, samai_aqsaq: 0.05, waltz: 0.7, samai_darij: 0.75, yuruk: 0.8, tn_btayhi: 0.6, tn_barwal: 0.55, tn_khatm: 0.55, dz_berwali: 0.6, ma_chaabi: 0.6, masmudi_kabir: 0.6, fallahi: 0.7 };
-const SRC_BONUS: Record<Source, number> = { doc: 0.03, meter: 0.01, draft: -0.02, user: 0.02 };
-
-/** Ranks the cycles that fit the meter by how the melody falls on their strokes. Regions the user prefers get a small lead. */
-export function suggest(piece: Piece, bpm = piece.bpm, prefer: Region[] = []): RhythmFit[] {
-  const perf = performance(piece, { mode: 'once' }), on = perf.events;
-  if (!on.length) return [];
-  const meter = piece.meter, bt = barTicksOf(meter), total = perf.totalTicks;
-  const m0 = piece.measures[0], origin = m0 && m0.ticks < bt - 1 ? m0.ticks : 0; // pick-up bar
-  const core = on.filter((o) => o.dur >= 18).length >= Math.min(8, on.length) ? on.filter((o) => o.dur >= 18) : on;
-  const isBar = new Set(on.filter((o) => mod(o.tick - origin, bt) < 3));
-  const melRate = on.length / Math.max(1, total / TPQ), last = on[on.length - 1];
-  return candidates(meter).map((r) => {
-    const C = cycleTicks(r), hits = r.base.split('').map((s, i) => ({ s, o: slotTick(r, i) })).filter((h) => h.s !== '.');
-    const tol = Math.min(6, r.slot / 4);
-    const near = (p: number) => { let b: any = null, bd = 1e9; for (const h of hits) { const d = Math.min(Math.abs(p - h.o), C - Math.abs(p - h.o)); if (d < bd) { bd = d; b = h; } } return bd <= tol ? b : null; };
-    let sw = 0, sc = 0, grid = 0;
-    core.forEach((o) => { const w = clamp(o.dur / 24, 0.5, 3), h = near(mod(o.tick - origin, C)); sw += w; if (h) { grid++; sc += w * (h.s === 'D' ? (o.dur >= 30 ? 1 : 0.85) : o.dur >= 30 ? 0.55 : 1); } });
-    let dt = 0, dh = 0, ds = 0;
-    for (let c = -1; c * C + origin < total; c++) for (const h of hits) {
-      if (h.s !== 'D') continue;
-      const t = origin + c * C + h.o; if (t < 0 || t >= total) continue;
-      dt++;
-      const hit = on.find((o) => Math.abs(o.tick - t) <= tol), held = on.some((o) => o.tick < t && o.tick + o.dur > t + 6);
-      if (hit) { dh++; ds += hit.dur >= 30 || isBar.has(hit) ? 1 : 0.75; } else ds += held ? 0.5 : 0.2;
-    }
-    const f1 = sw ? sc / sw : 0, f2 = dt ? ds / dt : 0;
-    const drumRate = hits.filter((h) => h.s !== 'K').length / (C / TPQ);
-    const f4 = Math.exp(-Math.pow(Math.log(drumRate / melRate) - Math.log(0.7), 2) / 1.3);
-    const hl = near(mod(last.tick - origin, C)), f5 = !hl ? 0 : hl.s === 'D' ? 1 : 0.6;
-    const q = fromQuarterBpm(r, bpm), [lo, hi] = r.tempo, ft = q >= lo && q <= hi ? 1 : Math.exp(-2.5 * Math.pow(Math.log2(q < lo ? q / lo : q / hi), 2));
-    const score = 0.3 * f1 + 0.29 * f2 + 0.1 * f4 + 0.05 * f5 + 0.16 * ft + 0.07 * (PRIOR[r.id] ?? 0.45) + SRC_BONUS[r.src] + (prefer.includes(r.region) ? 0.05 : 0) - (C > 16 * TPQ ? 0.05 : 0);
-    const bars = C / bt, reasons: string[] = [];
-    reasons.push(bars === 1 ? 'دورته مازورة كاملة من ' + meter[0] + '/' + meter[1] : bars > 1 ? 'دورته ' + (bars === 2 ? 'مازورتان' : bars + ' مازورات') + ' من ' + meter[0] + '/' + meter[1] : 'تتكرر دورته ' + (Math.round(1 / bars) === 2 ? 'مرتين' : Math.round(1 / bars) + ' مرات') + ' في المازورة');
-    if (dt) reasons.push(dh + ' من ' + dt + ' ضربة دم تقع على بداية نغمة');
-    if (ft < 0.6) reasons.push('سرعة المقطوعة خارج مجاله المعتاد');
-    return { rhythm: r, score, reasons, dumHit: dh, dumTotal: dt, onGridPct: Math.round((100 * grid) / core.length) };
-  }).sort((a, b) => b.score - a.score);
-}
-
 /* ---------- a cycle taken from a recording ---------- */
-export interface HeardHit { t: number; low: boolean; level: number }
-/** Folds detected strokes on a grid of `slots` per cycle and keeps the ones that come back in most cycles. */
-export function patternFromHits(hits: HeardHit[], cycleSec: number, slots: number, start: number): { base: string; agree: number; cycles: number } {
-  const slotSec = cycleSec / slots, votes = Array.from({ length: slots }, () => ({ D: 0, T: 0, lv: 0 }));
-  const end = hits.length ? hits[hits.length - 1].t : 0, cycles = Math.max(1, Math.round((end - start + slotSec) / cycleSec));
-  let near = 0;
-  hits.forEach((h) => {
-    const k = Math.round((h.t - start) / slotSec); if (k < 0) return;
-    if (Math.abs(h.t - start - k * slotSec) < slotSec * 0.32) near++;
-    const v = votes[k % slots]; if (h.low) v.D++; else v.T++; v.lv += h.level;
-  });
-  const base = votes.map((v) => { const n = v.D + v.T; if (n < cycles * 0.5) return '.'; return v.D >= v.T ? 'D' : v.lv / n < 0.35 ? 'K' : 'T'; }).join('');
-  return { base, agree: hits.length ? near / hits.length : 0, cycles };
+/** The note that a number of ticks is, as musicians call it: what the tempo of a rhythm counts. */
+export const beatName = (ticks: number): string => ({ 12: 'دوبل كروش', 24: 'كروش', 36: 'كروش منقوطة', 48: 'نوار', 72: 'نوار منقوطة', 96: 'بلانش', 144: 'بلانش منقوطة' } as Record<number, string>)[ticks] || 'نبضة';
+export interface HeardHit { t: number; low: boolean; level: number; /** decibels beside the loudest of its own kind */ rel?: number }
+/** Folds detected strokes on a grid of `slots` per cycle, and keeps the ones that come back in most cycles. Nobody plays like a clock, so the grid follows the player a little with every stroke; and whoever
+    plays also dresses the rhythm, so strokes that are much lighter than the rest are counted, but are not taken for the rhythm itself. */
+export function patternFromHits(hits: HeardHit[], cycleSec: number, slots: number, start: number): { base: string; agree: number; cycles: number; light: number } {
+  const rows: { D: number; T: number; f: number; lv: number }[][] = [], strength = (h: HeardHit) => 10 ** (Math.max(-24, Math.min(3, h.rel ?? 0)) / 20), g0 = cycleSec / slots; let g = g0, t0 = start, k0 = 0, near = 0;
+  for (const h of hits) {
+    const q = (h.t - t0) / g, n = Math.round(q), e = q - n, k = k0 + n, w = strength(h); if (k < 0) continue; const ok = Math.abs(e) < 0.32; if (ok) near++; else if (hits.length && h.rel !== undefined && h.rel < -4) continue; // a light stroke between two places belongs to neither
+    const row = (rows[Math.floor(k / slots)] ||= Array.from({ length: slots }, () => ({ D: 0, T: 0, f: 0, lv: 0 })))[k % slots]; if (h.low) row.D = 1; else row.T = 1; row.f = Math.max(row.f, w); row.lv = Math.max(row.lv, h.level);
+    if (n > 0 && ok) { const m = Math.min(1, w); t0 = h.t - e * g * (1 - 0.4 * m); k0 = k; g = Math.max(g0 * 0.75, Math.min(g0 * 1.33, g * (1 + (0.15 * m * e) / n))); }
+  }
+  const R = rows.filter(Boolean), cycles = Math.max(1, R.length), votes = Array.from({ length: slots }, (_, i) => R.reduce((a, r) => ({ D: a.D + r[i].D, T: a.T + (r[i].D ? 0 : r[i].T), f: a.f + r[i].f, lv: a.lv + r[i].lv }), { D: 0, T: 0, f: 0, lv: 0 })), come = votes.map((v) => v.D + v.T >= Math.max(cycles > 2 ? 2 : 1, cycles * 0.5)), dB = votes.map((v) => 20 * Math.log10(v.f / Math.max(1, v.D + v.T) + 1e-3)), high = (i: number) => come[i] && votes[i].T > votes[i].D;
+  // the widest step between strong and light, if there is one
+  const S = dB.filter((_, i) => high(i)).sort((a, b) => b - a); let cut = S.length ? S[0] - 14 : -99, wide = 2; for (let i = 0; i + 1 < S.length; i++) if (S[0] - S[i] < 7 && S[0] - S[i + 1] > 4.5 && S[i] - S[i + 1] > wide) { wide = S[i] - S[i + 1]; cut = (S[i] + S[i + 1]) / 2; }
+  const base = votes.map((v, i) => (!come[i] ? '.' : !high(i) ? 'D' : dB[i] < cut ? '.' : v.lv / (v.D + v.T) < 0.35 ? 'K' : 'T')).join('');
+  return { base, agree: hits.length ? near / hits.length : 0, cycles, light: votes.filter((_, i) => high(i) && dB[i] < cut).length };
 }

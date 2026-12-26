@@ -74,72 +74,6 @@ final class Install: XCTestCase {
   func open(_ hash: String) { safari.launch(); safari.open(URL(string: page + hash)!) }
   func closeTip() { if let x = find(safari, ["xmark.circle.fill"], 4) { x.tap(); rest(1) } }
 
-  /// Only in the trial: what enlarges a page of the installed copy, and what two fingers do on the notes.
-  func testSize() throws {
-    continueAfterFailure = true; let f = DateFormatter(); f.dateFormat = "HH:mm:ss"; f.timeZone = TimeZone(identifier: "UTC"); func tell(_ s: String) { say(f.string(from: Date()) + " " + s) }
-    open(""); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 150), "the steps are not on the first page"); rest(2); closeTip(); let words = quoted()
-    guard let add = follow(words, "en", "") else { return }; add.tap(); rest(6)
-    guard openIcon() else { shot("no-icon"); XCTFail("no icon on the Home Screen"); return }
-    XCTAssertTrue(web.webViews.staticTexts["أنشئ حسابك"].waitForExistence(timeout: 90), "the installed copy did not open at its entrance"); rest(2); account(web); notNow(web, 15)
-    let page = web.webViews.firstMatch, bar = web.webViews.buttons["المكتبة"].firstMatch, arrow = web.webViews.buttons["رجوع"].firstMatch
-    func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { web.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
-    func box(_ e: XCUIElement) -> String { guard let r = place(e) else { return "gone" }; return "\(Int(r.minX)),\(Int(r.minY)) \(Int(r.width))x\(Int(r.height))" }
-    func look(_ what: String) { rest(2.5); notNow(web); tell("SIZE \(what): bar \(box(bar)), arrow \(box(arrow))"); shot(what.replacingOccurrences(of: " ", with: "-")) }
-    func small() { page.pinch(withScale: 0.3, velocity: -3); rest(2.5); tell("SIZE two fingers together: bar \(box(bar)), arrow \(box(arrow))") }
-    func notes() { let e = web.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "80")).firstMatch; tell("NOTES \(box(e))") }
-    look("home at first"); at(0.55, 0.19).doubleTap(); look("home two touches on words"); small()
-    page.pinch(withScale: 2, velocity: 2); look("home two fingers apart"); small()
-    _ = reach(web, "المترونوم", field(web)); look("metronome at first"); at(0.75, 0.115).doubleTap(); look("metronome two touches on its name"); small(); arrow.doubleTap(); look("two touches on the arrow"); small(); _ = reach(web, "الرئيسية", web.webViews.buttons["المترونوم"].firstMatch)
-    _ = reach(web, "المترونوم", field(web)); tell("a finger drawn up from a tile"); at(0.5, 0.78).press(forDuration: 0.05, thenDragTo: at(0.5, 0.35)); rest(2); tell("a finger drawn down"); at(0.5, 0.45).press(forDuration: 0.05, thenDragTo: at(0.5, 0.85)); rest(2); tell("a quick finger, three times"); for _ in 0..<3 { web.swipeUp(velocity: .fast); rest(1); web.swipeDown(velocity: .fast); rest(1) }
-    touch(web, field(web), 10); rest(3); look("metronome its number touched"); if let d = find(web, ["Done", "selected", "checkmark"], 4) { touch(web, d, 2) }; rest(1); small()
-    _ = reach(web, "الرئيسية", web.webViews.buttons["المترونوم"].firstMatch); let long = with(web, "طويلة"), start = with(web, "ابدأ التدريب"), play = web.webViews.buttons["تشغيل"].firstMatch; guard reach(web, "المكتبة", long), lead(web, long, start, 120), lead(web, start, play, 120) else { shot("no-player"); XCTFail("the long piece does not open"); return }
-    look("player at first"); tell("two fingers apart on the notes"); page.pinch(withScale: 1.5, velocity: 1); look("player two fingers apart on the notes"); tell("two fingers together on the notes"); page.pinch(withScale: 0.5, velocity: -1); look("player two fingers together on the notes")
-    tell("one finger on the notes"); at(0.5, 0.6).press(forDuration: 0.05, thenDragTo: at(0.5, 0.3)); look("player one finger on the notes"); at(0.35, 0.45).doubleTap(); look("player two touches on the notes")
-    touch(web, play, 8); rest(4); tell("two fingers while it plays"); page.pinch(withScale: 1.5, velocity: 1); look("player two fingers while it plays"); if let p = find(web, ["إيقاف مؤقت"], 6) { touch(web, p, 4) }; arrow.doubleTap(); look("player two touches on the arrow"); small(); tell("the end")
-  }
-
-  /// Only in the trial: Safari itself. Two fingers enlarge the page there, and the next page comes at its own size.
-  func testTab() throws {
-    continueAfterFailure = true; let f = DateFormatter(); f.dateFormat = "HH:mm:ss"; f.timeZone = TimeZone(identifier: "UTC"); func tell(_ s: String) { say(f.string(from: Date()) + " " + s) }
-    open(""); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 150), "the steps are not on the first page"); rest(2); closeTip()
-    let page = safari.webViews.firstMatch, bar = safari.webViews.buttons["المكتبة"].firstMatch, arrow = safari.webViews.buttons["رجوع"].firstMatch
-    func box(_ e: XCUIElement) -> String { guard let r = place(e) else { return "gone" }; return "\(Int(r.minX)),\(Int(r.minY)) \(Int(r.width))x\(Int(r.height))" }
-    func look(_ what: String) { rest(2.5); notNow(safari); tell("SIZE \(what): bar \(box(bar)), arrow \(box(arrow))"); shot(what.replacingOccurrences(of: " ", with: "-")) }
-    guard lead(safari, with(safari, "أكمل داخل المتصفح"), safari.webViews.staticTexts["أنشئ حسابك"].firstMatch, 200) else { shot("no-entrance"); XCTFail("no entrance in the browser"); return }
-    account(safari); notNow(safari, 15); look("tab home at first")
-    safari.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.25)).doubleTap(); look("tab two touches on words")
-    for k in 1...2 { page.pinch(withScale: 2, velocity: 2); look("tab two fingers apart \(k)"); rest(14); look("tab the next page \(k)") }; tell("the end")
-  }
-
-  /// Only in the trial: two fingers on the notes of the installed copy. The page opens the long piece by itself, so that the phone does not have to read four pages out first.
-  func testNotes() throws {
-    continueAfterFailure = true; let f = DateFormatter(); f.dateFormat = "HH:mm:ss"; f.timeZone = TimeZone(identifier: "UTC"); func tell(_ s: String) { say(f.string(from: Date()) + " " + s) }
-    open(""); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 200), "the steps are not on the first page"); rest(2); closeTip(); let words = quoted()
-    guard let add = follow(words, "en", "") else { return }; add.tap(); rest(6); guard openIcon() else { shot("no-icon"); XCTFail("no icon on the Home Screen"); return }
-    XCTAssertTrue(web.webViews.staticTexts["أنشئ حسابك"].waitForExistence(timeout: 240), "the installed copy did not open at its entrance"); rest(2); account(web); notNow(web, 10)
-    let page = web.webViews.firstMatch, bar = web.webViews.buttons["المكتبة"].firstMatch, arrow = web.webViews.buttons["رجوع"].firstMatch, play = web.webViews.buttons["تشغيل"].firstMatch
-    func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { web.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
-    func box(_ e: XCUIElement) -> String { guard let r = place(e) else { return "gone" }; return "\(Int(r.minX)),\(Int(r.minY)) \(Int(r.width))x\(Int(r.height))" }
-    func look(_ what: String) { rest(2.5); notNow(web); tell("SIZE \(what): bar \(box(bar)), arrow \(box(arrow))"); shot(what.replacingOccurrences(of: " ", with: "-")) }
-    guard come(web, play, 400) else { shot("no-player"); XCTFail("the long piece does not open"); return }; rest(3)
-    look("player at first"); tell("two fingers apart on the notes"); page.pinch(withScale: 1.5, velocity: 1); look("player two fingers apart on the notes"); tell("two fingers together on the notes"); page.pinch(withScale: 0.5, velocity: -1); look("player two fingers together on the notes")
-    tell("one finger on the notes"); at(0.5, 0.6).press(forDuration: 0.05, thenDragTo: at(0.5, 0.3)); look("player one finger on the notes"); at(0.35, 0.45).doubleTap(); look("player two touches on the notes")
-    tell("it plays"); touch(web, play, 20); rest(5); page.pinch(withScale: 1.5, velocity: 1); look("player two fingers while it plays"); if let p = find(web, ["إيقاف مؤقت"], 10) { touch(web, p, 4) }; arrow.doubleTap(); rest(3); look("player two touches on the arrow"); tell("the end")
-  }
-
-  /// Only in the trial: two fingers on the notes of the installed copy, on a machine that is too slow to read a page out to the test. The page makes its account and opens the long piece by itself;
-  /// the test only touches the screen, and the page writes down what became of the notes and of its own size.
-  func testBlind() throws {
-    continueAfterFailure = true; let f = DateFormatter(); f.dateFormat = "HH:mm:ss"; f.timeZone = TimeZone(identifier: "UTC"); func tell(_ s: String) { say(f.string(from: Date()) + " " + s) }
-    open(""); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 240), "the steps are not on the first page"); rest(2); closeTip(); let words = quoted()
-    guard let add = follow(words, "en", "") else { return }; add.tap(); rest(8); guard openIcon() else { shot("no-icon"); XCTFail("no icon on the Home Screen"); return }
-    func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { web.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
-    tell("the page is left to itself"); rest(100); shot("after-100"); if let b = find(home, ["Not Now"], 2) ?? find(web, ["Not Now"], 2) { b.tap() }; rest(80); shot("notes-at-first")
-    tell("two fingers apart"); web.pinch(withScale: 1.5, velocity: 1); rest(6); shot("notes-two-fingers-apart"); tell("two fingers together"); web.pinch(withScale: 0.5, velocity: -1); rest(6); shot("notes-two-fingers-together")
-    tell("one finger"); at(0.5, 0.6).press(forDuration: 0.05, thenDragTo: at(0.5, 0.35)); rest(4); shot("notes-one-finger"); tell("two quick touches"); at(0.35, 0.45).doubleTap(); rest(4); shot("notes-two-touches")
-    tell("two quick touches on the arrow"); at(0.92, 0.075).doubleTap(); rest(5); shot("after-the-arrow"); tell("the end")
-  }
-
   func testInstall() throws {
     continueAfterFailure = true
     open(""); XCTAssertTrue(safari.webViews.staticTexts["ثبّت ميزان أولاً"].waitForExistence(timeout: 150), "the steps are not on the first page"); rest(2); closeTip(); shot("safari"); let words = quoted()
@@ -169,7 +103,7 @@ final class Install: XCTestCase {
     // on this machine the phone can take more than half a minute to read a new page out to the test, long after a person sees it; and a step that is missed must not stand in the way of the next ones
     func missed(_ why: String) { XCTFail(why + ": " + texts(app)); shot("leave-missed"); app.terminate(); _ = openIcon(); _ = come(app, w.buttons["الموالف"].firstMatch, 90) }
     guard reach(app, "المكتبة", with(app, "أضف أول مقطوعة")) else { missed("the library does not open"); return }; let write = with(app, "اكتبها نوتة نوتة"); guard lead(app, with(app, "أضف أول مقطوعة"), write, 120) else { missed("the ways to add a piece do not open"); return }
-    let hear = with(app, "اسمعها"); guard lead(app, write, hear, 160) else { missed("a new piece does not open"); return }; rest(1); guard lead(app, hear, play, 120) else { missed("the player does not open"); return }
+    let hear = with(app, "اسمعها"); guard lead(app, write, hear, 240) else { missed("a new piece does not open"); return }; rest(1); guard lead(app, hear, play, 120) else { missed("the player does not open"); return }
     rest(1); app.swipeUp(); rest(1); shot("leave-scrolled"); XCTAssertTrue(within(40, free), "the arrow is out of reach in the player"); arrow.tap(); XCTAssertTrue(come(app, hear, 90), "the arrow does not lead out of the player: " + texts(app)); rest(1)
     _ = lead(app, hear, play, 120); rest(1); if within(40, free) { arrow.doubleTap() }; _ = within(60) { !play.exists }; rest(3); shot("leave-two-touches"); XCTAssertFalse(play.exists, "two quick touches lead back into the page that was left: " + texts(app))
     let once = !library.exists && hear.exists; if once { arrow.tap() }; XCTAssertTrue(come(app, library, 60), "the library is not reached after two quick touches: " + texts(app)); if library.exists { say(once ? "the phone took two quick touches on the arrow for one: one page back, and the next touch another" : "two quick touches on the arrow lead two pages back, and stay there"); keeps("two quick touches on the arrow") }

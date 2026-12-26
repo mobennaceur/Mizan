@@ -6,7 +6,7 @@ import { assess, type Assessment } from '../engine/assess.ts';
 import { findings, keyOf, placeOf } from '../engine/errors.ts';
 import { type Drill, judge, levelUp, needsMore, record, excerpt } from '../engine/drills.ts';
 import { wanted } from '../engine/sets.ts';
-import { fromQuarterBpm, renderRhythm, rhythmById } from '../engine/iqa.ts';
+import { fromQuarterBpm, rhythmById } from '../engine/iqa.ts'; import { renderRhythm } from '../engine/drummer.ts'; import './bank.ts';
 import { compact, compare, faults, partsOf, spots, standing, practice, ladder, series, trend, byPiece, type TakeRec } from '../engine/progress.ts';
 import { dailyPlan } from '../engine/plan.ts';
 import { parse, performance, freqFromCents, pitchSettings } from '../engine/score.ts';
@@ -37,7 +37,7 @@ for (const [name, o] of [['with a metronome', { click: true }], ['without any re
 });
 test('over a rhythm as loud as the oud: strokes under a dum are still heard, and no drum is taken for a mistake', async () => {
   let notes = 0, missT = 0, missOk = 0, wrT = 0, wrOk = 0; for (const [k, id] of ['baladi', 'saidi', 'tn_fazzani', 'samai_thaqil'].entries()) {
-    const q = rhythmById(id)!, p = randomPiece(41 + k, 10), perf = performance(p), s = simulate(perf, { bpm: 90, seed: 71 + k, missP: 0.05, wrongP: 0.05, extraP: 0.06, jitter: 0.01 }), y = Float32Array.from(s.y), r = renderRhythm(q, fromQuarterBpm(q, 90), 40, s.fs, { human: true }), loud = (a: Float32Array) => Math.sqrt(a.reduce((m, v) => m + v * v, 0) / a.length), g = loud(y) / loud(r);
+    const q = rhythmById(id)!, p = randomPiece(41 + k, 10), perf = performance(p), s = simulate(perf, { bpm: 90, seed: 71 + k, missP: 0.05, wrongP: 0.05, extraP: 0.06, jitter: 0.01 }), y = Float32Array.from(s.y), r = renderRhythm(q, fromQuarterBpm(q, 90), 40, s.fs, {  }), loud = (a: Float32Array) => Math.sqrt(a.reduce((m, v) => m + v * v, 0) / a.length), g = loud(y) / loud(r);
     for (let i = 0; i < r.length && s.fs + i < y.length; i++) y[s.fs + i] += r[i] * g; const a = await assess(y, s.fs, perf, { bpm: 90, meter: p.meter });
     s.truth.forEach((t) => { const n = a.notes[t.i]; notes++; if (t.miss) { missT++; if (n.miss) missOk++; } else assert.ok(!n.miss, id + ': note ' + t.i + ' was played but not heard'); if (t.wrong) { wrT++; if (n.wrong) wrOk++; } else if (!t.miss) assert.ok(!n.wrong, id + ': note ' + t.i + ' was right'); });
     a.extras.forEach((x) => assert.ok(s.extras.some((e) => Math.abs(x.t - e.t) < 0.06), id + ': a drum taken for a stroke at ' + x.t));

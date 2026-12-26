@@ -14,7 +14,7 @@ export function InstallSteps() {
   return <ol class="howto">
     <li><span class="ico"><Icon n={dots ? 'more' : 'share'} s={24} w={dots ? 3 : undefined} /></span><p>{dots ? <>اضغط النقاط الثلاث بجانب العنوان، ثم <Said>{share}</Said></> : <>اضغط زر المشاركة <Said>{share}</Said></>}</p></li>
     <li><span class="ico"><Icon n="addbox" s={24} /></span><p>ارفع القائمة واختر <Said>{home}</Said>، ثم <Said>{add}</Said></p></li>
-    <li><span class="ico app"><img src="icons/icon-180.png" width="46" height="46" alt="" /></span><p>افتح ميزان من أيقونته وابدأ من هناك</p></li>
+    <li><span class="ico app"><img src="icons/oud-180.png" width="46" height="46" alt="" /></span><p>افتح ميزان من أيقونته وابدأ من هناك</p></li>
   </ol>;
 }
 /** The first thing on the first page while Mizan is still inside the browser. */

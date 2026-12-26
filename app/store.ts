@@ -14,6 +14,8 @@ import type { DayPlan } from '../engine/plan.ts';
 import { typed } from './media.ts';
 import type { SysId } from '../engine/maqam.ts';
 import type { Look, Newer } from '../engine/look.ts';
+import type { Feel } from '../engine/suits.ts';
+import type { Dress } from '../engine/drummer.ts';
 import type { Goal } from '../engine/goals.ts';
 import type { WeekPlan } from '../engine/plan.ts';
 import type { Manner } from '../engine/voice.ts';
@@ -32,7 +34,7 @@ export interface Ramp { from: number; to: number; step: number; every: number; u
 /** How a piece is practised. It is kept with the piece, so the next practice opens where this one stopped. */
 export interface Practice { mode?: Mode; who?: Who; /** how the app plays the melody when it is not the player's turn to practise: all of it, or every second round */ lead?: 'oud' | 'turns'; /** bars that come round again, counted from 0 */ loop?: [number, number] | null; /** the whole piece comes round again */ again?: boolean; ramp?: Ramp | null }
 
-export interface PieceRec { id: string; title: string; text: string; src?: string | null; ts: number; upd?: number; /** the rhythm that goes with it: its name, with @0.5 or @2 when it is played in shorter or longer notes */ rhythm?: string; bpm?: number; prac?: Practice; map?: any; zones?: { from: number; to: number; f: number }[]; kind?: string; /** what the reading of the picture was not sure of */ doubts?: Unsure[]; /** the picture carries no tempo that could be found: the one in use is a proposal */ noTempo?: boolean; /** signs of the key that the picture shows and the text does not */ keyHint?: Record<string, any> | null; /** the reader that has looked at the picture last */ keySeen?: number; /** a better reading of the same picture, offered once */ fresh?: { text: string; map: any; doubts: Unsure[]; diff: Newer } | null;
+export interface PieceRec { id: string; title: string; text: string; src?: string | null; ts: number; upd?: number; /** the rhythm that goes with it: its name, with @0.5 or @2 when it is played in shorter or longer notes */ rhythm?: string; bpm?: number; prac?: Practice; /** its character, as the player hears it: it helps to find the rhythm where the sheet gives no tempo */ feel?: Feel | null; map?: any; zones?: { from: number; to: number; f: number }[]; kind?: string; /** what the reading of the picture was not sure of */ doubts?: Unsure[]; /** the picture carries no tempo that could be found: the one in use is a proposal */ noTempo?: boolean; /** signs of the key that the picture shows and the text does not */ keyHint?: Record<string, any> | null; /** the reader that has looked at the picture last */ keySeen?: number; /** a better reading of the same picture, offered once */ fresh?: { text: string; map: any; doubts: Unsure[]; diff: Newer } | null;
   /** what the player decided about the piece; each one stands above what the analysis proposes */ level?: number | null; maq?: string | null; /** the resting note set by hand, in cents above C */ mtau?: number | null; /** the ends of its phrases in quarter notes, as the player set them, and the length of the text they were set on */ cuts?: { of: number; e: number[] } | null; sub?: number | null; /** the note shape that says when the metronome clicks */ shape?: string | null; startBpm?: number | null; fav?: boolean; lists?: string[]; memo?: string;
   /** the analysis of the score, kept with the text it was made from */ look?: Look | null }
 export interface SourceRec { id: string; sig: string; name: string; size: number; type: string; kind: string; pages: Page[]; /** the file as it was given, when it is not a picture */ orig?: Page | null; thumb: string; w: number; h: number; pid: string | null; status: string; err: string; ts: number; upd?: number; cloud?: { pages: string[] } }
@@ -45,13 +47,13 @@ export type PicSide = 'front' | 'back' | 'side';
 export interface ChatMsg { role: 'user' | 'assistant'; text: string; ts: number; acts?: any[] }
 export interface Settings {
   a4: number; kor: number; tuning: string; custom: Record<string, (number | null)[]>; tunerMode: 'strings' | 'free';
-  staff: number; volume: number; room: number; rhythmVol: number; clickVol: number; countIn: boolean; countBars: number; accomp: 'rhythm' | 'metro' | 'none'; fill: boolean; regions: Region[];
+  staff: number; volume: number; room: number; rhythmVol: number; clickVol: number; countIn: boolean; countBars: number; accomp: 'rhythm' | 'metro' | 'none'; /** how the drummer plays: the written strokes alone, dressed, or richly */ dress: Dress; /** on the page of a rhythm the metronome clicks along, on the same clock */ loopClick: boolean; regions: Region[];
   kits: Record<string, Partial<Record<InstId, KitSetting>>>; tempos: Record<string, number>; metro: MetroConfig; /** the digital score, or the picture it was read from */ show: 'score' | 'photo'; /** how much later than it is sent the sound is heard, in milliseconds: for wireless headphones */ lag: number;
   keepVideo: 'all' | 'analysis'; handCheck: boolean; name: string; level: 'new' | 'mid' | 'adv'; /** the level follows what the takes show */ autoLevel: boolean; since: string; goal: string; minutes: number; left: boolean; server: string;
   theme: 'auto' | 'night' | 'day'; instrument: string; days: number[]; sys: SysId; maqOwn: Record<string, number[]>; click: number; setUp: boolean; /** which oud plays, and how freely */ oud: OudId; manner: Manner; /** what plays the pieces */ inst: 'oud' | 'piano';
 }
 export const DEFAULTS: Settings = {
-  a4: 440, kor: 50, tuning: 'ar', custom: {}, tunerMode: 'strings', staff: 9, volume: 0.9, room: 0.16, rhythmVol: 0.62, clickVol: 0.75, countIn: true, countBars: 1, accomp: 'rhythm', fill: false, regions: [],
+  a4: 440, kor: 50, tuning: 'ar', custom: {}, tunerMode: 'strings', staff: 9, volume: 0.9, room: 0.16, rhythmVol: 0.62, clickVol: 0.75, countIn: true, countBars: 1, accomp: 'rhythm', dress: 1, loopClick: false, regions: [],
   kits: {}, tempos: {}, metro: defaultMetro(), show: 'score', lag: 0, keepVideo: 'all', handCheck: true, name: '', level: 'new', autoLevel: true, since: '', goal: '', minutes: 25, left: false, server: '',
   theme: 'auto', instrument: '', days: [0, 1, 2, 3, 4, 6], sys: 'q24', maqOwn: {}, click: 1, setUp: false, oud: 'sharqi', manner: 1, inst: 'oud',
 };
@@ -77,18 +79,19 @@ let saveT: any = 0;
 export function setSettings(p: Partial<Settings>, now = false) { settings.value = { ...settings.value, ...p }; applySettings(); clearTimeout(saveT); if ('theme' in p) paint(); const w = () => { db.put('kv', { id: 'settings', v: settings.value }).catch(() => {}); }; if (now) w(); else saveT = setTimeout(w, 500); }
 const THEME = 'mizan.theme', dark = () => { try { return matchMedia('(prefers-color-scheme: dark)').matches; } catch { return true; } };
 /** Puts the chosen theme on the page. The choice is also noted outside the account, so the entrance looks the same. */
-export function paint(first = false) { let t = settings.value.theme; try { if (first) t = (localStorage.getItem(THEME) as any) || 'auto'; else localStorage.setItem(THEME, t); } catch { /* private mode */ } const d = t === 'auto' ? (dark() ? 'night' : 'day') : t, h = document.documentElement; h.dataset.theme = d; document.querySelector('meta[name=theme-color]')?.setAttribute('content', d === 'day' ? '#F2F3F0' : '#191512'); }
+export function paint(first = false) { let t = settings.value.theme; try { if (first) t = (localStorage.getItem(THEME) as any) || 'auto'; else localStorage.setItem(THEME, t); } catch { /* private mode */ } const d = t === 'auto' ? (dark() ? 'night' : 'day') : t, h = document.documentElement; h.dataset.theme = d; document.querySelector('meta[name=theme-color]')?.setAttribute('content', '#0A2B33'); }
 if (typeof matchMedia === 'function') try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => paint(!ready.value)); } catch { /* old browser */ }
 
 /** Settings coming from outside (an older version, the account, a backup) are taken field by field, only when they have the right shape. */
 export function cleanSettings(x: any): Partial<Settings> {
   const o: any = {}; if (!x || typeof x !== 'object') return o; const num = (k: string, a: number, b: number) => { if (typeof x[k] === 'number' && x[k] >= a && x[k] <= b) o[k] = x[k]; };
   num('a4', 400, 480); num('kor', 30, 70); num('staff', 6, 14); num('volume', 0, 1.2); num('room', 0, 0.6); num('rhythmVol', 0, 1.2); num('clickVol', 0, 1.2); num('minutes', 5, 180); num('countBars', 1, 2);
-  for (const k of ['countIn', 'fill', 'handCheck', 'left']) if (typeof x[k] === 'boolean') o[k] = x[k];
+  if ([0, 1, 2].includes(x.dress)) o.dress = x.dress;
+  for (const k of ['countIn', 'handCheck', 'left', 'loopClick']) if (typeof x[k] === 'boolean') o[k] = x[k];
   for (const k of ['name', 'since', 'goal', 'server']) if (typeof x[k] === 'string') o[k] = x[k].slice(0, 300);
   const one = (k: string, v: string[]) => { if (v.includes(x[k])) o[k] = x[k]; }; one('tuning', TUNINGS.map((t) => t.id)); one('tunerMode', ['strings', 'free']); one('accomp', ['rhythm', 'metro', 'none']); one('show', ['score', 'photo']); num('lag', 0, 500); one('keepVideo', ['all', 'analysis']); one('level', ['new', 'mid', 'adv']); one('theme', ['auto', 'night', 'day']); one('sys', ['q24', 'mashriq', 'mw', 'zalzal', 'turk']); one('oud', OUDS.map((o) => o.id)); one('inst', ['oud', 'piano']); if ([0, 1, 2].includes(x.manner)) o.manner = x.manner; num('click', 1, 4); if (typeof x.setUp === 'boolean') o.setUp = x.setUp; if (typeof x.instrument === 'string') o.instrument = x.instrument.slice(0, 80); if (Array.isArray(x.days)) o.days = x.days.filter((d: any) => Number.isInteger(d) && d >= 0 && d < 7); if (x.maqOwn && typeof x.maqOwn === 'object' && !Array.isArray(x.maqOwn)) o.maqOwn = Object.fromEntries(Object.entries(x.maqOwn).filter(([, v]) => Array.isArray(v) && v.every((n: any) => typeof n === 'number' && Math.abs(n) <= 60)));
   for (const k of ['custom', 'kits', 'tempos']) if (x[k] && typeof x[k] === 'object' && !Array.isArray(x[k])) o[k] = x[k]; if (Array.isArray(x.regions)) o.regions = x.regions.filter((r: any) => typeof r === 'string');
-  if (x.metro && typeof x.metro.bpm === 'number' && Array.isArray(x.metro.accents)) o.metro = { ...defaultMetro(), ...x.metro, ramp: { ...defaultMetro().ramp, ...(x.metro.ramp || {}) } };
+  if (x.metro && typeof x.metro.bpm === 'number' && Array.isArray(x.metro.accents)) { const m = { ...defaultMetro(), ...x.metro, ramp: { ...defaultMetro().ramp, ...(x.metro.ramp || {}) } }; m.rhythm = typeof m.rhythm === 'string' ? m.rhythm : null; if (!m.rhythm || !(m.per >= 6 && m.per <= 192)) { m.rhythm = null; delete m.per; } o.metro = m; }
   // names used by version 2
   if (typeof x.preset === 'string' && !x.tuning) o.tuning = ({ ar: 'ar', ar_old: 'ar_g', iq: 'iq', tr: 'tr' } as any)[x.preset] || 'ar'; if (typeof x.rhVol === 'number') o.rhythmVol = x.rhVol; if (typeof x.reverb === 'number') o.room = x.reverb; if (typeof x.sp === 'number' && !x.staff) o.staff = Math.max(8, Math.min(12, x.sp)); if (x.rh && typeof x.rh === 'object') o.oldRh = x.rh;
   return o;

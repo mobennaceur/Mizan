@@ -1,5 +1,6 @@
-/* Percussion instruments of the Arab world, synthesised stroke by stroke (modal membranes, jingles, metal, claps).
-   Pure DSP: renders mono Float32Array samples, so the same code feeds the app, the background loop and the tests. */
+/* Percussion instruments of the Arab world. Their strokes are recordings (engine/drumbank.ts); until those are there, or where one is missing, the stroke is worked out: modal membranes,
+   jingles, metal, claps. Both give plain samples, so the same code feeds the app, the track for a locked screen and the tests. */
+import { type DrumBank, openBank, recorded } from './drumbank.ts';
 
 export type InstId = 'darbuka' | 'riqq' | 'daff' | 'tabl' | 'sagat' | 'bendir' | 'tar' | 'naqqarat' | 'guellal' | 'krakeb' | 'taarija' | 'claps';
 export interface Instrument { id: InstId; ar: string; strokes: string; pan: number; gain: number }
@@ -139,8 +140,15 @@ function renderSpec(sp: Spec, fs: number, seed: number): Float32Array {
   return y;
 }
 
-/** One stroke of one instrument, or null when the instrument has no such stroke. variant changes the grain slightly between hits. */
+let bank: DrumBank | null = null;
+/** Hands over the file with the recorded strokes. */
+export const setDrums = (b: ArrayBuffer | null): void => { bank = b ? openBank(b) : null; };
+export const drumsReady = (): boolean => !!bank;
+/** Which recording serves a light stroke, and how much weaker it is: the soft ways of the full one. */
+const LIGHT: Record<string, [string, number][]> = { K: [['T', 0.67]], t: [['T', 0.71], ['K', 0.9]], k: [['K', 0.84], ['T', 0.5]], S: [['T', 1.05]], J: [['T', 0.8]], j: [['K', 0.6], ['T', 0.4]] };
+/** One stroke of one instrument, or null when the instrument has no such stroke. variant: 0 and 1 are strong strokes, 2 and 3 soft ones. */
 export function renderStroke(inst: string, stroke: string, fs: number, variant = 0): Float32Array | null {
+  if (bank) { const y = recorded(bank, inst + '.' + stroke, variant, fs); if (y) return y; for (const [c, g] of LIGHT[stroke] || []) { const z = recorded(bank, inst + '.' + c, stroke === 'S' ? variant : 2 + (variant & 1), fs); if (z) { for (let i = 0; i < z.length; i++) z[i] *= g; return z; } } }
   const r = resolve(inst, stroke);
   if (!r) return null;
   const y = renderSpec(SPECS[r.key], fs, (r.key.charCodeAt(0) * 7919 + r.key.charCodeAt(r.key.length - 1) * 131 + variant * 977) >>> 0);

@@ -10,3 +10,5 @@ export function bringIn(y0: number, y1: number, next: number | null) {
   const [lo, hi] = openPart(), tall = hi - lo, need = next != null && next - y0 <= tall ? next : y1; if (y0 >= lo && need <= hi) return; const still = matchMedia('(prefers-reduced-motion: reduce)').matches, room = Math.max(0, tall - (need - y0));
   window.scrollBy({ top: y0 - lo - Math.min(tall * 0.06, room), behavior: still ? 'auto' : 'smooth' });
 }
+/** The opening screen gives way to the first page: it fades, and is gone. It takes no touch meanwhile. */
+export function unveil() { const e = document.getElementById('splash'); if (!e || e.classList.contains('off')) return; e.classList.add('off'); setTimeout(() => e.remove(), 420); }
