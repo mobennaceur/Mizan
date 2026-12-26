@@ -10,8 +10,7 @@ big, mask = cv2.imread('icon.png'), cv2.imread('mask.png')
 for n, k in ((180, .35), (192, .35), (512, .18)): png(I + f'oud-{n}.png', small(big, n, k))
 png(I + 'oud-512-mask.png', small(mask, 512, .18)); png(X + 'AppIcon.appiconset/AppIcon-512@2x.png', small(big, 1024, .1))
 webp('oud', small(big, 480, .2), 86); webp('wall', cv2.resize(cv2.imread('tile.png'), (354, 354), interpolation=cv2.INTER_AREA))
-for n in ('home', 'home-wide', 'gate-wide'): webp(n, cv2.imread(n + '.png'))
-webp('gate', cv2.imread('gate.png')[:1052])
+for n in ('home', 'home-wide', 'gate', 'gate-wide'): webp(n, cv2.imread(n + '.png'))
 # the opening screen, in the page and in the iPhone app: the light at the edges falls away to a plain wall, so that any shape of screen may cut it
 s = cv2.imread('splash.png').astype(np.float32); n = s.shape[0]; y, x = np.mgrid[0:n, 0:n]; a = np.clip((np.hypot(x - n / 2, y - n / 2) / n - .30) / .26, 0, 1); a = (a * a * (3 - 2 * a))[..., None]
 s = s * (1 - a) + np.array([0x2C, 0x24, 0x07], np.float32) * a; webp('start', np.clip(s, 0, 255).astype(np.uint8), 80); s = np.clip(cv2.resize(s, (2732, 2732), interpolation=cv2.INTER_CUBIC), 0, 255).astype(np.uint8)

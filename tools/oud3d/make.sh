@@ -13,6 +13,6 @@ unset BG LOOK BGC HALO; export EV=.2
 $B "$S/hero.py" tile tile.png 440 440 96
 SHIFT=.1168 SPIN=-80 PX=-.12 PY=-1.0 LENS=67 FSTOP=.6 $B "$S/hero.py" home home.png 1284 1110 72
 SPIN=-84 PX=-2.2 PY=-.95 LENS=62 FSTOP=.6 $B "$S/hero.py" home home-wide.png 2000 620 64
-SHIFT=.1207 PX=0 PY=0 LENS=66 $B "$S/hero.py" gate gate.png 1284 1060 64
+SHIFT=.0911 PX=0 PY=0 LENS=52 $B "$S/hero.py" gate gate.png 1284 830 64
 PX=0 PY=.1 LENS=84 $B "$S/hero.py" gate gate-wide.png 1100 1400 56
 python3 "$S/install.py"
