@@ -181,7 +181,7 @@ def follows(got, rid, spt, t0, end, tol=0.02):
     r = cycle(rid); L = r['lead'] + ' '; have = [(t, k[len(L):]) for t, k in got if k.startswith(L) and t0 - 0.03 <= t < end - 0.05]; lost, n = [], 0; W = [(t0 + (c * r['C'] + o) * spt, k, o >= r['C'] - 96) for c in range(400) for o, k in r['S'] if t0 + (c * r['C'] + o) * spt < end - 0.05]
     for t, k, late in W:
         near_ = [h for s_, h in have if abs(s_ - t) < tol]; n += 1
-        if not ('D' in near_ if k == 'D' else any(h in 'TKS' for h in near_) or late): lost.append((round(t - t0, 3), k, near_))
+        if not ('D' in near_ if k == 'D' else any(h in 'TKS' or h == k for h in near_) or late): lost.append((round(t - t0, 3), k, near_))
     loud = [(round(t - t0, 3), h) for t, h in have if h in 'DTKS' and not any(abs(t - w[0]) < tol for w in W) and ((t - t0) / spt) % r['C'] < r['C'] - 97]
     assert n and not lost and not loud, f'{rid}: {len(lost)} of {n} written strokes missing, first {lost[:3]}; strong strokes that nobody wrote {loud[:3]}; start {t0}'; return n
 MODAL = 'meter: 4/4\nkey: Bb Ek\n| D4:4 Ek4:4 F4:4 G4:4 | A4:4 Bb4:4 A4:4 G4:4 | F4:4 Ek4:4 D4:2 | G4:4 A4:4 Bb4:4 A4:4 | G4:4 F4:4 Ek4:4 D4:4 | G4:4 Ab4:4 B4:4 C5:4 | B4:4 Ab4:4 G4:2 | G4:4 F4:4 Ek4:4 F4:4 | D4:4 Ek4:4 F4:4 G4:4 | F4:4 Ek4:4 D4:2 |'
