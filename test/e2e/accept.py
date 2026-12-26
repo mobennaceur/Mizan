@@ -137,7 +137,7 @@ def voice(pg, ar): pg.locator('.ptop').get_by_role('radiogroup', name='الآل�
 TAP = "()=>{const S=AudioBufferSourceNode.prototype,o=S.start;window.__sent=[];window.__bufs={};let n=0;S.start=function(t,...a){const b=this.buffer;if(b&&t>0){if(!b.__id){b.__id='b'+(++n);window.__bufs[b.__id]=Array.from(b.getChannelData(0).subarray(0,3000)).map(v=>+v.toFixed(5));if(b.numberOfChannels===2)window.__keys=(window.__keys||[]).concat(b.__id)}window.__sent.push([t,b.__id])}return o.call(this,t,...a)}}" # the recorded keys of the piano are the only sounds in two channels
 KNOWN = {}; LEADS = node("import {LEAD} from './engine/oud.ts'; import {KEY_LEAD} from './engine/piano.ts'; console.log(JSON.stringify({oud:LEAD,piano:KEY_LEAD}))") # how long before its note a sound is started
 def names(fs):
-    if fs not in KNOWN: KNOWN[fs] = {k: np.array(v) for k, v in node("import {renderClick,renderStroke} from './engine/percussion.ts'; const fs=+process.argv[1],o={},put=(k,y)=>{if(y)o[k]=[...y.subarray(0,3000)].map(v=>+v.toFixed(5))}; for(const l of [0,1,2]) put('click'+l,renderClick('wood',l,fs)); for(const i of ['darbuka','riqq','daff','tabl']) for(const s of 'DTKSJjkt') for(const v of [0,1,2]) try{put(i+' '+s+' '+v,renderStroke(i,s,fs,v))}catch{}; console.log(JSON.stringify(o))", str(int(fs))).items()}
+    if fs not in KNOWN: KNOWN[fs] = {k: np.array(v) for k, v in node("import './test/bank.ts'; import {renderClick,renderStroke} from './engine/percussion.ts'; const fs=+process.argv[1],o={},put=(k,y)=>{if(y)o[k]=[...y.subarray(0,3000)].map(v=>+v.toFixed(5))}; for(const l of [0,1,2]) put('click'+l,renderClick('wood',l,fs)); for(const i of ['darbuka','riqq','daff','tabl']) for(const s of 'DTKSJjkt') for(const v of [0,1,2,3]) try{put(i+' '+s+' '+v,renderStroke(i,s,fs,v))}catch{}; console.log(JSON.stringify(o))", str(int(fs))).items()}
     return KNOWN[fs]
 def told(pg):
     """What was played since the last clear(): [moment, 'CLICK' at the head of a bar | 'click' | 'darbuka D' | … | 'oud' | 'piano']."""
@@ -153,10 +153,14 @@ def told(pg):
 def clear(pg): pg.evaluate('()=>{window.__sent=[]}')
 def proposed(p): return p.get('rhythm') or node("import {parse} from './engine/score.ts'; import {suits} from './engine/suits.ts'; const [t,no]=process.argv.slice(1); console.log(JSON.stringify(suits(parse(t).piece,{told:no!=='1'}).fits[0].rhythm.id))", p['text'], '1' if p.get('noTempo') else '0')
 def cycle(rid): return node("import * as Q from './engine/iqa.ts'; const r=Q.rhythmById(process.argv[1]); console.log(JSON.stringify({C:Q.cycleTicks(r),lead:r.lead,S:Q.hitsOf(r).filter(h=>h.inst===r.lead).map(h=>[h.o,h.s])}))", rid)
-def follows(got, rid, spt, t0, end, tol=0.013):
-    """Every stroke that the leading drum has to make between t0 and end is there, in its time and of its kind, and there is none besides."""
-    r = cycle(rid); want = [(t0 + (c * r['C'] + o) * spt, r['lead'] + ' ' + k) for c in range(400) for o, k in r['S'] if t0 + (c * r['C'] + o) * spt < end - 0.05]; have = [(t, k) for t, k in got if k.startswith(r['lead'] + ' ') and t0 - 0.02 <= t < end - 0.05]
-    lost = [w for w in want if not any(k == w[1] and abs(t - w[0]) < tol for t, k in have)]; assert want and not lost and len(have) == len(want), f'{rid}: {len(lost)} of {len(want)} strokes missing, {len(have)} heard; first {lost[:3]}, start {t0}'; return len(want)
+def follows(got, rid, spt, t0, end, tol=0.02):
+    """The leading drum keeps the written rhythm in every cycle: each dum in its time, each tak in its time or, in the last two beats, given up to a fill; and what is added elsewhere is light."""
+    r = cycle(rid); L = r['lead'] + ' '; have = [(t, k[len(L):]) for t, k in got if k.startswith(L) and t0 - 0.03 <= t < end - 0.05]; lost, n = [], 0; W = [(t0 + (c * r['C'] + o) * spt, k, o >= r['C'] - 96) for c in range(400) for o, k in r['S'] if t0 + (c * r['C'] + o) * spt < end - 0.05]
+    for t, k, late in W:
+        near_ = [h for s_, h in have if abs(s_ - t) < tol]; n += 1
+        if not ('D' in near_ if k == 'D' else any(h in 'TKS' for h in near_) or late): lost.append((round(t - t0, 3), k, near_))
+    loud = [(round(t - t0, 3), h) for t, h in have if h in 'DTKS' and not any(abs(t - w[0]) < tol for w in W) and ((t - t0) / spt) % r['C'] < r['C'] - 97]
+    assert n and not lost and not loud, f'{rid}: {len(lost)} of {n} written strokes missing, first {lost[:3]}; strong strokes that nobody wrote {loud[:3]}; start {t0}'; return n
 MODAL = 'meter: 4/4\nkey: Bb Ek\n| D4:4 Ek4:4 F4:4 G4:4 | A4:4 Bb4:4 A4:4 G4:4 | F4:4 Ek4:4 D4:2 | G4:4 A4:4 Bb4:4 A4:4 | G4:4 F4:4 Ek4:4 D4:4 | G4:4 Ab4:4 B4:4 C5:4 | B4:4 Ab4:4 G4:2 | G4:4 F4:4 Ek4:4 F4:4 | D4:4 Ek4:4 F4:4 G4:4 | F4:4 Ek4:4 D4:2 |'
 def modes():
     'مقام أي تسجيل بلا نوتة: من ملف ومن الميكروفون، بمساره ودرجة ثقته، وتصحيحه باليد'

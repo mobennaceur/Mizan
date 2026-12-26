@@ -82,7 +82,7 @@ export function blowsOf(r: Iqa, at: Place, opt: RenderOpt & { dress?: Dress; spt
   const dress = r.audio ? 0 : opt.dress ?? 1, C = cycleTicks(r), id = idOf(baseId(r.id)), out: Blow[] = [], kit = opt.kit;
   const add = (inst: InstId, o: number, s: string, v: number, main: boolean, k: number) => {
     const h = idOf(inst) ^ id, x = at.n * 64 + k, z = mix(h, x, 1) * 2 - 1, hard = v >= 0.55, first = main && o === 0; let way = (hard ? 0 : 2) + (Math.floor(mix(h, x >> 1, 2) * 2) ^ (x & 1)); if (inst === 'claps') way = Math.floor(mix(h, x, 4) * 4);
-    out.push({ o, inst, s, main, v: Math.max(0.02, Math.min(1.12, v * (1 + z * (main ? 0.08 : 0.24)))) * (kit?.[inst]?.vol ?? 1), way: way as Blow['way'], rate: 1 + 0.007 * (mix(h, x, 3) * 2 - 1), dt: (LATE[inst] || 0) * (dress ? 1 : 0.5) + sway(h, at.n * 16 + k) * (first ? 0.003 : main ? 0.006 : 0.011) * (dress ? 1 : 0.6) });
+    out.push({ o, inst, s, main, v: Math.max(0.02, Math.min(1.12, v * (1 + z * (main ? 0.08 : 0.24)))) * (kit?.[inst]?.vol ?? 1), way: way as Blow['way'], rate: 1 + 0.007 * (mix(h, x, 3) * 2 - 1), dt: (inst === r.lead ? 0 : LATE[inst] || 0) * (dress ? 1 : 0.5) + sway(h, at.n * 16 + k) * (first ? 0.003 : main ? 0.006 : 0.011) * (dress ? 1 : 0.6) });
   };
   if (at.end !== undefined && at.end < 0) return out; // the last note still rings, and nobody strikes any more
   if (!dress) { hitsOf(r, { kit }).forEach((h, k) => add(h.inst, h.o, h.s, h.v / (kit?.[h.inst]?.vol ?? 1), true, k)); if (at.end === undefined) return out.sort((a, b) => a.o - b.o); }
@@ -92,13 +92,16 @@ export function blowsOf(r: Iqa, at: Place, opt: RenderOpt & { dress?: Dress; spt
   const lead = r.lead, B = bones(r, lead, N), way = own ? wayOf(own, at, odd, rich) : null;
   let L: string[]; if (way) { const w = [...way], k = N / w.length; if (k >= 1 && Number.isInteger(k)) { L = Array(N).fill('.'); w.forEach((c, i) => { L[i * k] = c; }); } else { N = w.length; L = w; } } else L = invent(B, Math.max(2, Math.round(r.beat / (C / N))), rich, idOf(odd ? 'b' + at.ph : 'a' + (at.ph % 4)) ^ id);
   const u = C / N, sec = u * opt.spt, ub = Math.max(1, Math.round(r.beat / u)), M = L.length === B.length ? B : bones(r, lead, N), from = turnFrom(N, u, r, at, rich), stop = turn && rich && at.ph % 4 === 3;
-  if (turn) { const n = N - from, T = stop ? STOPS[n] : pick(TURNS[n], 9); if (T) for (let i = 0; i < n; i++) { const m = M[from + i], c = T[i]; L[from + i] = stop ? c : m === 'D' ? 'D' : strong(m) ? 'T' : c; } }
+  if (turn) { const n = N - from, T = stop ? STOPS[n] : pick(TURNS[n], 9); if (T) for (let i = 0; i < n; i++) { const m = M[from + i], c = T[i]; L[from + i] = m === 'D' ? 'D' : stop ? c : strong(m) ? 'T' : c; } }
+  // a light stroke that is itself written belongs to the rhythm
+  const writ = new Set<number>(); [...r.base].forEach((c, i) => { const j = Math.round(slotTick(r, i) / u); if ((c === 't' || c === 'k') && j < N) { writ.add(j); if (L[j] === '.') L[j] = c; } });
   const lilt = own?.lilt ?? 0.5, tick = (i: number, light: boolean): number => { const e = i % 2 === 1; if (r.swing && r.swing !== 0.5 && Math.abs(u - r.slot) < 1e-6) return slotTick(r, i); return i * u + (light && e && r.beat !== 72 ? (2 * lilt - 1) * u : 0); };
   const near = (i: number) => strong(L[(i + 1) % N]) || strong(L[(i + 2) % N]), hand = lead === 'riqq' || lead === 'tar' ? { t: 'j', k: 'k' } : lead === 'tabl' || lead === 'taarija' || lead === 'naqqarat' ? { t: 't', k: 't' } : { t: 't', k: 'k' }, can = instById(lead).strokes;
   // the first drum. The faster it goes the fewer light strokes there are; very slow, and the pair before a strong stroke is played quickly, just before it
   L.forEach((c, i) => {
     if (c === '.') return; const inTurn = turn && i >= from, rise = inTurn ? (i - from + 1) / (N - from) : 0;
     if (strong(c)) { const m = M[i] !== '.', w = c === 'S' && !can.includes('S') ? 'T' : c === 'K' && !can.includes('K') ? 'T' : c, v = i === 0 && c === 'D' ? 1 : c === 'T' && inTurn ? 0.62 + 0.24 * rise : c === 'T' && i % (2 * ub) === ub ? 0.83 : FORCE[c] ?? 0.7; add(lead, tick(i, false), w, v * (0.96 + (0.05 * at.pos) / Math.max(1, at.len - 1)), m, i); return; }
+    if (writ.has(i)) { add(lead, tick(i, false), hand.t, FORCE.t * 1.1, true, i); return; }
     if (sec * 2 < 0.1 || (i % 2 === 1 && sec < 0.07)) return; const up = inTurn ? 0.7 + 0.75 * rise : near(i) ? (strong(L[(i + 1) % N]) ? 1.18 : 0.98) : 0.86;
     if (c === 'q') { if (sec > 0.105) { add(lead, i * u, hand.t, FORCE.t * up, false, i); add(lead, (i + 0.5) * u, hand.k, FORCE.k * up, false, i + 32); } else add(lead, tick(i, true), i % 2 ? hand.k : hand.t, FORCE.t * up, false, i); return; }
     if (!inTurn && sec > 0.235 && strong(L[(i + 1) % N]) && L[i - 1] && !strong(L[i - 1]) && mix(id, at.ph, i, 21) < 0.6) { add(lead, i * u, hand.t, FORCE.t * 0.9, false, i); add(lead, (i + 0.5) * u, hand.k, FORCE.k * 1.15, false, i + 32); return; }
