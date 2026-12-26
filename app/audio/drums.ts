@@ -1,0 +1,5 @@
+/* The recorded strokes of the drums: one file that comes with the app. The page and the threads each open it once. Until it is there, or where it cannot be had, the strokes are worked out instead. */
+import { drumsReady, setDrums } from '../../engine/percussion.ts';
+let asked: Promise<boolean> | null = null; /** Told on the page when the recordings have come, so that strokes made without them are thrown away. */ export const fresh: { come: (() => void) | null } = { come: null };
+async function open(): Promise<boolean> { for (let go = 0; go < 3; go++) try { const r = await fetch('drums/bank.bin'); /* inside the iPhone app a file comes without a status: then its size speaks for it */ if (!r.ok && r.status) throw new Error('http ' + r.status); const b = await r.arrayBuffer(); if (b.byteLength < 1e5) throw new Error('empty'); setDrums(b); fresh.come?.(); return true; } catch { await new Promise((ok) => setTimeout(ok, 250 * (go + 1))); } asked = null; return false; }
+export const openDrums = (): Promise<boolean> => (drumsReady() ? Promise.resolve(true) : (asked ||= open()));

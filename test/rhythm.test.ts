@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { suggest } from '../engine/suits.ts';
-import { LIBRARY, REGIONS, cycleTicks, hitsOf, renderRhythm, toQuarterBpm, partOf, slotTick, patternFromHits, plain, rhythmById } from '../engine/iqa.ts';
+import { LIBRARY, REGIONS, cycleTicks, hitsOf, toQuarterBpm, partOf, slotTick, patternFromHits, plain, rhythmById } from '../engine/iqa.ts'; import { renderRhythm } from '../engine/drummer.ts'; import './bank.ts';
 import { INSTRUMENTS, renderStroke, CLICK_VOICES, renderClick } from '../engine/percussion.ts';
 import { BeatClock, renderMetronome, defaultMetro, defaultAccents, tapTempo, toWav, readWav } from '../engine/metronome.ts';
 import { TPQ, barTicksOf, parse } from '../engine/score.ts';
@@ -43,13 +43,14 @@ test('no two entries are the same cycle under two names without a difference of 
 });
 test('each rhythm is audible exactly where its strokes are written', () => {
   for (const r of LIBRARY) {
-    const bpm = r.tempo[2], y = renderRhythm(r, bpm, 2, FS, { human: false, kit: Object.fromEntries(INSTRUMENTS.map((i) => [i.id, { on: i.id === r.lead }])) as any });
+    const bpm = r.tempo[2], y = renderRhythm(r, bpm, 2, FS, { exact: true, kit: Object.fromEntries(INSTRUMENTS.map((i) => [i.id, { on: i.id === r.lead }])) as any });
     const spt = 60 / toQuarterBpm(r, bpm) / TPQ, C = cycleTicks(r);
+    const edge = y.map((v, i) => (i ? v - y[i - 1] : 0)); // a drum rings on: a new stroke shows in how fast the wave moves, not in how large it is
     assert.ok(Math.abs(y.length / FS - 2 * C * spt) < 0.001, r.id + ' length');
     const hits = hitsOf(r, { kit: Object.fromEntries(INSTRUMENTS.map((i) => [i.id, { on: i.id === r.lead }])) as any });
     for (const h of hits) {
-      const at = Math.round((C + h.o) * spt * FS), before = rms(y, at - 260, at - 20), after = rms(y, at, at + 260);
-      assert.ok(after > 0.02 && after > before * 1.15, r.id + ' stroke at ' + h.o + ' ' + before.toFixed(3) + '>' + after.toFixed(3));
+      const at = Math.round((C + h.o) * spt * FS), before = rms(edge, at - 260, at - 20), after = rms(edge, at - 20, at + 500);
+      assert.ok(after > 0.004 && after > before * 1.2, r.id + ' stroke at ' + h.o + ' ' + before.toFixed(3) + '>' + after.toFixed(3));
     }
     const full = renderRhythm(r, bpm, 1, FS, {}); assert.ok(rms(full) > 0.02, r.id + ' level ' + rms(full)); assert.ok(full.every((v) => Math.abs(v) <= 0.98), r.id);
   }

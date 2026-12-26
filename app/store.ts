@@ -15,6 +15,7 @@ import { typed } from './media.ts';
 import type { SysId } from '../engine/maqam.ts';
 import type { Look, Newer } from '../engine/look.ts';
 import type { Feel } from '../engine/suits.ts';
+import type { Dress } from '../engine/drummer.ts';
 import type { Goal } from '../engine/goals.ts';
 import type { WeekPlan } from '../engine/plan.ts';
 import type { Manner } from '../engine/voice.ts';
@@ -46,13 +47,13 @@ export type PicSide = 'front' | 'back' | 'side';
 export interface ChatMsg { role: 'user' | 'assistant'; text: string; ts: number; acts?: any[] }
 export interface Settings {
   a4: number; kor: number; tuning: string; custom: Record<string, (number | null)[]>; tunerMode: 'strings' | 'free';
-  staff: number; volume: number; room: number; rhythmVol: number; clickVol: number; countIn: boolean; countBars: number; accomp: 'rhythm' | 'metro' | 'none'; fill: boolean; regions: Region[];
+  staff: number; volume: number; room: number; rhythmVol: number; clickVol: number; countIn: boolean; countBars: number; accomp: 'rhythm' | 'metro' | 'none'; /** how the drummer plays: the written strokes alone, dressed, or richly */ dress: Dress; regions: Region[];
   kits: Record<string, Partial<Record<InstId, KitSetting>>>; tempos: Record<string, number>; metro: MetroConfig; /** the digital score, or the picture it was read from */ show: 'score' | 'photo'; /** how much later than it is sent the sound is heard, in milliseconds: for wireless headphones */ lag: number;
   keepVideo: 'all' | 'analysis'; handCheck: boolean; name: string; level: 'new' | 'mid' | 'adv'; /** the level follows what the takes show */ autoLevel: boolean; since: string; goal: string; minutes: number; left: boolean; server: string;
   theme: 'auto' | 'night' | 'day'; instrument: string; days: number[]; sys: SysId; maqOwn: Record<string, number[]>; click: number; setUp: boolean; /** which oud plays, and how freely */ oud: OudId; manner: Manner; /** what plays the pieces */ inst: 'oud' | 'piano';
 }
 export const DEFAULTS: Settings = {
-  a4: 440, kor: 50, tuning: 'ar', custom: {}, tunerMode: 'strings', staff: 9, volume: 0.9, room: 0.16, rhythmVol: 0.62, clickVol: 0.75, countIn: true, countBars: 1, accomp: 'rhythm', fill: false, regions: [],
+  a4: 440, kor: 50, tuning: 'ar', custom: {}, tunerMode: 'strings', staff: 9, volume: 0.9, room: 0.16, rhythmVol: 0.62, clickVol: 0.75, countIn: true, countBars: 1, accomp: 'rhythm', dress: 1, regions: [],
   kits: {}, tempos: {}, metro: defaultMetro(), show: 'score', lag: 0, keepVideo: 'all', handCheck: true, name: '', level: 'new', autoLevel: true, since: '', goal: '', minutes: 25, left: false, server: '',
   theme: 'auto', instrument: '', days: [0, 1, 2, 3, 4, 6], sys: 'q24', maqOwn: {}, click: 1, setUp: false, oud: 'sharqi', manner: 1, inst: 'oud',
 };
@@ -85,7 +86,8 @@ if (typeof matchMedia === 'function') try { matchMedia('(prefers-color-scheme: d
 export function cleanSettings(x: any): Partial<Settings> {
   const o: any = {}; if (!x || typeof x !== 'object') return o; const num = (k: string, a: number, b: number) => { if (typeof x[k] === 'number' && x[k] >= a && x[k] <= b) o[k] = x[k]; };
   num('a4', 400, 480); num('kor', 30, 70); num('staff', 6, 14); num('volume', 0, 1.2); num('room', 0, 0.6); num('rhythmVol', 0, 1.2); num('clickVol', 0, 1.2); num('minutes', 5, 180); num('countBars', 1, 2);
-  for (const k of ['countIn', 'fill', 'handCheck', 'left']) if (typeof x[k] === 'boolean') o[k] = x[k];
+  if ([0, 1, 2].includes(x.dress)) o.dress = x.dress;
+  for (const k of ['countIn', 'handCheck', 'left']) if (typeof x[k] === 'boolean') o[k] = x[k];
   for (const k of ['name', 'since', 'goal', 'server']) if (typeof x[k] === 'string') o[k] = x[k].slice(0, 300);
   const one = (k: string, v: string[]) => { if (v.includes(x[k])) o[k] = x[k]; }; one('tuning', TUNINGS.map((t) => t.id)); one('tunerMode', ['strings', 'free']); one('accomp', ['rhythm', 'metro', 'none']); one('show', ['score', 'photo']); num('lag', 0, 500); one('keepVideo', ['all', 'analysis']); one('level', ['new', 'mid', 'adv']); one('theme', ['auto', 'night', 'day']); one('sys', ['q24', 'mashriq', 'mw', 'zalzal', 'turk']); one('oud', OUDS.map((o) => o.id)); one('inst', ['oud', 'piano']); if ([0, 1, 2].includes(x.manner)) o.manner = x.manner; num('click', 1, 4); if (typeof x.setUp === 'boolean') o.setUp = x.setUp; if (typeof x.instrument === 'string') o.instrument = x.instrument.slice(0, 80); if (Array.isArray(x.days)) o.days = x.days.filter((d: any) => Number.isInteger(d) && d >= 0 && d < 7); if (x.maqOwn && typeof x.maqOwn === 'object' && !Array.isArray(x.maqOwn)) o.maqOwn = Object.fromEntries(Object.entries(x.maqOwn).filter(([, v]) => Array.isArray(v) && v.every((n: any) => typeof n === 'number' && Math.abs(n) <= 60)));
   for (const k of ['custom', 'kits', 'tempos']) if (x[k] && typeof x[k] === 'object' && !Array.isArray(x[k])) o[k] = x[k]; if (Array.isArray(x.regions)) o.regions = x.regions.filter((r: any) => typeof r === 'string');
