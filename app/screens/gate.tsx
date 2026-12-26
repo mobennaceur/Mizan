@@ -1,7 +1,7 @@
 /* The entrance: nobody reaches the app without an account of their own on this device. */
 import { useEffect, useState } from 'preact/hooks';
 import { Bar, Btn, Field, Icon, Note, Secret, Seg, Stepper, Tap, Toggle, arrows, count, toast } from '../ui/kit.tsx';
-import { Rosette, Word } from '../ui/views.tsx';
+import { Word } from '../ui/views.tsx';
 import { InstallSteps, inBrowser } from '../ui/install.tsx';
 import { AccountError, NO_STORE, WEAK, gate, people, recover, signIn, signUp } from '../data/accounts.ts';
 import { adopt, leftBehind } from '../data/db.ts';
@@ -13,8 +13,8 @@ import { TUNINGS } from '../../engine/tuner.ts';
 type Step = 'up' | 'in' | 'lost' | 'code' | 'move' | 'who';
 const STAY = 'mizan.inbrowser', stays = () => { try { return !!localStorage.getItem(STAY); } catch { return false; } };
 const n3 = (n: number, a: string, b: string, c: string, d: string) => count(n, a, b, c, d);
-/** What stands on the page beside the form: the soundboard with its rosette. */
-const Board = () => <div class="gboard" aria-hidden="true"><Rosette size={420} /><Rosette size={112} small cls="s1" /><Rosette size={112} small cls="s2" /></div>;
+/** What stands on the page beside the form: the oud on its wall. */
+const Board = () => <div class="gboard edged" aria-hidden="true" />;
 
 export function Gate({ onDone }: { onDone: () => void }) {
   const [step, setStep] = useState<Step>(gate.value === 'up' ? 'up' : 'in'), [install, setInstall] = useState(() => inBrowser() && !stays()), [old, setOld] = useState<Awaited<ReturnType<typeof leftBehind>>>(null), [take, setTake] = useState(true), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [p, setP] = useState(0), [code, setCode] = useState(''), [kept, setKept] = useState(false);

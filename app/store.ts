@@ -79,7 +79,7 @@ let saveT: any = 0;
 export function setSettings(p: Partial<Settings>, now = false) { settings.value = { ...settings.value, ...p }; applySettings(); clearTimeout(saveT); if ('theme' in p) paint(); const w = () => { db.put('kv', { id: 'settings', v: settings.value }).catch(() => {}); }; if (now) w(); else saveT = setTimeout(w, 500); }
 const THEME = 'mizan.theme', dark = () => { try { return matchMedia('(prefers-color-scheme: dark)').matches; } catch { return true; } };
 /** Puts the chosen theme on the page. The choice is also noted outside the account, so the entrance looks the same. */
-export function paint(first = false) { let t = settings.value.theme; try { if (first) t = (localStorage.getItem(THEME) as any) || 'auto'; else localStorage.setItem(THEME, t); } catch { /* private mode */ } const d = t === 'auto' ? (dark() ? 'night' : 'day') : t, h = document.documentElement; h.dataset.theme = d; document.querySelector('meta[name=theme-color]')?.setAttribute('content', d === 'day' ? '#F2F3F0' : '#191512'); }
+export function paint(first = false) { let t = settings.value.theme; try { if (first) t = (localStorage.getItem(THEME) as any) || 'auto'; else localStorage.setItem(THEME, t); } catch { /* private mode */ } const d = t === 'auto' ? (dark() ? 'night' : 'day') : t, h = document.documentElement; h.dataset.theme = d; document.querySelector('meta[name=theme-color]')?.setAttribute('content', '#0A2B33'); }
 if (typeof matchMedia === 'function') try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => paint(!ready.value)); } catch { /* old browser */ }
 
 /** Settings coming from outside (an older version, the account, a backup) are taken field by field, only when they have the right shape. */

@@ -64,6 +64,7 @@ function App() {
 const hot = (globalThis as any).claude?.hot; try { hot?.snapshot?.(() => ({ at: here() })); if (hot?.data?.at && !location.hash.startsWith('#/')) history.replaceState(null, '', hot.data.at); } catch { /* not in Claude */ }
 watch(); onFault.f = () => toast('حدث خطأ غير متوقع. بياناتك محفوظة، ويمكنك أن تكمل.', 5200);
 outlet.lost = (how) => { fault('sound', new Error(how === 'anew' ? 'made anew' : how === 'silent' ? 'silent, also when made anew' : 'stopped while something was playing')); if (how === 'stopped') toast('توقف صوت الهاتف. المس التشغيل لتكمل من حيث وقفت.', 7000); else if (how === 'silent') toast('لا يخرج الصوت من الهاتف الآن. أعد اللمس، وإن بقي صامتاً فأغلق ميزان وافتحه من جديد.', 9000); };
+/* at the head of a page the wall runs on under the clock of the phone; scrolled, a plain strip keeps the clock readable */ const atTop = () => document.documentElement.classList.toggle('attop', scrollY < 6); addEventListener('scroll', atTop, { passive: true }); atTop();
 startNav(); keepSize(); render(<Whole />, document.getElementById('app')!); start();
 effect(() => { document.title = 'ميزان'; }); void TABS; void settings;
 if ('serviceWorker' in navigator && (document.documentElement.dataset.app === 'pwa')) window.addEventListener('load', () => {

@@ -1,6 +1,6 @@
 /* Drawn parts shared by the screens: rosette, rhythm wheel and strip, the engraved score, the original picture with marks, charts. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { OUD, OUD_VB, ROSETTE_LG, ROSETTE_SM, WORD, WORD_VB } from './brand.ts';
+import { ROSETTE_LG, ROSETTE_SM, WORD, WORD_VB } from './brand.ts';
 import { cx, useBlobUrl, useFrame, useWidth } from './kit.tsx';
 import type { Page } from '../data/vault.ts';
 import { type Engraving, engrave } from '../../engine/engrave.ts';
@@ -15,7 +15,12 @@ import { type Iqa, cycleTicks, slotTick } from '../../engine/iqa.ts';
 let uid = 0; const own = (s: string, id: string) => s.replace(/rz([ls])/g, 'rz$1' + id);
 export function Rosette({ size, small, cls }: { size?: number; small?: boolean; cls?: string }) { const id = useMemo(() => 'r' + ++uid, []); return <svg class={cls} viewBox="-51 -51 102 102" width={size} height={size} aria-hidden="true" dangerouslySetInnerHTML={{ __html: own(small ? ROSETTE_SM : ROSETTE_LG, id) }} />; }
 export const Word = ({ cls, color = 'currentColor' }: { cls?: string; color?: string }) => <svg class={cls} viewBox={WORD_VB} role="img" aria-label="ميزان"><path d={WORD} fill={color} /></svg>;
-export const Oud = ({ size = 64 }: { size?: number }) => <svg viewBox={OUD_VB} width={size} height={size} aria-hidden="true" dangerouslySetInnerHTML={{ __html: OUD }} />;
+/** The oud of the app: the same picture as on the home screen. */
+export const Oud = ({ size = 64 }: { size?: number }) => <img src="icons/icon-192.png" alt="" width={size} height={size} style={{ borderRadius: '22%', display: 'block' }} />;
+const ring = (n: number, r: number, h: number) => Array.from({ length: n }, (_, i) => { const a = (2 * Math.PI * i) / n, w = ((2 * Math.PI) / n) * 0.43, p = (q: number, t: number) => pol(t, q).map((v) => v.toFixed(1)).join(' '); return `M${p(r + h, a)}L${p(r, a + w)}L${p(r - h, a)}L${p(r, a - w)}z`; }).join(''), chords = (n: number, k: number, r: number, turn = 0) => Array.from({ length: n }, (_, i) => { const p = (j: number) => pol(((j + turn) * 2 * Math.PI) / n, r).map((v) => v.toFixed(1)).join(' '); return `M${p(i)}L${p(i + k)}`; }).join('');
+let RIM = '', STAR = '';
+/** The face of every dial: a rim of dark wood with mother-of-pearl, as round the rose of the oud, and the star of twelve inside it. */
+export function Face({ star = 96 }: { star?: number }) { RIM ||= ring(58, 164.5, 3.5); STAR ||= chords(12, 5, 1) + chords(12, 4, 1, 0.5); return <><defs><radialGradient id="dface" cx="36%" cy="22%" r="88%"><stop offset="0" stop-color="var(--face2)" /><stop offset="1" stop-color="var(--face)" /></radialGradient><radialGradient id="dum" cx="36%" cy="28%" r="80%"><stop offset="0" stop-color="var(--fill3)" /><stop offset="1" stop-color="var(--fill2)" /></radialGradient></defs><circle r="170.6" fill="none" stroke="var(--gold2)" stroke-width="1.200" /><circle r="164.500" fill="none" stroke="var(--wood)" stroke-width="11" /><path d={RIM} fill="var(--knob)" /><circle r="158.400" fill="url(#dface)" stroke="var(--gold2)" stroke-width="1.200" />{star > 0 && <path d={STAR} transform={`scale(${star})`} fill="none" stroke="var(--hair)" stroke-width={1.1 / star} opacity=".42" />}</>; }
 
 export const LEVEL = ['#2E8540', '#7D9A2B', '#DD8420', '#D2482A', '#9C1410'], LEVEL_AR = ['صحيحة', 'قريبة', 'خطأ بسيط', 'خطأ واضح', 'خطأ كبير'], LEVEL_D = ['var(--l0)', 'var(--l1)', 'var(--l2)', 'var(--l3)', 'var(--l4)'];
 export const SEV = ['', 'var(--l2)', 'var(--l2)', 'var(--l3)', 'var(--l4)'];
@@ -33,10 +38,10 @@ export function Wheel({ r, pos, on, children }: { r: Iqa; pos: () => number | nu
   const n = r.base.length, C = cycleTicks(r), hand = useRef<SVGGElement>(null), dots = useRef<(SVGCircleElement | null)[]>([]), per = Math.max(1, Math.round((r.beat || 48) / r.slot)); let last = useRef(-1);
   useFrame(() => { const p = pos(); if (hand.current) { hand.current.style.opacity = p == null || p < 0 ? '0' : '1'; if (p != null && p >= 0) hand.current.setAttribute('transform', `rotate(${((p % C) / C) * 360})`); } let k = -1; if (p != null && p >= 0) for (let i = 0; i < n; i++) if (slotTick(r, i) <= (p % C) + 0.5) k = i; if (k !== last.current) { dots.current[last.current]?.setAttribute('data-on', ''); dots.current[last.current]?.style.removeProperty('transform'); const d = dots.current[k]; if (d && kindOfStroke(r.base[k])) d.style.transform = 'scale(1.35)'; last.current = k; } }, on);
   useEffect(() => { if (!on && hand.current) hand.current.style.opacity = '0'; }, [on]); const sz = n > 24 ? 0.72 : n > 16 ? 0.86 : 1;
-  return <div class="dialbox"><svg class="dial" viewBox="-172 -172 344 344" role="img" aria-label={'دورة ' + r.ar + ' من ' + n + ' وحدات'} style={{ touchAction: 'auto' }}><circle r="166" fill="var(--face)" stroke="var(--hair)" stroke-width="1.5" /><circle r="138" fill="none" stroke="var(--hair)" stroke-width="1" /><circle r="104" fill="var(--face2)" stroke="var(--hair)" stroke-width="1" />
-    {Array.from({ length: Math.ceil(n / per) }, (_, b) => { const a = (slotTick(r, b * per) / C) * 2 * Math.PI, [x, y] = pol(a, 104), [u, v] = pol(a, b ? 114 : 166); return <line x1={x} y1={y} x2={u} y2={v} stroke="var(--hair)" stroke-width={b ? 1.2 : 2} />; })}
-    <g ref={hand} style={{ opacity: 0 }}><path d="M0 -164 L-4 -106 L4 -106Z" fill="var(--text)" opacity=".5" /></g>
-    {[...r.base].map((c, i) => { const k = kindOfStroke(c), a = (slotTick(r, i) / C) * 2 * Math.PI, [x, y] = pol(a, 138); return k ? <circle ref={(e) => { dots.current[i] = e as any; }} cx={x} cy={y} r={(k === 'D' ? 14 : k === 'T' ? 11.5 : 7.5) * sz} fill={k === 'D' ? 'var(--mark)' : 'var(--face)'} stroke="var(--mark)" stroke-width={k === 'D' ? 0 : 2.6} style={{ transformBox: 'fill-box', transformOrigin: 'center', transition: 'transform .09s' }} /> : <circle cx={x} cy={y} r="2.2" fill="var(--line2)" />; })}</svg><div class="hub">{children}</div></div>;
+  return <div class="dialbox"><svg class="dial" viewBox="-172 -172 344 344" role="img" aria-label={'دورة ' + r.ar + ' من ' + n + ' وحدات'} style={{ touchAction: 'auto' }}><Face star={103} /><circle r="136" fill="none" stroke="var(--hair)" stroke-width="1" /><circle r="104" fill="none" stroke="var(--hair)" stroke-width="1.200" />
+    {Array.from({ length: Math.ceil(n / per) }, (_, b) => { const a = (slotTick(r, b * per) / C) * 2 * Math.PI, [x, y] = pol(a, 104), [u, v] = pol(a, b ? 114 : 157); return <line x1={x} y1={y} x2={u} y2={v} stroke="var(--hair)" stroke-width={b ? 1.2 : 2} />; })}
+    <g ref={hand} style={{ opacity: 0 }}><path d="M0 -156 L-5 -106 L5 -106Z" fill="var(--turq)" opacity=".85" /></g>
+    {[...r.base].map((c, i) => { const k = kindOfStroke(c), a = (slotTick(r, i) / C) * 2 * Math.PI, [x, y] = pol(a, 136); return k ? <circle ref={(e) => { dots.current[i] = e as any; }} cx={x} cy={y} r={(k === 'D' ? 14 : k === 'T' ? 11.5 : 7.5) * sz} fill={k === 'D' ? 'url(#dum)' : 'var(--face)'} stroke="var(--mark)" stroke-width={k === 'D' ? 0 : 2.6} style={{ transformBox: 'fill-box', transformOrigin: 'center', transition: 'transform .09s' }} /> : <circle cx={x} cy={y} r="2.2" fill="var(--line2)" />; })}</svg><div class="hub">{children}</div></div>;
 }
 
 export interface Spot { mi: number; ni: number }
