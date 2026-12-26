@@ -218,6 +218,8 @@ export function hitsOf(r: Iqa, opt: RenderOpt = {}): Hit[] {
   return out.filter((h) => h.o < C).sort((a, b) => a.o - b.o || (a.s === 'D' ? -1 : 1));
 }
 /* ---------- a cycle taken from a recording ---------- */
+/** The note that a number of ticks is, as musicians call it: what the tempo of a rhythm counts. */
+export const beatName = (ticks: number): string => ({ 12: 'دوبل كروش', 24: 'كروش', 36: 'كروش منقوطة', 48: 'نوار', 72: 'نوار منقوطة', 96: 'بلانش', 144: 'بلانش منقوطة' } as Record<number, string>)[ticks] || 'نبضة';
 export interface HeardHit { t: number; low: boolean; level: number; /** decibels beside the loudest of its own kind */ rel?: number }
 /** Folds detected strokes on a grid of `slots` per cycle, and keeps the ones that come back in most cycles. Nobody plays like a clock, so the grid follows the player a little with every stroke; and whoever
     plays also dresses the rhythm, so strokes that are much lighter than the rest are counted, but are not taken for the rhythm itself. */

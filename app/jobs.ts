@@ -14,9 +14,10 @@ import { type Manner, playerOf, renderVoice } from '../engine/voice.ts';
 import { type Bank, PIANO_GAIN, pianistOf, renderKeys } from '../engine/piano.ts';
 import { type Phrase, phrases } from '../engine/phrases.ts';
 import { behind, inRoom } from '../engine/room.ts';
-import { toWav } from '../engine/metronome.ts';
+import { toWav, defaultMetro } from '../engine/metronome.ts';
 import { clicksOf, noteClicks, pickup, shapeOf as noteShape } from '../engine/pulse.ts';
 import { metroTrack } from './audio/metro.ts';
+import { tuneTo } from '../engine/beatdrum.ts';
 import { type InstId, renderClick, renderStroke } from '../engine/percussion.ts';
 import { heldOf, melodyOf } from '../engine/melody.ts';
 import { listen } from '../engine/listen.ts';
@@ -54,8 +55,8 @@ export const JOBS: Record<string, (d: any, say: Say) => any> = {
   read: (d, say) => { net ??= openNet(d.net); return readScore(net, d.pages, { title: d.title, onP: (p) => say('', p) }); },
   sheet: (d) => { tune(d); return mapSheet(d.gray, d.w, d.h, parse(d.text).piece, d.from, d.to); },
   track: async (d) => { tune(d); if (d.rhythm) await openDrums(); const { piece } = parse(d.text), y = mixdown(perform(piece, d.plan), { ...d, phr: phrases(piece), round: (d.laps || 1) > 1, fs: 32000 }); const reps = Math.max(1, Math.min(d.laps || 1, Math.floor((14 * 60 * 32000) / y.length))), z = new Float32Array(y.length * reps); for (let i = 0; i < reps; i++) z.set(y, i * y.length); return toWav(z, 32000); },
-  loop: async (d) => { await openDrums(); const c = (cycleTicks(d.rhythm) / 48) * (60 / toQuarterBpm(d.rhythm, d.bpm)), k = Math.max(4, Math.round(40 / c)), y = renderRhythm(d.rhythm, d.bpm, k, 22050, { kit: d.kit, dress: d.dress, vol: 1 }), n = Math.round(c * k * 22050), one = new Float32Array(n); y.forEach((v: number, i: number) => { one[i % n] += v; }); const r = Math.max(1, Math.round((600 * 22050) / n)), z = new Float32Array(n * r); for (let i = 0; i < r; i++) z.set(one, i * n); return toWav(z, 22050); },
-  metro: async (d) => { if (/riqq|darbuka/.test(d.cfg.voice)) await openDrums(); return metroTrack(d.cfg); },
+  loop: async (d) => { await openDrums(); if (d.click) return metroTrack(tuneTo({ ...defaultMetro(), voice: d.clickVoice || 'wood' }, d.rhythm, d.bpm), { r: d.rhythm, kit: d.kit, dress: d.dress }, d.vol); /* with the metronome: both on the beats of one clock */ const c = (cycleTicks(d.rhythm) / 48) * (60 / toQuarterBpm(d.rhythm, d.bpm)), k = Math.max(4, Math.round(40 / c)), y = renderRhythm(d.rhythm, d.bpm, k, 22050, { kit: d.kit, dress: d.dress, vol: 1 }), n = Math.round(c * k * 22050), one = new Float32Array(n); y.forEach((v: number, i: number) => { one[i % n] += v; }); const r = Math.max(1, Math.round((600 * 22050) / n)), z = new Float32Array(n * r); for (let i = 0; i < r; i++) z.set(one, i * n); return toWav(z, 22050); },
+  metro: async (d) => { if (d.band || /riqq|darbuka/.test(d.cfg.voice)) await openDrums(); return metroTrack(d.cfg, d.band || null, d.vol); },
   sounds: async (d) => { if ((d.list as Need[]).some((n) => n[0] === 'p')) await openDrums(); return (d.list as Need[]).map((n) => sound(n, d.fs)); },
   answer: (d) => answerOf(d.open, d.fs, d.kind),
   pattern: (d) => { const h = drumHits(d.pcm, d.sr); if (h.length < 4) return { hits: h.length, base: '', agree: 0, cycles: 0 }; const cyc = cycleOf(h, d.cycleSec), st = startOf(h, cyc, d.slots); return { hits: h.length, cycleSec: cyc, start: st, ...patternFromHits(h, cyc, d.slots, st) }; },

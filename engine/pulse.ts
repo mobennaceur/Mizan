@@ -84,3 +84,6 @@ export function figsOfBar(M: Measure, m: Meter, limp = false): Fig[][] {
 }
 /** The part of a full bar that a short first bar leaves out: a melody that begins before the bar falls on the last beats of the count. */
 export const pickup = (mi: number, len: number, m: Meter): number => (mi === 0 && len > 0 && len < barTicksOf(m) - 1 ? barTicksOf(m) - len : 0);
+
+/** The long note that clicks once for every beat of a given length, where the meter takes it. */
+export const shapeOn = (m: Meter, ticks: number): ShapeId | null => { const id = (Object.keys(SHAPES) as ShapeId[]).find((k) => (SHAPES[k].kind === 'long' || SHAPES[k].kind === 'even') && FIGS[k].length === 1 && LEN[k] === ticks); return id && fits(m, id) ? id : null; };
