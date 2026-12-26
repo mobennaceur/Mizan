@@ -27,10 +27,10 @@ export class Transport {
   private who: OudPlayer | null = null; private sig = '';
   private get hands(): OudPlayer | null { const s = this.s; if (!s.perf) return null; const open = openStrings(), m = s.manner ?? settings.value.manner, sig = (s.inst || 'oud') + open.map((f) => f.toFixed(2)).join() + m + '|' + (s.phr || []).length; if (!this.who || this.of !== s.perf || sig !== this.sig) { this.who = s.inst === 'piano' ? pianistOf(s.perf, s.phr || [], m) : playerOf(s.perf, open, s.phr || [], m); this.of = s.perf; this.sig = sig; } return this.who; }
   private of: Performance | null = null;
-  /** Every sound that this music needs. Those of its first second stand apart: the start waits for them. */
+  /** Every sound that this music needs. Those of its first moments stand apart: a start without a count waits for them. */
   private needs(): [Need[], Need[]] {
-    const s = this.s, now = new Map<string, Need>(), then = new Map<string, Need>(), add = (M: Map<string, Need>, n: Need) => { const k = n.join(); if (!now.has(k) && !then.has(k)) M.set(k, n); }, H = [this.next, s.rhythm].flatMap((r) => (r ? this.voices(r) : [])), E = s.perf && s.oud > 0 ? s.perf.events : [], spt = 60 / s.bpm / TPQ, H0 = E.length ? this.hands : null, note = (M: Map<string, Need>, i: number) => H0!.strokes(i, spt).forEach((q) => add(M, needOf(q))), soon = this.tick + 1.2 / spt;
-    for (let i = this.ei, n = 0; i < E.length && n < 8 && (!n || E[i].tick < soon); i++, n++) note(now, i); H.forEach((h, i) => add(i < 14 ? now : then, ['p', ...h])); for (let i = this.ei; i < E.length; i++) note(then, i); for (let i = 0; i < Math.min(this.ei, E.length); i++) note(then, i); return [[...now.values()], [...then.values()]];
+    const s = this.s, now = new Map<string, Need>(), then = new Map<string, Need>(), add = (M: Map<string, Need>, n: Need) => { const k = n.join(); if (!now.has(k) && !then.has(k)) M.set(k, n); }, H = [this.next, s.rhythm].flatMap((r) => (r ? this.voices(r) : [])), E = s.perf && s.oud > 0 ? s.perf.events : [], spt = 60 / s.bpm / TPQ, H0 = E.length ? this.hands : null, note = (M: Map<string, Need>, i: number) => H0!.strokes(i, spt).forEach((q) => add(M, needOf(q))), soon = this.tick + 0.8 / spt;
+    for (let i = this.ei, n = 0; i < E.length && n < 6 && (!n || E[i].tick < soon); i++, n++) note(now, i); H.forEach((h, i) => add(i < 14 ? now : then, ['p', ...h])); for (let i = this.ei; i < E.length; i++) note(then, i); for (let i = 0; i < Math.min(this.ei, E.length); i++) note(then, i); return [[...now.values()], [...then.values()]];
   }
   /** The strokes a rhythm may ask for, worked out once. */
   private voiced = new Map<string, [InstId, string, number][]>();
@@ -64,11 +64,13 @@ export class Transport {
   private noted(): Click[] | null { const p = this.s.perf; if (!p || this.s.shape !== 'mel') return null; const limp = this.limp([9, 8]); if (this.notes?.of !== p || this.notes.limp !== limp) this.notes = { of: p, limp, list: noteClicks(p, (m) => this.limp(m)) }; return this.notes.list; }
   private click(lvl: 0 | 1 | 2, t: number) { const v = start(clickBuf(this.s.clickVoice || 'wood', lvl), t, 0.95, bus.click); if (v) this.live.push({ ...v, end: t + 0.4 }); }
   /** The sounds of the first notes are made before the first of them is due. */
-  private async ready(turn: number): Promise<AudioContext | null> { const c = await unlock(); if (outlet.dead) return null; clearTimeout(this.soon); if (this.s.rhythm) await Promise.race([openDrums(), new Promise((r) => setTimeout(r, 1200))]); const [now, then] = this.needs(); await Promise.race([prepare(now), new Promise((r) => setTimeout(r, 1500))]); if (turn !== this.turn || this.playing.value) return null; prepare(then); return c; }
+  private async ready(turn: number): Promise<AudioContext | null> { const c = await unlock(); if (outlet.dead) return null; clearTimeout(this.soon); if (this.s.rhythm) await Promise.race([openDrums(), new Promise((r) => setTimeout(r, 1200))]); const [now, then] = this.needs(), made = prepare(now); if (!this.counted) await Promise.race([made, new Promise((r) => setTimeout(r, 1500))]); if (turn !== this.turn || this.playing.value) return null; prepare(then); return c; }
+  /** Whether a bar is counted before the music: its first sounds are then made while the count goes on, and the count answers the touch at once. */
+  private get counted(): boolean { return this.s.countIn && !this.alone.value; }
   /** The beginning is gone through once without a sound before its moment is chosen: what still has to be worked out there does not make the first beat late, however slow the phone is at that moment. */
   private rehearse() {
     const { s, t, tick, ei, marks, bar, bars, r0, b0, next, pre, c0, full } = this, end = Math.min(this.total - 2 * STEP, tick + AHEAD / this.spt(tick)); this.s = { ...s, ramp: undefined }; this.marks = [];
-    hushed(() => { this.full = false; this.c0 = 0; this.pre = 1; this.count(); this.pre = 0; for (let n = 0; this.tick < end && n < 200; n++) this.step(); }); Object.assign(this, { s, t, tick, ei, marks, bar, bars, r0, b0, next, pre, c0, full });
+    hushed(() => { this.full = false; this.c0 = 0; this.pre = 1; this.count(); this.pre = 0; if (!this.counted) for (let n = 0; this.tick < end && n < 200; n++) this.step(); }); Object.assign(this, { s, t, tick, ei, marks, bar, bars, r0, b0, next, pre, c0, full });
   }
   async play(from?: number) {
     if (this.playing.value) return; const turn = ++this.turn; if (from != null) this.seek(from); else if (this.tick >= this.total - 1) this.seek(0); const c = await this.ready(turn); if (!c) return; const { m, bar, gone, limp } = this.head(); this.lap.value = 0; this.bars = 0; this.bar = -1; this.rehearse(); this.began = c.currentTime;
