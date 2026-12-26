@@ -85,11 +85,15 @@ export function strike(s: Stroke, t: number, gain: number): { src: AudioBufferSo
 export function start(b: AudioBuffer | null, t: number, gain: number, to: AudioNode, pan = 0): { src: AudioBufferSourceNode; g: GainNode } | null {
   if (!b) return null; const c = ac(), src = c.createBufferSource(), g = c.createGain(); src.buffer = b; g.gain.value = gain; src.connect(g); if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(to); } else g.connect(to); src.start(Math.max(t, c.currentTime)); return { src, g };
 }
+interface Plucked { t?: number; gain?: number; dur?: number; up?: boolean }
+const single = (freq: number, o: Plucked): Stroke => { const g = o.gain ?? 0.8; return { t: 0, d: o.dur ?? 3.2, fade: 0.05, f: freq, v: 1, up: !!o.up, open: courseOf(freq, openStrings()).open, force: g > 0.95 ? 2 : g < 0.45 ? 0 : 1, touch: 'pick', seed: 0 }; };
 /** Plucks one string of the oud now (or at t). Returns a way to damp it. */
-export function pluck(freq: number, o: { t?: number; gain?: number; dur?: number; up?: boolean } = {}) {
-  const c = ac(), t = Math.max(o.t ?? c.currentTime, c.currentTime) + LEAD, open = courseOf(freq, openStrings()).open, g = o.gain ?? 0.8, v = strike({ t: 0, d: o.dur ?? 3.2, fade: 0.05, f: freq, v: 1, up: !!o.up, open, force: g > 0.95 ? 2 : g < 0.45 ? 0 : 1, touch: 'pick', seed: 0 }, t, g);
+export function pluck(freq: number, o: Plucked = {}) {
+  const c = ac(), t = Math.max(o.t ?? c.currentTime, c.currentTime) + LEAD, v = strike(single(freq, o), t, o.gain ?? 0.8);
   return () => { if (!v) return; const x = ac().currentTime; try { v.g.gain.cancelScheduledValues(x); v.g.gain.setTargetAtTime(0, x, 0.03); v.src.stop(x + 0.25); } catch { /* ended */ } };
 }
+/** Notes one after the other, on the clock of the sound: they are made first and then handed over together, so a busy page makes none of them late. Gives their moments and a way to stop them. */
+export async function inTurn(freqs: number[], gap: number, o: Plucked = {}): Promise<{ at: number[]; stop: () => void }> { const c = await unlock(), q = { dur: gap + 0.12, ...o }; await Promise.race([prepare(freqs.map((f) => needOf(single(f, q)))), new Promise((r) => setTimeout(r, 1200))]); const t0 = c.currentTime + 0.08, cut = freqs.map((f, i) => pluck(f, { ...q, t: t0 + i * gap })); return { at: freqs.map((_, i) => t0 + i * gap), stop: () => cut.forEach((x) => x()) }; }
 export function stroke(inst: InstId, s: string, t?: number, v = 1, variant = 0) { const I = instById(inst); start(strokeBuf(inst, s, variant), t ?? ac().currentTime, v * I.gain * LOUD, bus.perc, I.pan * 0.6); }
 /** How long after it is sent a sound is heard: what the phone says, and what the player has added for headphones that do not say it. */
 export const latency = () => (ctx ? ((ctx as any).outputLatency || ctx.baseLatency || 0.02) + settings.value.lag / 1000 : 0);
