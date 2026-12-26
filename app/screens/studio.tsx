@@ -10,7 +10,7 @@ import { Cover } from './home.tsx';
 import { reading } from '../intake.ts';
 import { type Job, type Stop, TakeError, analyse } from '../analyze.ts';
 import { Stopped } from '../work.ts';
-import { fault } from '../faults.ts';
+import { fault, ours } from '../faults.ts';
 import { go, route } from '../nav.ts';
 import { ladder, spots, standing, SPOT_AR, totalOf } from '../../engine/progress.ts';
 import { signal } from '@preact/signals';
@@ -24,7 +24,7 @@ export async function run(j: Job): Promise<string | null> {
   const over = new Promise<never>((_, bad) => ctl.signal.addEventListener('abort', () => bad(new Stopped()), { once: true })), clock = setInterval(() => { if (!document.hidden && ++quiet > STANDS) { why = 'توقف التقييم عند «' + (job.peek()?.stage || '') + '» ولم يُكمله الهاتف. أعد المحاولة، وإن تكرر فأغلق ميزان وافتحه.'; ctl.abort(); } }, 1000);
   try { lock = await (navigator as any).wakeLock?.request?.('screen'); } catch { /* the screen may sleep */ }
   try { const { take } = await Promise.race([analyse(j, (stage, p) => { quiet = 0; if (now()) job.value = { ...job.peek()!, stage, p }; }, stop), over]); if (job.peek()?.stop === stop) job.value = null; return take.id; }
-  catch (e: any) { if (job.peek()?.stop !== stop) return null; if (e instanceof Stopped && !why) { job.value = null; return null; } if (!(e instanceof TakeError)) fault('work', why ? new Error(why) : e); job.value = { ...job.peek()!, err: why || e?.message || 'تعذّر التحليل', stage: '', anyway: e instanceof TakeError && e.other && !j.sure ? { ...j, sure: true } : undefined }; return null; }
+  catch (e: any) { if (job.peek()?.stop !== stop) return null; if (e instanceof Stopped && !why) { job.value = null; return null; } if (!(e instanceof TakeError)) fault('work', why ? new Error(why) : e); job.value = { ...job.peek()!, err: why || ours(e) || 'تعذّر التحليل. أعد المحاولة.', stage: '', anyway: e instanceof TakeError && e.other && !j.sure ? { ...j, sure: true } : undefined }; return null; }
   finally { clearInterval(clock); try { lock?.release(); } catch { /* released */ } }
 }
 

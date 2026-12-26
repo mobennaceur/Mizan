@@ -1,4 +1,5 @@
 /* From a recording without a score to a saved examination. Everything happens on the device. */
+import { told } from './faults.ts';
 import { type HearRec, hearById, hears, removeHear, saveHear, saveVideo, settings, videoBlob } from './store.ts';
 import { mine, newId } from './data/db.ts';
 import { FileError, decodeFile, filmInfo } from './audio/decode.ts';
@@ -30,7 +31,7 @@ export async function hearIt(f: Blob & { name?: string }, o: { title?: string; p
     say('وزن المقامات', 0.93); const id = newId('h'), rec: HearRec = { id, ts: Date.now(), title, vid: null, film: film && info.w > 0, dur: Math.round(r.dur * 10) / 10, pid: o.pid || null, T, H, own: null, sm: { ar: '', on: '', p: 0, level: 'open' } }, v = verdictOf(rec); if (!v && H.length < 8) throw new HearError('لم يُسمع في هذا التسجيل لحن واضح. قرّب الهاتف من العود وسجّل في مكان هادئ.'); if (v) rec.sm = { ar: v.ar, on: v.on, p: Math.round(100 * v.p) / 100, level: v.ok ? v.level : 'open' };
     still(); say('حفظ النتيجة', 0.96); rec.vid = o.vid || null; if (!rec.vid && settings.value.keepVideo === 'all') try { rec.vid = await saveVideo(f as any, { duration: info.duration || snd.seconds, poster: info.poster, name: f.name || title }); } catch { /* the result stands without its sound */ }
     still(); await saveHear(rec); hearing.value = null; return rec;
-  } catch (e: any) { if (!(e instanceof HearError || e instanceof FileError)) console.error(e); hearing.value = { stage: '', p: 0, title, err: e?.message || 'تعذّر فحص هذا التسجيل.' }; return null; } finally { try { lock?.release(); } catch { /* released */ } }
+  } catch (e: any) { if (!(e instanceof HearError || e instanceof FileError)) console.error(e); hearing.value = { stage: '', p: 0, title, err: told(e, 'تعذّر فحص هذا التسجيل. أعد المحاولة.') }; return null; } finally { try { lock?.release(); } catch { /* released */ } }
 }
 /** Counts the strokes of a recording that was examined before the app could count them. The verdict on its maqam stays as it is. */
 export async function recount(h: HearRec): Promise<boolean> {
