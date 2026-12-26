@@ -24,13 +24,18 @@ class Phone:
         if s.claude: s.pg.add_init_script('window.__CFG='+json.dumps(s.cfg)+';'+STUB)
         s.pg.add_init_script(EAR); s.pg.add_init_script(WATCH)
         s.pg.on('pageerror',lambda e: s.errs.append(str(e)[:500])); s.pg.on('console',lambda m: (s.errs if m.type=='error' and not any(x in m.text for x in ('WebGL: context lost','active WebGL contexts','loseContext')) else s.said).append('C '+m.text[:300]+(' @ '+(m.location.get('url') or '')[:90]+' on '+s.pg.url.split('#')[-1][:40] if m.type=='error' else '')) if m.type in ('error','warning') else None); return s.pg
+    def head(s,what):
+        y=s.pg.evaluate('Math.round(scrollY)'); assert y<2,f'{what} opens {y} px down the page'
     def enter(s,name='سامي',login='sami',pw='oud-2026-test',tick=True):
         """Makes an account at the entrance, as a person does the first time. Returns the recovery code."""
         pg=s.pg; pg.wait_for_selector('.gform'); pg.wait_for_timeout(250); b=pg.get_by_role('button',name='أكمل داخل المتصفح')
         if b.count(): b.first.click(); pg.wait_for_timeout(150)
         if pg.get_by_role('button',name='حساب جديد').count(): pg.get_by_role('button',name='حساب جديد').click(); pg.wait_for_timeout(100)
         pg.get_by_label('اسمك').fill(name); pg.get_by_label('البريد أو اسم مستخدم').fill(login); pg.get_by_label('كلمة المرور',exact=True).fill(pw); pg.get_by_role('button',name='أنشئ الحساب').click(); pg.wait_for_selector('.gcode',timeout=90000); code=pg.locator('.gcode').inner_text().strip()
-        if tick: pg.get_by_role('switch',name='حفظته في مكان آمن').click(); pg.get_by_role('button',name='تابع').click(); pg.wait_for_timeout(150); pg.get_by_role('button',name='ابدأ',exact=True).click(); pg.wait_for_selector('.screen')
+        s.head('the page with the recovery code')
+        if tick:
+            pg.get_by_role('switch',name='حفظته في مكان آمن').click(); pg.get_by_role('button',name='تابع').click(); pg.wait_for_timeout(150); s.head('the page with the questions about the player')
+            pg.get_by_role('button',name='ابدأ',exact=True).click(); pg.wait_for_selector('.screen'); pg.wait_for_timeout(60); s.head('the first page')
         return code
     def go(s,h='home'): 
         if s.url not in s.pg.url:

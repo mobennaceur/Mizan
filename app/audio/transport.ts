@@ -10,7 +10,7 @@ import { type Manner, OudPlayer, playerOf } from '../../engine/voice.ts';
 import { pianistOf } from '../../engine/piano.ts';
 import type { Phrase } from '../../engine/phrases.ts';
 import { type Ramp, settings } from '../store.ts';
-import { Standstill, ac, bus, calm, clickBuf, latency, needOf, openStrings, outlet, prepare, start, strike, strokeBuf, unlock } from './core.ts';
+import { Standstill, ac, bus, calm, clickBuf, hushed, latency, needOf, openStrings, outlet, prepare, start, strike, strokeBuf, unlock } from './core.ts';
 import type { Need } from '../jobs.ts';
 
 export interface Score { perf: Performance | null; bpm: number; rhythm: Iqa | null; kit?: Partial<Record<InstId, KitSetting>>; /** how richly the drummer plays */ dress?: Dress; click: boolean; clickVoice?: ClickVoice; countIn: boolean; loop: boolean; oud: number; beats?: [number, number]; factor?: (bar: number) => number; rest?: number; /** the note shape that says when it clicks, or the notes of the piece themselves */ shape?: ClickId | null; /** only the first beat of every bar clicks; the player carries the others himself */ heads?: boolean; /** bars counted before the start */ countBars?: number; /** where the melody breathes, and how freely it is played */ phr?: Phrase[]; manner?: Manner; /** what plays the melody; the oud when nothing is said */ inst?: 'oud' | 'piano'; /** every second round is left to the player: the accompaniment goes on without the melody */ turns?: boolean; /** the tempo goes up or down by itself */ ramp?: Ramp | null }
@@ -27,10 +27,10 @@ export class Transport {
   private who: OudPlayer | null = null; private sig = '';
   private get hands(): OudPlayer | null { const s = this.s; if (!s.perf) return null; const open = openStrings(), m = s.manner ?? settings.value.manner, sig = (s.inst || 'oud') + open.map((f) => f.toFixed(2)).join() + m + '|' + (s.phr || []).length; if (!this.who || this.of !== s.perf || sig !== this.sig) { this.who = s.inst === 'piano' ? pianistOf(s.perf, s.phr || [], m) : playerOf(s.perf, open, s.phr || [], m); this.of = s.perf; this.sig = sig; } return this.who; }
   private of: Performance | null = null;
-  /** Every sound that this music needs, the first ones first. */
-  private needs(): Need[] {
-    const s = this.s, out = new Map<string, Need>(), add = (n: Need) => { const k = n.join(); if (!out.has(k)) out.set(k, n); }, H = [this.next, s.rhythm].flatMap((r) => (r ? this.voices(r) : [])), E = s.perf && s.oud > 0 ? s.perf.events : [], spt = 60 / s.bpm / TPQ, H0 = E.length ? this.hands : null, note = (i: number) => H0!.strokes(i, spt).forEach((q) => add(needOf(q)));
-    H.forEach((h, i) => { if (i < 14) add(['p', ...h]); }); for (let i = this.ei; i < Math.min(E.length, this.ei + 8); i++) note(i); H.forEach((h) => add(['p', ...h])); for (let i = this.ei; i < E.length; i++) note(i); for (let i = 0; i < Math.min(this.ei, E.length); i++) note(i); return [...out.values()];
+  /** Every sound that this music needs. Those of its first second stand apart: the start waits for them. */
+  private needs(): [Need[], Need[]] {
+    const s = this.s, now = new Map<string, Need>(), then = new Map<string, Need>(), add = (M: Map<string, Need>, n: Need) => { const k = n.join(); if (!now.has(k) && !then.has(k)) M.set(k, n); }, H = [this.next, s.rhythm].flatMap((r) => (r ? this.voices(r) : [])), E = s.perf && s.oud > 0 ? s.perf.events : [], spt = 60 / s.bpm / TPQ, H0 = E.length ? this.hands : null, note = (M: Map<string, Need>, i: number) => H0!.strokes(i, spt).forEach((q) => add(M, needOf(q))), soon = this.tick + 1.2 / spt;
+    for (let i = this.ei, n = 0; i < E.length && n < 8 && (!n || E[i].tick < soon); i++, n++) note(now, i); H.forEach((h, i) => add(i < 14 ? now : then, ['p', ...h])); for (let i = this.ei; i < E.length; i++) note(then, i); for (let i = 0; i < Math.min(this.ei, E.length); i++) note(then, i); return [[...now.values()], [...then.values()]];
   }
   /** The strokes a rhythm may ask for, worked out once. */
   private voiced = new Map<string, [InstId, string, number][]>();
@@ -42,17 +42,17 @@ export class Transport {
     const at = kin ? d!.at : s.perf ? placesFor(R, s.perf, s.phr || [], this.r0, !s.loop) : (k: number) => placeOf(R, k), p = at(n), L = blowsOf(R, { ...p, n: p.n + lap * 257, ph: p.ph + lap * 5 }, { kit: s.kit, dress: s.dress, spt }); this.drum = { R, n: no, r0: this.r0, kit: s.kit, dress: s.dress, perf: s.perf, loop: s.loop, at, L }; return L;
   }
   /** Makes the first sounds while the player is still looking at the page. */
-  private warm() { clearTimeout(this.soon); this.soon = setTimeout(() => { if (!this.playing.value) prepare(this.needs().slice(0, 12)); }, 350); }
+  private warm() { clearTimeout(this.soon); this.soon = setTimeout(() => { if (!this.playing.value) prepare(this.needs()[0]); }, 350); }
   /** Whether the round that is written now belongs to the player. */
   get mine(): boolean { return !!this.s.turns && this.lap.value % 2 === 1; }
   /** One step of the tempo towards its goal, exactly between two notes. */
   private climb() { const r = this.s.ramp, b = this.s.bpm; if (!r || b === r.to) return; const n = b < r.to ? Math.min(r.to, b + r.step) : Math.max(r.to, b - r.step); this.s = { ...this.s, bpm: n }; this.onTempo?.(n); }
   get total() { return this.s.perf ? this.s.perf.totalTicks : Infinity; }
-  set(p: Partial<Score>) { const voice = 'inst' in p && (p.inst || 'oud') !== (this.s.inst || 'oud'); if ('rhythm' in p && this.playing.value && p.rhythm?.id !== this.s.rhythm?.id) { this.next = p.rhythm; p = { ...p }; delete p.rhythm; if (!this.s.rhythm) { this.s.rhythm = this.next!; this.next = undefined; this.r0 = this.barStart(this.tick); } } const other = p.perf && p.perf !== this.s.perf ? p.perf : null; this.s = { ...this.s, ...p }; if (other) this.seek(Math.min(this.tick, other.totalTicks - 1)); if (this.playing.value) { if (other || p.rhythm || this.next || voice) prepare(this.needs()); } else if (p.perf || p.rhythm || voice) this.warm(); }
+  set(p: Partial<Score>) { const voice = 'inst' in p && (p.inst || 'oud') !== (this.s.inst || 'oud'); if ('rhythm' in p && this.playing.value && p.rhythm?.id !== this.s.rhythm?.id) { this.next = p.rhythm; p = { ...p }; delete p.rhythm; if (!this.s.rhythm) { this.s.rhythm = this.next!; this.next = undefined; this.r0 = this.barStart(this.tick); } } const other = p.perf && p.perf !== this.s.perf ? p.perf : null; this.s = { ...this.s, ...p }; if (other) this.seek(Math.min(this.tick, other.totalTicks - 1)); if (this.playing.value) { if (other || p.rhythm || this.next || voice) prepare(this.needs().flat()); } else if (p.perf || p.rhythm || voice) this.warm(); }
   private barStart(k: number) { const p = this.s.perf; return p ? barHolding(p, k).from : k; }
   private barAt(k: number): [number, number] { const p = this.s.perf; if (!p) return [0, 0]; const b = barHolding(p, k); return [b.i, b.from]; }
   private spt(k: number) { const f = this.s.factor && this.s.perf && k >= 0 ? this.s.factor(this.s.perf.order[this.barAt(k)[0]] ?? 0) : 1; return 60 / (this.s.bpm * Math.max(0.2, f)) / TPQ; }
-  seek(k: number) { this.tick = Math.max(0, k); this.bar = -1; this.ei = this.s.perf ? this.s.perf.events.findIndex((e) => e.tick >= this.tick) : 0; if (this.ei < 0) this.ei = this.s.perf!.events.length; this.r0 = this.barStart(this.tick); this.b0 = this.barAt(this.tick)[0]; if (this.playing.value) { this.pre = 0; this.hush(); this.t = ac().currentTime + 0.06; this.marks = []; } else if (!this.alone.value) this.marks = [{ t: 0, tick: this.tick, spt: 0 }]; }
+  seek(k: number) { this.tick = Math.max(0, k); this.bar = -1; this.ei = this.s.perf ? this.s.perf.events.findIndex((e) => e.tick >= this.tick) : 0; if (this.ei < 0) this.ei = this.s.perf!.events.length; this.r0 = this.barStart(this.tick); this.b0 = this.barAt(this.tick)[0]; if (this.playing.value) { this.pre = 0; this.hush(); this.rehearse(); this.t = ac().currentTime + 0.06; this.marks = []; } else if (!this.alone.value) this.marks = [{ t: 0, tick: this.tick, spt: 0 }]; }
   /** The meter of the bar where the music starts, and what a short first bar leaves out of it. */
   private head(k = this.tick): { m: Meter; bar: number; gone: number; limp: boolean } { const p = this.s.perf, i = this.barAt(k)[0], m = (p ? p.meters[i] : this.s.beats || this.s.rhythm?.meter || [4, 4]) as Meter; return { m, bar: barTicksOf(m), gone: this.short(i), limp: this.limp(m) }; }
   private short(i: number) { const p = this.s.perf; return p ? pickup(p.order[i], (p.barTicks[i + 1] ?? p.totalTicks) - p.barTicks[i], p.meters[i]) : 0; }
@@ -64,9 +64,14 @@ export class Transport {
   private noted(): Click[] | null { const p = this.s.perf; if (!p || this.s.shape !== 'mel') return null; const limp = this.limp([9, 8]); if (this.notes?.of !== p || this.notes.limp !== limp) this.notes = { of: p, limp, list: noteClicks(p, (m) => this.limp(m)) }; return this.notes.list; }
   private click(lvl: 0 | 1 | 2, t: number) { const v = start(clickBuf(this.s.clickVoice || 'wood', lvl), t, 0.95, bus.click); if (v) this.live.push({ ...v, end: t + 0.4 }); }
   /** The sounds of the first notes are made before the first of them is due. */
-  private async ready(turn: number): Promise<AudioContext | null> { const c = await unlock(); if (outlet.dead) return null; clearTimeout(this.soon); if (this.s.rhythm) await Promise.race([openDrums(), new Promise((r) => setTimeout(r, 1200))]); const N = this.needs(); await Promise.race([prepare(N.slice(0, 12)), new Promise((r) => setTimeout(r, 1500))]); if (turn !== this.turn || this.playing.value) return null; prepare(N.slice(12)); return c; }
+  private async ready(turn: number): Promise<AudioContext | null> { const c = await unlock(); if (outlet.dead) return null; clearTimeout(this.soon); if (this.s.rhythm) await Promise.race([openDrums(), new Promise((r) => setTimeout(r, 1200))]); const [now, then] = this.needs(); await Promise.race([prepare(now), new Promise((r) => setTimeout(r, 1500))]); if (turn !== this.turn || this.playing.value) return null; prepare(then); return c; }
+  /** The beginning is gone through once without a sound before its moment is chosen: what still has to be worked out there does not make the first beat late, however slow the phone is at that moment. */
+  private rehearse() {
+    const { s, t, tick, ei, marks, bar, bars, r0, b0, next, pre, c0, full } = this, end = Math.min(this.total - 2 * STEP, tick + AHEAD / this.spt(tick)); this.s = { ...s, ramp: undefined }; this.marks = [];
+    hushed(() => { this.full = false; this.c0 = 0; this.pre = 1; this.count(); this.pre = 0; for (let n = 0; this.tick < end && n < 200; n++) this.step(); }); Object.assign(this, { s, t, tick, ei, marks, bar, bars, r0, b0, next, pre, c0, full });
+  }
   async play(from?: number) {
-    if (this.playing.value) return; const turn = ++this.turn; if (from != null) this.seek(from); else if (this.tick >= this.total - 1) this.seek(0); const c = await this.ready(turn); if (!c) return; const { m, bar, gone, limp } = this.head(); this.lap.value = 0; this.bars = 0; this.bar = -1; this.began = c.currentTime;
+    if (this.playing.value) return; const turn = ++this.turn; if (from != null) this.seek(from); else if (this.tick >= this.total - 1) this.seek(0); const c = await this.ready(turn); if (!c) return; const { m, bar, gone, limp } = this.head(); this.lap.value = 0; this.bars = 0; this.bar = -1; this.rehearse(); this.began = c.currentTime;
     if (this.alone.value) { this.pre = (((gone - this.c0) % bar) + bar) % bar; this.alone.value = false; } // the metronome is running: the music comes in at the next first beat
     else { const u = unitOf(m, limp), n = Math.round(bar / u); this.t = c.currentTime + 0.12; this.marks = []; this.c0 = 0; this.full = false; this.pre = this.s.countIn ? (n <= 2 ? 2 : 1) * Math.max(1, this.s.countBars || 1) * bar + gone : 0; }
     this.from = this.tick; this.playing.value = true; this.run();

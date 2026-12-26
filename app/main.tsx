@@ -56,7 +56,7 @@ function Whole() { const [err, reset] = useErrorBoundary((e) => fault('app', e))
 function App() {
   const r = route.value, key = r.name + '/' + r.id, g = gate.value, up = ready.value, bad = failed.value, [greet, setGreet] = useState(false); // the entrance stays on top until its last step is done, even though the archive is already open behind it
   useEffect(() => { if (g === 'in' || g === 'up') setGreet(true); }, [g]); useEffect(() => { if ((up || bad) && !greet) unveil(); }, [up, bad, greet]);
-  if (g === 'wait') return null; if (g !== 'open' || greet) return <><Gate onDone={() => setGreet(false)} /><Overlay /></>;
+  if (g === 'wait') return null; if (g !== 'open' || greet) return <><Gate onDone={() => { setGreet(false); window.scrollTo(0, 0); }} /><Overlay /></>;
   if (!up) return bad ? <main class="screen"><Empty icon="warn" title="لم تُفتح المحفوظات" act={<Btn kind="main" onClick={() => location.reload()}>أعد المحاولة</Btn>}>لم يُحذف منها شيء. أغلق ميزان وافتحه من جديد. التفصيل: {bad}</Empty></main> : null;
   return <><Navi at={r.name} bare={BARE.has(r.name)} /><main class={cx('screen', motion.value, BARE.has(r.name) && 'bare', NARROW.has(r.name) && 'narrow')} key={key}><View name={r.name} key={key} /></main><Overlay /></>;
 }
@@ -65,7 +65,7 @@ function App() {
 const hot = (globalThis as any).claude?.hot; try { hot?.snapshot?.(() => ({ at: here() })); if (hot?.data?.at && !location.hash.startsWith('#/')) history.replaceState(null, '', hot.data.at); } catch { /* not in Claude */ }
 watch(); onFault.f = () => toast('حدث خطأ غير متوقع. بياناتك محفوظة، ويمكنك أن تكمل.', 5200);
 outlet.lost = (how) => { fault('sound', new Error(how === 'anew' ? 'made anew' : how === 'silent' ? 'silent, also when made anew' : 'stopped while something was playing')); if (how === 'stopped') toast('توقف صوت الهاتف. المس التشغيل لتكمل من حيث وقفت.', 7000); else if (how === 'silent') toast('لا يخرج الصوت من الهاتف الآن. أعد اللمس، وإن بقي صامتاً فأغلق ميزان وافتحه من جديد.', 9000); };
-/* at the head of a page the wall runs on under the clock of the phone; scrolled, a plain strip keeps the clock readable */ const atTop = () => document.documentElement.classList.toggle('attop', scrollY < 6); addEventListener('scroll', atTop, { passive: true }); atTop();
+/* at the head of a page the wall runs on under the clock of the phone; scrolled, a plain strip keeps the clock readable */ const atTop = () => { const e = document.documentElement, f = document.activeElement, y = f && /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName) ? Math.max(0, window.visualViewport?.offsetTop || 0) : 0; e.classList.toggle('attop', scrollY + y < 6); e.style.setProperty('--vv', y + 'px'); }; addEventListener('scroll', atTop, { passive: true }); addEventListener('focusin', atTop); addEventListener('focusout', () => setTimeout(atTop)); for (const k of ['scroll', 'resize'] as const) window.visualViewport?.addEventListener(k, atTop); atTop(); // while something is typed the phone moves the page under the glass to make room for the keyboard: the strip behind the clock goes along
 startNav(); keepSize(); render(<Whole />, document.getElementById('app')!); start();
 effect(() => { document.title = 'ميزان'; }); void TABS; void settings;
 if ('serviceWorker' in navigator && (document.documentElement.dataset.app === 'pwa')) window.addEventListener('load', () => {

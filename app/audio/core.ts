@@ -82,8 +82,11 @@ export function strike(s: Stroke, t: number, gain: number): { src: AudioBufferSo
   const v = start(make(needOf(s)), t - LEAD, gain * s.v, bus.oud); if (!v) return null; if (still) { still = false; const x = ac().currentTime; ring.gain.cancelScheduledValues(x); ring.gain.setTargetAtTime(1, Math.max(x, t - LEAD), 0.004); } const r = v.src.playbackRate, line = (a: number, b: number, n: number) => { const q = new Float32Array(n); for (let i = 0; i < n; i++) q[i] = bendAt(s, a + ((b - a) * i) / (n - 1)); try { r.setValueCurveAtTime(q, Math.max(ac().currentTime, t + a), b - a); } catch { /* an older phone plays the note straight */ } };
   if (s.from && s.slide) line(0, s.slide, 14); if (s.shake && s.d > 0.55) line(0.34, s.d, Math.max(8, Math.round((s.d - 0.34) * 44))); const end = t + s.d; try { v.g.gain.setTargetAtTime(0, end, s.fade); v.src.stop(end + s.fade * 7.5 + 0.02); } catch { /* ended */ } return { ...v, end: end + s.fade * 7.5 };
 }
+let mute = false;
+/** Goes through something that starts sounds without starting any: what they need is made, and nothing is heard. */
+export const hushed = (f: () => void) => { mute = true; try { f(); } finally { mute = false; } };
 export function start(b: AudioBuffer | null, t: number, gain: number, to: AudioNode, pan = 0): { src: AudioBufferSourceNode; g: GainNode } | null {
-  if (!b) return null; const c = ac(), src = c.createBufferSource(), g = c.createGain(); src.buffer = b; g.gain.value = gain; src.connect(g); if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(to); } else g.connect(to); src.start(Math.max(t, c.currentTime)); return { src, g };
+  if (!b || mute) return null; const c = ac(), src = c.createBufferSource(), g = c.createGain(); src.buffer = b; g.gain.value = gain; src.connect(g); if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(to); } else g.connect(to); src.start(Math.max(t, c.currentTime)); return { src, g };
 }
 interface Plucked { t?: number; gain?: number; dur?: number; up?: boolean }
 const single = (freq: number, o: Plucked): Stroke => { const g = o.gain ?? 0.8; return { t: 0, d: o.dur ?? 3.2, fade: 0.05, f: freq, v: 1, up: !!o.up, open: courseOf(freq, openStrings()).open, force: g > 0.95 ? 2 : g < 0.45 ? 0 : 1, touch: 'pick', seed: 0 }; };

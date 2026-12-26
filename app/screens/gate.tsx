@@ -1,5 +1,5 @@
 /* The entrance: nobody reaches the app without an account of their own on this device. */
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { Bar, Btn, Field, Icon, Note, Secret, Seg, Stepper, Tap, Toggle, arrows, count, toast } from '../ui/kit.tsx';
 import { Word } from '../ui/views.tsx';
 import { unveil } from '../ui/open.ts';
@@ -20,6 +20,7 @@ const Board = () => <div class="gboard edged" aria-hidden="true" />;
 export function Gate({ onDone }: { onDone: () => void }) {
   const [step, setStep] = useState<Step>(gate.value === 'up' ? 'up' : 'in'), [install, setInstall] = useState(() => inBrowser() && !stays()), [old, setOld] = useState<Awaited<ReturnType<typeof leftBehind>>>(null), [take, setTake] = useState(true), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [p, setP] = useState(0), [code, setCode] = useState(''), [kept, setKept] = useState(false);
   const [name, setName] = useState(''), [login, setLogin] = useState(''), [pw, setPw] = useState(''), [keep, setKeep] = useState(true), [rc, setRc] = useState(''), list = people.value, [who, setWho] = useState(list[0]?.login || '');
+  useLayoutEffect(() => window.scrollTo(0, 0), [step, install]); // every step begins at its head, wherever the finger was on the one before
   useEffect(() => { unveil(); leftBehind().then(setOld).catch(() => {}); }, []);
   const act = (f: () => Promise<void>) => async (e?: Event) => { e?.preventDefault(); if (busy) return; setErr(''); setBusy(true); try { await f(); } catch (x: any) { if (!(x instanceof AccountError)) console.error(x); setErr(x?.message || 'تعذّر ذلك. أعد المحاولة.'); } setBusy(false); };
   /** What the earlier version kept moves in before the app opens, so nothing seems missing. */

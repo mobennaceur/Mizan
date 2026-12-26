@@ -14,9 +14,9 @@ jobs:
         include:
           - { os: ubuntu-latest, browser: chromium, tests: '' }
           # the same engine without Apple's sound and film parts: it needs no Mac, so its answer comes at once
-          - { os: ubuntu-latest, browser: webkit, tests: accounts moving leaving photo asks screens library maqamat oud practice suiting }
+          - { os: ubuntu-latest, browser: webkit, tests: accounts moving leaving photo asks firsts screens library maqamat oud practice suiting }
           # the engine of Safari. The microphone and two phones at once are tested in Chromium only
-          - { os: macos-15-intel, browser: webkit, tests: accounts moving leaving photo asks install screens files library maqamat modes strokes oud metronome together outlet practice suiting player line beats pulses film places exercises saved comparing progress plan archive ladder claude }
+          - { os: macos-15-intel, browser: webkit, tests: accounts moving leaving photo asks install firsts screens files library maqamat modes strokes oud metronome together outlet practice suiting player line beats pulses film places exercises saved comparing progress plan archive ladder claude }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env: { MIZAN_BROWSER: "${{ matrix.browser }}" }
