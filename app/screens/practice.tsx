@@ -15,7 +15,7 @@ import { Transport } from '../audio/transport.ts';
 import { kitFor, playRhythm, playing, stopRhythm } from './rhythms.tsx';
 import { go, route } from '../nav.ts';
 import { type Iqa, type Region, LIBRARY, REGIONS, baseId, findRhythms, fromQuarterBpm, meets, meterAt, plain, rhythmById, widthOf, widthsOf } from '../../engine/iqa.ts';
-import { FEELS, type Feel, type Suits, suggest, suits } from '../../engine/suits.ts';
+import { FEELS, type Feel, type Suits, band, suggest, suits } from '../../engine/suits.ts';
 import { DRESS, type Dress } from '../../engine/drummer.ts';
 import { OUDS, type OudId } from '../../engine/oud.ts';
 import type { Manner } from '../../engine/voice.ts';
@@ -43,11 +43,15 @@ export const unsaid = (p: PieceRec): boolean => !!p.noTempo || !!p.doubts?.some(
 /** The rhythms that suit the piece, and why. It goes by the tempo written on the sheet, so that it stays the same while the practice tempo moves; without one, by the character that the player gives the piece. */
 export function suitsOf(p: PieceRec): Suits { const s = scoreOf(p)!, told = !unsaid(p), prefer = settings.value.regions, key = [prefer, told, p.feel, rhythms.value.map((r) => r.id + r.base + r.slot), p.text].join('|'), c = good.get(p.id); if (c?.key === key) return c.v; const v = suits(s, { told, feel: p.feel, prefer }); good.set(p.id, { key, v }); return v; }
 const suited = (p: PieceRec): Iqa => (scoreOf(p) ? suitsOf(p).fits[0].rhythm : plain([4, 4]));
-export interface Now { mode: Mode; click: boolean; drums: boolean; rhythm: Iqa; /** by the player, not proposed */ chosen: boolean; who: Who; lead: 'oud' | 'turns'; loop: [number, number] | null; again: boolean; ramp: Ramp | null }
+export interface Now { mode: Mode; click: boolean; drums: boolean; rhythm: Iqa; /** where the piece changes its meter: the rhythm under each */ by?: Record<string, Iqa>; /** by the player, not proposed */ chosen: boolean; who: Who; lead: 'oud' | 'turns'; loop: [number, number] | null; again: boolean; ramp: Ramp | null }
+const bands = new Map<string, { key: string; v: Now['by'] }>();
+function bandOf(p: PieceRec, r: Iqa): Now['by'] { const s = scoreOf(p); if (!s?.measures.some((m) => m.meterChange)) return undefined; const key = [r.id, p.feel, unsaid(p), settings.value.regions, p.text].join('|'), c = bands.get(p.id); if (c?.key === key) return c.v; const v = band(s, r, { told: !unsaid(p), feel: p.feel, prefer: settings.value.regions }); bands.set(p.id, { key, v }); return v; }
+/** The other rhythms of a piece whose meter changes, in words. */
+export const besideAr = (n: Now, main: Meter): string => Object.entries(n.by || {}).filter(([m]) => m !== main.join('/')).map(([m, r]) => 'وعلى \u2066' + m + '\u2069: ' + r.ar + '.').join(' ');
 /** What holds for the practice of a piece. Before version 4.4 the rhythm field also said 'metro' or 'none'. */
 export function practiceOf(p: PieceRec): Now {
   const q = p.prac || {}, old = p.rhythm === 'metro' || p.rhythm === 'none' ? p.rhythm : null, mode: Mode = q.mode || old || 'rhythm', own = p.rhythm && !old ? rhythmById(p.rhythm) : null, n = scoreOf(p)?.measures.length || 0;
-  return { mode, click: mode === 'metro' || mode === 'both', drums: mode === 'rhythm' || mode === 'both', rhythm: own || suited(p), chosen: !!own, who: q.who || 'oud', lead: q.who && q.who !== 'me' ? q.who : q.lead || 'oud', loop: q.loop && n ? [Math.min(q.loop[0], n - 1), Math.min(q.loop[1], n - 1)] : null, again: !!q.again, ramp: q.ramp || null };
+  const rhythm = own || suited(p); return { mode, click: mode === 'metro' || mode === 'both', drums: mode === 'rhythm' || mode === 'both', rhythm, by: bandOf(p, rhythm), chosen: !!own, who: q.who || 'oud', lead: q.who && q.who !== 'me' ? q.who : q.lead || 'oud', loop: q.loop && n ? [Math.min(q.loop[0], n - 1), Math.min(q.loop[1], n - 1)] : null, again: !!q.again, ramp: q.ramp || null };
 }
 /** A 9/8 that goes with the aqsaq is counted 2+2+2+3. */
 export const limpOf = (m: Meter, r: Iqa | null): boolean => m[0] === 9 && m[1] === 8 && !!r && r.meter[0] === 9 && r.beat === 24;
