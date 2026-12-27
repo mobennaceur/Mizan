@@ -7,9 +7,9 @@ export interface Rung { t: number; /** cents above MIDI note 0 */ c: number; /**
 const FS = 16000, N = 1280, HOP = 320, HANN = Float32Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N));
 /** Energy of the first partials of a note in a window that starts at a sample, in dB. */
 function partials(x: Float32Array, s: number, f: number): number { let e = 1e-12; for (let h = 1; h <= 6 && f * h < 6500; h++) { const w = (2 * Math.PI * f * h) / FS, k = 2 * Math.cos(w); let a = 0, b = 0; for (let i = 0; i < N; i++) { const z = (s + i >= 0 && s + i < x.length ? x[s + i] : 0) * HANN[i] + k * a - b; b = a; a = z; } e += a * a + b * b - k * a * b; } return 10 * Math.log10(e); }
-/** `x` at 16 kHz with the plucks found in it. */
+/** `x` at 16 kHz with the plucks found in it. The lowest strings are hardly heard by their first part, so they are never quite certain: a whole row of parts is enough for them. */
 export function ringsOf(x: Float32Array, P: Pick<Pluck, 't' | 'top' | 'conf' | 'harm'>[], a4 = 440): Rung[] {
-  const K = P.filter((p) => p.conf > 0.12 && p.harm > 0.35), out: Rung[] = []; K.forEach((p) => {
+  const K = P.filter((p) => (p.conf > 0.12 && p.harm > 0.35) || (p.conf > 0.05 && p.harm > 0.9 && p.top < 4200)), out: Rung[] = []; K.forEach((p) => {
     const next = P.find((q) => q.t > p.t + 0.12 && q.harm > 0.3), f = a4 * 2 ** ((p.top - 6900) / 1200), s0 = Math.round((p.t + 0.015) * FS), stop = Math.min(x.length - N, next ? Math.round((next.t - 0.02) * FS) - N : x.length, s0 + 6 * FS), L: number[] = []; for (let s = s0; s <= stop; s += HOP) L.push(partials(x, s, f)); if (L.length < 12) return;
     const before = partials(x, Math.round((p.t - 0.1) * FS), f), top = Math.max(...L.slice(0, 5)), floor = Math.max(before + 3, Math.min(...L) - 0.01), T = (k: number) => 0.015 + (k * HOP) / FS; let end = L.findIndex((v, k) => k > 5 && v < floor); if (end < 0) end = L.length; const hit = L.findIndex((v, k) => k > 2 && k < end && v <= top - 20 && (L[k + 1] ?? -999) <= top - 19); let ring: number | null = null, whole = false;
     if (hit > 0) { const a = L[hit - 1], b = L[hit]; ring = T(hit - 1) + ((a - (top - 20)) / Math.max(1e-3, a - b)) * (HOP / FS); whole = true; }
