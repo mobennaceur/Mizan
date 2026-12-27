@@ -90,10 +90,10 @@ def onsets(y,sr,thr=9,gap=0.05,band=None):
     return np.array(out)
 THREAD=open(os.path.join(ROOT,'test/e2e/thread.js'),encoding='utf-8').read()
 def whole(pg):
-    """All that left the app since __hearThread(), taken on the sound thread and laid at its own moments, after half a second of silence: a busy page can lose no piece of it."""
+    """All that left the app since __hearThread(), taken on the sound thread and laid at its own moments, after half a second of silence: a busy page can lose no piece of it. With it, the moment of its first sample on the sound clock."""
     r=pg.evaluate("()=>window.__takeThread()"); x=np.frombuffer(base64.b64decode(r['b64']),np.float32).astype(float); sr=r['sr']; at=r['at']; h=sr//2; y=np.zeros(h+at[-1]-at[0]+4096)
     for i,f in enumerate(at): y[h+f-at[0]:h+f-at[0]+4096]=x[i*4096:(i+1)*4096]
-    return y,sr
+    return y,sr,(at[0]-h)/sr
 def beatsheard(pg):
     """The beats that left the app since __hearThread(), taken on the sound thread: each with its moment on the sound clock and its strength, and how early the page asked for its sounds."""
     r=pg.evaluate("()=>window.__takeThread()"); y=np.frombuffer(base64.b64decode(r['b64']),np.float32).astype(float); sr=r['sr']; k=np.arange(-64,65)/sr; z=np.convolve(y,np.hanning(129)*(1e4*np.sinc(1e4*k)-1200*np.sinc(1200*k))/sr,'same') # from 600 to 5000 Hz, where the clicks are

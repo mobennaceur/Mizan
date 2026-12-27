@@ -3,27 +3,19 @@ name: Trial before publishing
 on: { push: { branches: [diag] } }
 permissions: { contents: write }
 defaults: { run: { shell: bash } }
-concurrency: { group: diag-d, cancel-in-progress: true }
+concurrency: { group: diag-c, cancel-in-progress: true }
 jobs:
-  app:
-    strategy: { fail-fast: false, matrix: { which: [A2] } }
+  safari:
     runs-on: macos-15-intel
-    timeout-minutes: 90
-    env: { W: "${{ matrix.which }}" }
+    timeout-minutes: 60
+    env: { MIZAN_BROWSER: webkit }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
-      - run: npm ci && npm run ios
-      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_[0-9]*.app | grep -vi beta | sort -V | tail -1)" && xcodebuild -version
-      - name: Build for the simulator
-        run: mkdir -p build && xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build | tee build/simulator.log | tail -20
-      - name: Try the app on a simulated iPhone
-        run: test/ios/run.sh build/sim/Build/Products/Debug-iphonesimulator/App.app build
-      - name: Keep the pictures
-        if: always()
-        run: |
-          cd build/shots 2>/dev/null || exit 0
-          for f in *.png; do [ -e "$f" ] && sips -Z 1000 "$f" > /dev/null; done; mkdir -p /tmp/keep && cp -R *.png ../selfcheck*.json /tmp/keep/ 2>/dev/null || true
-          U="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
-          for k in 1 2 3 4; do rm -rf /tmp/put; git init -q -b screens-probe /tmp/put; cd /tmp/put; D=''; git fetch -q --depth 1 "$U" screens-probe && D=$(git ls-tree --name-only FETCH_HEAD | grep -E '^[VA][1-4]$' || true); [ -z "$D" ] || git checkout -q FETCH_HEAD -- $D || true; rm -rf ./$W; mkdir $W; cp -R /tmp/keep/* $W/; git add -A; git -c user.name=build -c user.email=build@users.noreply.github.com commit -q -m "Pictures of the trial, $W"; git push -q -f "$U" HEAD:refs/heads/screens-probe && break; sleep 5; done
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.13' }
+      - run: npm ci && npm run build
+      - run: pip install imageio-ffmpeg && sudo mkdir -p /usr/local/bin && sudo ln -sf "$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg && ffmpeg -version | head -1
+      - run: pip install playwright numpy pillow opencv-python-headless && playwright install --with-deps webkit
+      - run: python test/e2e/accept.py hearing suiting player
