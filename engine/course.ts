@@ -134,7 +134,7 @@ function strings(x: Here): Record<string, N> {
 let blank: Piece | null = null; const base = (): Piece => { blank ??= parse('title: x\nmeter: 4/4\ntempo: 60\n| r:1 |').piece; return { ...blank, transpose: pitchSettings.transpose, key: {} }; };
 /** The strokes of a rhythm as notes: each lasts until the next one. `what` chooses the note of a stroke. */
 function onHits(r: Iqa, cycles: number, what: (s: string, i: number, c: number) => N): Measure[] {
-  const C = cycleTicks(r), H = hitsOf(r).filter((h) => h.inst === r.lead && 'DTKS'.includes(h.s)), bars = Math.max(1, Math.round(C / ((192 * r.meter[0]) / r.meter[1]))), T = C / bars, out: Measure[] = []; let i = 0;
+  const C = cycleTicks(r), /* a rhythm with a swing is written straight, as every sheet does */ H = hitsOf(r).filter((h) => h.inst === r.lead && 'DTKS'.includes(h.s)).map((h) => ({ ...h, o: Math.round(h.o / r.slot) * r.slot })), bars = Math.max(1, Math.round(C / ((192 * r.meter[0]) / r.meter[1]))), T = C / bars, out: Measure[] = []; let i = 0;
   const cut = (t: number): [number, number][] => { const L: [number, number][] = []; for (const [v, d, o] of [[192, 1, 0], [144, 2, 1], [96, 2, 0], [72, 4, 1], [48, 4, 0], [36, 8, 1], [24, 8, 0], [18, 16, 1], [12, 16, 0]] as [number, number, number][]) while (t >= v) { L.push([d, o]); t -= v; } return L; };
   for (let c = 0; c < cycles; c++) for (let b = 0; b < bars; b++) { const from = b * T, h = H.filter((q) => q.o >= from && q.o < from + T).sort((p, q) => p.o - q.o), ns: ScoreNote[] = []; if (!h.length || h[0].o > from) cut((h[0]?.o ?? from + T) - from).forEach(([d, o]) => ns.push(nt(null, d, { dots: o }))); h.forEach((q, j) => { const L = cut((h[j + 1]?.o ?? from + T) - q.o); ns.push(nt(what(q.s, i++, c), L[0][0], { dots: L[0][1] })); L.slice(1).forEach(([d, o]) => ns.push(nt(null, d, { dots: o }))); }); out.push(bar(ns, r.meter)); }
   return out;
@@ -227,6 +227,14 @@ export function drillOf(u: Unit, x: Here, own: Own[] = [], now = Date.now()): Dr
     text = toText({ title: u.ar + (r.maqam && fieldOf(u.field).inMaqam ? '، ' + r.maqam.ar + ' على ' + D[0].ar : ''), ...(r.maqam ? { maqam: r.maqam.ar } : {}), meter, key, bpm: start, measures: r.ms, transpose: pitchSettings.transpose }); if (r.maqam && fieldOf(u.field).inMaqam) title += '، ' + r.maqam.ar + ' على ' + D[0].ar; if (r.note) why += ' ' + r.note; if (r.tonic && ['maqam', 'modulate'].includes(u.field)) drone = heard(r.tonic);
   }
   return { id: drillId(u, x, pid, bars), ts: now, kind: KIND[u.field], from: 'course', unit: u.id, needs: last ? 2 : 1, ...(fieldOf(u.field).inMaqam ? { maqam: x.maqam.id } : {}), ...(u.rhythm || x.rhythm ? { rhythm: x.rhythm || u.rhythm } : {}), title, why, how: u.how, text, pid, aid: null, bars, start, target, step: 4, bpm: start, reps: 4, drone, goal: g, beside: u.beside || 'beat', hands: u.hands, status: 'new', tries: [] };
+}
+/** The parts of the first test, each a little harder than the one before: whoever stops in the middle is judged by what he played. */
+export const START: { ar: string; bars: [number, number] }[] = [{ ar: 'ضربات متساوية على وترين', bars: [0, 1] }, { ar: 'السلّم صعوداً وهبوطاً', bars: [2, 5] }, { ar: 'قفزات قصيرة', bars: [6, 7] }, { ar: 'كروش بين الأوتار', bars: [8, 9] }, { ar: 'دوبل كروش، ثم نغمة طويلة', bars: [10, 12] }];
+export const START_BPM = 66;
+/** The sheet of the first test, on the player's own strings and in the maqam of his exercises. */
+export function startText(x: Here): string {
+  const q = near(x), V = { up: q.up, down: q.down, o: strings(x) }, ms = write('a:4 a a a | b b b b | 0 1 2 3 | 4 5 6 7 | d7 d6 d5 d4 | d3 d2 d1 d0 | 0 2 1 3 | 2 4 3 0 | 0:8 1 2 3 4 3 2 1 | a b a b a b a:4 | 0:16 1 2 3 4 3 2 1 0:4 0 | 0:16 1 2 3 4 5 6 7 d7 d6 d5 d4 d3 d2 d1 d0 | 0:1', V), key: Record<string, Acc> = {}; q.up.slice(0, 7).forEach((d) => { if (d.acc) key[d.step] = d.acc; }); ms[ms.length - 1].fin = true;
+  return toText({ title: 'اختبار البداية', maqam: x.maqam.ar, meter: F4, key, bpm: START_BPM, measures: ms, transpose: pitchSettings.transpose });
 }
 /** How hard a unit is on these strings, 0 to 100, at the tempo it aims at. */
 export function hardnessOf(d: Drill, x: Pick<Here, 'courses' | 'a4'>): number { const p = parse(d.text).piece; return pointsOf({ ...p, bpm: d.target }, x.courses, x.a4); }

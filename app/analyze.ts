@@ -49,7 +49,7 @@ async function measure(j: Job, say: (t: string, p: number) => void, stop: Stop):
 }
 /** Gives a result its place: in the history, in the practice time, and in the exercises. */
 async function settle(t: TakeRec, seconds: number, first: boolean): Promise<void> {
-  const g = gradeNow(t); if (!t.drill) t.mk = markOf(t, myEar(), g); await saveTake(t); if (first) logSession('take', Math.max(20, seconds), t.title, { pid: t.pid, bpm: Math.round(t.bpm), ref: t.id }); if (t.drill) return;
+  const g = gradeNow(t); if (!t.drill || t.drill === 'start') t.mk = markOf(t, myEar(), g); await saveTake(t); if (first) logSession('take', Math.max(20, seconds), t.title, { pid: t.pid, bpm: Math.round(t.bpm), ref: t.id }); if (t.drill) return;
   // one open exercise for each criterion of a piece: a film that meets the criterion closes it, one that still misses it renews its reason, and nothing that was begun is lost
   const open = drills.value.filter((d) => d.pid === t.pid && d.status !== 'done' && d.crit), level = levelNow.value, shut = new Set<string>();
   for (const d of open) { const v = g.items.find((c) => c.id === d.crit)?.v; if (v != null && v >= MET && v > (d.was ?? 100)) { shut.add(d.id); await saveDrill({ ...d, status: 'done', met: v, aid: t.id }); } }

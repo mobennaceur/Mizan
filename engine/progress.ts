@@ -121,8 +121,8 @@ export function byPiece(recs: TakeRec[]): PieceLine[] {
 }
 
 /* ---------- practice log ---------- */
-export type SessionKind = 'tuner' | 'metro' | 'rhythm' | 'play' | 'train' | 'drill' | 'maqam' | 'take' | 'coach';
-export const SESSION_AR: Record<SessionKind, string> = { tuner: 'دوزان', metro: 'مترونوم', rhythm: 'إيقاع', play: 'عزف مع المقطوعة', train: 'تكرار مقطع', maqam: 'تدريب مقام', drill: 'تمرين', take: 'تحليل تسجيل', coach: 'حديث مع المدرب' };
+export type SessionKind = 'tuner' | 'metro' | 'rhythm' | 'play' | 'train' | 'drill' | 'maqam' | 'take' | 'coach' | 'ear';
+export const SESSION_AR: Record<SessionKind, string> = { tuner: 'دوزان', metro: 'مترونوم', rhythm: 'إيقاع', play: 'عزف مع المقطوعة', train: 'تكرار مقطع', maqam: 'تدريب مقام', drill: 'تمرين', take: 'تحليل تسجيل', coach: 'حديث مع المدرب', ear: 'تدريب الأذن' };
 export interface Session { id: string; ts: number; sec: number; kind: SessionKind; label: string; pid?: string | null; bpm?: number | null; ref?: string | null; upd?: number }
 const dayOf = (ts: number) => { const d = new Date(ts); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 export function practice(ss: Session[], now = Date.now()) {

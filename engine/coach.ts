@@ -1,7 +1,7 @@
 /* The coach: how a player stands on both sides, the hands and the music; of which kind his mistakes are; whether he is getting better or worse; and which unit of the curriculum he should work on next.
    Everything is worked out from the films that he gave, from the answers of his ear and from his exercises. Where there is too little to judge by it says so, and nothing is called strong that is not. */
 import { type CritId, type Ear, type Grade, RULES, gradeOf } from './criteria.ts';
-import { type FieldId, type Unit, FIELDS, UNITS, fieldOf, unitById, unitsOf } from './course.ts';
+import { type FieldId, type Unit, FIELDS, START, UNITS, fieldOf, unitById, unitsOf } from './course.ts';
 import { mean, median, std } from './dsp.ts';
 import type { Drill } from './drills.ts';
 import { type Place, placeOf } from './errors.ts';
@@ -95,6 +95,13 @@ export function profileOf(o: { /** the films that count */ takes: TakeRec[]; /**
   const side = (k: 'tech' | 'music'): Side => { const L = skills.filter((s) => s.side === k && s.v != null), w = L.reduce((a, s) => a + s.w, 0), v = w ? Math.round(L.reduce((a, s) => a + s.w * s.v!, 0) / w) : null, S = T.flatMap((t) => { let w2 = 0, x = 0; for (const s of SKILLS8) { if (s.side !== k || s.id === 'ear' || (s.c.some((c) => CHANGED.includes(c)) && !alike(t, last))) continue; const q = ofFilm(t, s); if (q == null) continue; w2 += s.w; x += s.w * q; } return w2 ? [{ ts: t.ts, v: x / w2, pid: t.pid, load: t.mk?.load }] : []; }); return { v, word: v == null ? '' : wordOf(v), ch: change(S) }; };
   const known = skills.filter((s) => s.v != null); return { from, n: T.length, skills, tech: side('tech'), music: side('music'), strong: known.filter((s) => s.v! >= STRONG).sort((a, b) => b.v! - a.v!).slice(0, 3), weak: known.filter((s) => s.v! < WEAK).sort((a, b) => (WEAK - b.v!) * b.w - (WEAK - a.v!) * a.w), unknown: skills.filter((s) => s.v == null) };
 }
+
+/* ---------- the first test ---------- */
+export interface PartOf { ar: string; /** notes that were played, and those that came as written, in time and in their place */ n: number; good: number; /** he got that far */ on: boolean; /** it is carried */ ok: boolean }
+/** Each part of the first test as it was played. */
+export function startParts(t: Pick<TakeRec, 'n'>): PartOf[] { return START.map((s) => { const R = t.n.filter((r) => r[0] >= s.bars[0] && r[0] <= s.bars[1]), P = R.filter((r) => !(r[8] & 16)), good = P.filter((r) => !(r[8] & 3) && r[2] < 2 && (r[3] ?? 0) < 2).length, on = P.length >= 0.75 * R.length; return { ar: s.ar, n: P.length, good, on, ok: on && good >= 0.8 * P.length }; }); }
+/** Where to begin, by what was carried without a gap from the first part on. It is a proposal: the player decides. */
+export function startLevel(P: PartOf[]): { id: 'new' | 'mid' | 'adv'; ar: string; why: string } { let k = 0; while (k < P.length && P[k].ok) k++; const id = k >= 5 ? 'adv' : k >= 3 ? 'mid' : 'new', miss = P[k]; return { id, ar: { new: 'مبتدئ', mid: 'متوسط', adv: 'متقدم' }[id], why: miss ? (miss.on ? '«' + miss.ar + '»: ' + miss.good + ' من ' + miss.n + ' كما ينبغي. المطلوب أربع من كل خمس.' : 'توقفت قبل «' + miss.ar + '».') : 'عزفت الأجزاء الخمسة كما ينبغي.' }; }
 
 /* ---------- the way through the curriculum ---------- */
 export type UnitState = 'done' | 'open' | 'skip' | 'new';
