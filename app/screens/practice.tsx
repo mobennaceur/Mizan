@@ -16,7 +16,7 @@ import { kitFor, playRhythm, playing, stopRhythm } from './rhythms.tsx';
 import { go, route } from '../nav.ts';
 import { type Iqa, type Region, LIBRARY, REGIONS, baseId, findRhythms, fromQuarterBpm, meets, meterAt, plain, rhythmById, widthOf, widthsOf } from '../../engine/iqa.ts';
 import { FEELS, type Feel, type Suits, band, suggest, suits } from '../../engine/suits.ts';
-import { DRESS, type Dress } from '../../engine/drummer.ts';
+import { DressSeg } from '../ui/band.tsx';
 import { OUDS, type OudId } from '../../engine/oud.ts';
 import type { Manner } from '../../engine/voice.ts';
 import { type Phrase, phrases } from '../../engine/phrases.ts';
@@ -84,7 +84,6 @@ const face = (r: Iqa, before = '') => <span class="ryt"><span>{before}<bdi dir="
 /** The time signature a rhythm is played in: the same strokes in shorter or longer notes. */
 export function WidthSeg({ r, on }: { r: Iqa; on: (id: string) => void }) { const b = rhythmById(baseId(r.id)) || r, W = widthsOf(b); return W.length < 2 ? null : <div><p class="small dimt" style={{ marginBottom: '6px' }}>ميزان الإيقاع: ضرباته نفسها أسرع أو أوسع</p><Seg label="ميزان الإيقاع" value={String(widthOf(r.id))} options={W.map((k) => ({ id: String(k), ar: <bdi dir="ltr">{meterAt(b.meter, k).join('/')}</bdi> }))} onChange={(k) => on(b.id + (k === '1' ? '' : '@' + k))} /></div>; }
 /** How much the drummer adds to the written strokes. */
-export const DressSeg = () => { const d = DRESS.find((x) => x.id === settings.value.dress) || DRESS[1]; return <div><p class="small dimt" style={{ marginBottom: '6px' }}>كيف يعزف الطبّال؟</p><Seg label="عزف الطبّال" value={String(d.id)} options={DRESS.map((x) => ({ id: String(x.id), ar: x.ar }))} onChange={(v) => setSettings({ dress: +v as Dress })} /><p class="small dimt" style={{ marginTop: '6px' }}>{d.sub}.</p></div>; };
 /** The character of the piece as the player hears it. A sheet without a tempo does not tell it, and the rhythm depends on it. */
 export const FeelSeg = ({ p }: { p: PieceRec }) => <div><p class="small dimt" style={{ marginBottom: '6px' }}>ما طابعها عندك؟ به يتغيّر المقترح.</p><Seg label="طابع المقطوعة" value={p.feel || 'no'} options={[...FEELS, { id: 'no' as Feel | 'no', ar: unsaid(p) ? 'لا أعرف' : 'حسب سرعتها' }]} onChange={(v) => editPiece(p.id, { feel: v === 'no' ? null : v })} /></div>;
 /** The rhythm of a piece: which one, in which time signature, and whether the two meters meet. */

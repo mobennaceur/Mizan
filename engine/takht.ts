@@ -93,7 +93,7 @@ export function chatter(F: Frame): Hit[] { const { N, S, v, sec, ub } = F, out: 
 /** A shaken gourd: every eighth, and the sixteenths between when there is time for them. */
 export function gourd(F: Frame): Hit[] { const { N, v, sec, ub } = F, out: Hit[] = []; for (let i = 0; i < N; i++) { const on = i % 2 === 0; if (on ? sec * 2 < 0.09 : sec < 0.085 || v === 1) continue; out.push({ i, s: 'x', v: (i % ub === 0 ? 0.5 : on ? 0.66 : 0.3) * (i >= F.from ? 1 + 0.4 * F.rise(i) : 1) }); } return out; }
 
-/** Fills of the first drum, by the number of parts they take. Every one of them leads to a strong first beat. The bare variations take the first ones of a row. */
-export const TURNS: Record<number, string[]> = { 2: ['Tk', 'tk', 'TT'], 3: ['T.k', 'Tkt', 'tkT'], 4: ['T.tk', 'TkTk', 'tkTk', 'T.TT', 'TkTT'], 6: ['T..Tkt', 'T.tkTk', 'TkTkTk', 'TktTkt', 'T.T.TT'], 8: ['T...tkTk', 'T.tkT.tk', 'T..T..Tk', 'TkTkTkTk', 'D.TkD.Tk', 'TktTktTk', 'tktkTkTT', 'T.qkT.qq'], 12: ['T.tkT.tkTkTk', 'T..T..T..Tkt', 'TktTktTktTkT', 'D.TkD.TkTkTT'] };
+/** Fills of the first drum, by the number of parts they take. Every one of them leads to a strong first beat. The bare variations take the first three of a row, which only turn the corner; whoever asks for a fill gets one of the others. */
+export const TURNS: Record<number, string[]> = { 2: ['Tk', 'tk', 'TT'], 3: ['T.k', 'Tkt', 'tkT', 'TkT'], 4: ['T.tk', 'tkTk', 'T.TT', 'TkTk', 'TkTT', 'qkTk'], 6: ['T..Tkt', 'T.tkTk', 'T.T.TT', 'TkTkTk', 'TktTkt', 'TktkTT', 'qkTkTT'], 8: ['T...tkTk', 'T.tkT.tk', 'T..T..Tk', 'TkTkTkTk', 'DkTkDkTk', 'TktTktTk', 'tktkTkTT', 'T.qkT.qq', 'TktkTTkk', 'qktkTkTT'], 12: ['T.tkT.tkTkTk', 'T..T..T..Tkt', 'D.TkD.TkT.tk', 'TktTktTktTkT', 'DkTkDkTkTkTT', 'TktkTktkTkTT'] };
 /** After the stop: the hand that brings the rhythm back, on the last parts of the cycle. */
 export const BACK: Record<number, string[]> = { 2: ['Tk'], 3: ['Ttk'], 4: ['T.tk', 'tkTk', '.TTk'], 6: ['T.tkTk', '...Tkt'] };

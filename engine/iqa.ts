@@ -129,8 +129,9 @@ export const LIBRARY: Iqa[] = [
   R('ma_dakka', 'دقة مراكشية', 'morocco', [12, 8], 24, 'T.tT.DT.tT.D', [80, 190, 116], 'draft', 'تعاريج وقراقب وكفوف مراكش، تبدأ بطيئة ثم تتسارع', { genre: 'دقة', beat: 72, kit: ['taarija', 'bendir', 'krakeb', 'claps'], lead: 'taarija', parts: { bendir: 'D.....D.....', krakeb: 'o.xo.xo.xo.x', claps: '...X.....X..' } }),
 ];
 
-/* the big goblet drum stands beside the first one in the rhythms of the East, and a shaken gourd in the light ones of the song and the dance */
-for (const r of LIBRARY) if (r.lead === 'darbuka' && (r.region === 'mashriq' || r.region === 'muwashshah') && !r.kit.includes('dohola')) r.kit.push('dohola');
+/* the big goblet drum stands beside the first one in the rhythms of the East, and a shaken gourd in the light ones of the song and the dance. Where the riqq leads a muwashshah the goblet drums play under it, as in the ensembles that sing them */
+for (const r of LIBRARY) if ((r.lead === 'darbuka' && r.region === 'mashriq') || r.region === 'muwashshah') for (const i of ['darbuka', 'dohola'] as InstId[]) if (!r.kit.includes(i)) r.kit.push(i);
+for (const id of ['ayyub', 'chiftetelli', 'nawari', 'sudasi', 'chobi', 'khaliji']) { const k = LIBRARY.find((r) => r.id === id)!.kit; if (!k.includes('riqq')) k.push('riqq'); }
 for (const id of ['maqsum', 'malfuf', 'laff', 'fallahi', 'karachi', 'bambi', 'fox']) LIBRARY.find((r) => r.id === id)!.kit.push('shaker');
 
 /* ---------- lookups ---------- */
@@ -237,7 +238,7 @@ export function patternFromHits(hits: HeardHit[], cycleSec: number, slots: numbe
     const row = (rows[Math.floor(k / slots)] ||= Array.from({ length: slots }, () => ({ D: 0, T: 0, f: 0, lv: 0 })))[k % slots]; if (h.low) row.D = 1; else row.T = 1; row.f = Math.max(row.f, w); row.lv = Math.max(row.lv, h.level);
     if (n > 0 && ok) { const m = Math.min(1, w); t0 = h.t - e * g * (1 - 0.4 * m); k0 = k; g = Math.max(g0 * 0.75, Math.min(g0 * 1.33, g * (1 + (0.15 * m * e) / n))); }
   }
-  const R = rows.filter(Boolean), cycles = Math.max(1, R.length), votes = Array.from({ length: slots }, (_, i) => R.reduce((a, r) => ({ D: a.D + r[i].D, T: a.T + (r[i].D ? 0 : r[i].T), f: a.f + r[i].f, lv: a.lv + r[i].lv }), { D: 0, T: 0, f: 0, lv: 0 })), come = votes.map((v) => v.D + v.T >= Math.max(cycles > 2 ? 2 : 1, cycles * 0.5)), dB = votes.map((v) => 20 * Math.log10(v.f / Math.max(1, v.D + v.T) + 1e-3)), high = (i: number) => come[i] && votes[i].T > votes[i].D;
+  const R = rows.filter(Boolean), cycles = Math.max(1, R.length), votes = Array.from({ length: slots }, (_, i) => R.reduce((a, r) => ({ D: a.D + r[i].D, T: a.T + (r[i].D ? 0 : r[i].T), f: a.f + r[i].f, lv: a.lv + r[i].lv }), { D: 0, T: 0, f: 0, lv: 0 })), come = votes.map((v) => v.D + v.T >= Math.max(cycles > 2 ? 2 : 1, cycles * 0.5)), usual = votes.map((_, i) => { const w = R.map((r) => r[i]).filter((x) => x.D || x.T).map((x) => x.f).sort((a, b) => a - b); return w.length ? (w[(w.length - 1) >> 1] + w[w.length >> 1]) / 2 : 0; }), dB = usual.map((f) => 20 * Math.log10(f + 1e-3)), high = (i: number) => come[i] && votes[i].T > votes[i].D;
   // the widest step between strong and light, if there is one
   const S = dB.filter((_, i) => high(i)).sort((a, b) => b - a); let cut = S.length ? S[0] - 14 : -99, wide = 2; for (let i = 0; i + 1 < S.length; i++) if (S[0] - S[i] < 7 && S[0] - S[i + 1] > 4.5 && S[i] - S[i + 1] > wide) { wide = S[i] - S[i + 1]; cut = (S[i] + S[i + 1]) / 2; }
   const base = votes.map((v, i) => (!come[i] ? '.' : !high(i) ? 'D' : dB[i] < cut ? '.' : v.lv / (v.D + v.T) < 0.35 ? 'K' : 'T')).join('');

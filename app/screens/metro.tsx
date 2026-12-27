@@ -3,7 +3,7 @@ import { Btn, Empty, Find, Head, Icon, Row, Sec, Seg, Slider, Stepper, Tap, Togg
 import { Face, Strip } from '../ui/views.tsx';
 import { logSession, rhythms, setSettings, settings } from '../store.ts';
 import { bandOf, setTempo, tempoOf } from '../tempo.ts';
-import { DressSeg } from './practice.tsx';
+import { DressSeg } from '../ui/band.tsx';
 import { type Iqa, type Region, LIBRARY, REGIONS, beatName, findRhythms, rhythmById } from '../../engine/iqa.ts';
 import { alone, tuneTo } from '../../engine/beatdrum.ts';
 import { bg, metro, playTrack, stopTrack, toggleTrack } from '../audio/metro.ts';
