@@ -40,7 +40,7 @@ const GO_AR: Record<string, [string, string]> = { loop: ['درّبني', 'loop']
 export const Todos = ({ L }: { L: Todo[] }) => <ol class="todo">{L.map((x) => <li><span>{x.text}</span>{x.go && <Btn small icon={GO_AR[x.go.to][1]} onClick={() => doIt(x.go!)}>{GO_AR[x.go.to][0]}</Btn>}</li>)}</ol>;
 export const Points = ({ L, kind }: { L: string[]; kind: 'good' | 'weak' }) => <ul class={'plus ' + kind}>{L.map((x) => <li><Icon n={kind === 'good' ? 'check' : 'warn'} s={18} /><span>{x}</span></li>)}</ul>;
 /** A total in a word. Nothing is called mastered while something serious was found in it. */
-export const verdict = (v: number, F: { sev: number }[] = []) => (v >= 95 && !F.some((f) => f.sev >= 3) ? 'متقن' : v >= 85 ? 'جيد جداً' : v >= 70 ? 'جيد، وفيه ما يُصلح' : v >= 50 ? 'يحتاج إلى تثبيت' : 'ابدأه أبطأ');
+export const verdict = (v: number, F: { sev: number }[] = []) => (v >= 95 && !F.some((f) => f.sev >= 3) ? 'متقن' : v >= 88 ? 'جيد جداً' : v >= 80 ? 'جيد، وفيه ما يُصلح' : v >= 65 ? 'مقبول، وفيه ما يُصلح' : v >= 45 ? 'يحتاج إلى تثبيت' : 'ابدأه أبطأ');
 
 export function Report() {
   const t = takes.value.find((x) => x.id === route.value.id) || null, D = useTake(t), rec = pieceById(t?.pid), src = sources.value.find((s) => s.id === rec?.src), maps: PageMap[] = Array.isArray(rec?.map) ? rec!.map : [], [sel, setSel] = useState<Spot | null>(null), [pass, setPass] = useState('all'), [page, setPage] = useState(0), [zoom, setZoom] = useState(1), [all, setAll] = useState(false), [busy, setBusy] = useState(false), [live, setLive] = useState(''), [pv0, setPv] = useState<'sheet' | 'notes' | null>(null), [mode, setMode] = useState<'marks' | 'film'>('marks'), [from, setFrom] = useState<number | null>(null), [asIs, setAsIs] = useState('');
