@@ -2,6 +2,7 @@
    1. Finds the staves and lays each one straight. 2. The network (readnet.ts) names the signs. 3. The signs are put together: pitch from the height, length from
    the kind of the note, and every bar has to add up to the meter. Where two readings are possible, the one that makes the bars add up is taken.
    Bars that do not add up, or hold a sign the network was unsure of, are named so that the player can look at them. */
+import { reach } from './hairpin.ts';
 import { type Acc, CLEFS, type Clef, type Measure, type Meter, SIGNS, type ScoreNote, type Step, barTicksOf, parse, toText, upbeats } from './score.ts';
 import { groupTriplets, newMeasure } from './import/build.ts';
 import { flowOf, playOrder } from './order.ts';
@@ -15,8 +16,8 @@ import { ATT, NH, NS, type Net, OBJ, type Obj, TOP, WORD, type WordKind, look } 
 
 export interface Page { gray: Uint8Array; w: number; h: number }
 /** One sign on a staff. x in dots of the page, pos in half spaces above the lowest line, u in spaces from the start of the strip. */
-export interface Sign { o: Obj; p: number; u: number; x: number; y: number; pos: number; a: Float32Array }
-export interface StaffSigns { page: number; k: number; st: Staff; signs: Sign[]; /** words of return over and under it */ hits: Hit[] }
+export interface Sign { o: Obj; p: number; u: number; x: number; y: number; pos: number; a: Float32Array; /** a hairpin: where its lines begin and end along the staff, in spaces, and how plain they are */ ends?: [number, number, number] }
+export interface StaffSigns { page: number; k: number; st: Staff; signs: Sign[]; /** words of return over and under it */ hits: Hit[]; /** the rest of a hairpin that began on the line above */ goes?: { k: 'cr' | 'de'; ends: [number, number] } }
 const AT = new Map<string, [number, number]>(); { let q = 0; for (const [n, c] of ATT) { AT.set(n, [q, c]); q += c; } }
 /** Chances of the kinds of one property. */
 export function kinds(a: Float32Array, n: string): number[] { const [q, c] = AT.get(n)!, v = Array.from(a.subarray(q, q + c)), m = Math.max(...v), e = v.map((x) => Math.exp(x - m)), s = e.reduce((x, y) => x + y, 0); return e.map((x) => x / s); }
@@ -59,18 +60,27 @@ function isTab(b: Uint8Array, w: number, h: number, st: Bent): boolean {
   const own = [...N.subarray(1, 6)].map((v) => v / Math.max(1, n)).sort((x, y) => x - y)[2]; return Math.max(N[0], N[6]) / Math.max(1, n) > Math.max(0.4, 0.75 * own);
 }
 
+/** Two hairpins cannot open in one place: of those the network names there, the one stays whose lines are plainer. Gives back a way to look for the rest of one that went over the end of the line above. */
+function hairs(I: Float32Array, W: number, signs: Sign[]) {
+  const kind = (z: Sign) => { if (z.o !== 'w' || z.p < 0.15) return ''; const a = kinds(z.a, 'w'), k = MARKS[best(a) - NWORD]; return k === 'cr' || k === 'de' ? k : ''; }, H = signs.filter(kind), sure = (z: Sign) => z.p * Math.max(...kinds(z.a, 'w')), at = (z: Sign) => (TOP + 4 - z.pos / 2) * NS;
+  for (const z of H) { const x = z.u * NS, y = at(z), q = reach(I, W, NH, NS, [x - 1.4 * NS, x + 0.8 * NS], [y - 0.9 * NS, y + 0.9 * NS], kind(z) === 'cr'); if (q) z.ends = [q.from / NS, q.to / NS, q.fit]; }
+  const worth = (z: Sign) => sure(z) * (0.3 + Math.min(1, (z.ends?.[2] || 0) / 12)); H.sort((a, b) => worth(b) - worth(a)).forEach((z, i) => { if (H.slice(0, i).some((q) => signs.includes(q) && Math.abs(q.u - z.u) < 1.6 && Math.abs(q.pos - z.pos) < 5)) signs.splice(signs.indexOf(z), 1); });
+  return (k: 'cr' | 'de', under: boolean): [number, number] | null => { const n = signs.find((z) => z.o === 'n' && z.p > 0.5)?.u; if (n === undefined) return null; const q = reach(I, W, NH, NS, [(n - 3.6) * NS, (n + 0.2) * NS], under ? [(TOP + 4.8) * NS, NH - 6] : [6, (TOP - 0.8) * NS], k === 'cr', true); return q && [q.from / NS, q.to / NS]; };
+}
 export interface Found { staffs: StaffSigns[]; shear: number; all: Staff[]; ink: Uint8Array }
 /** Steps 1 and 2 for one page. */
 export function findSigns(net: Net, pg: Page, page = 0, onStaff?: (i: number, n: number) => void): Found {
   const { w, h } = pg, raw = inkOf(pg.gray, w, h), shear = findShear(raw, w, h), all = findStaves(raw, w, h, shear, (q) => isTab(raw, w, h, q)), out: StaffSigns[] = [];
   // the empty height between one staff and the next, in spaces. Staves beside each other are not over each other
   const gapTo = (k: number, d: 1 | -1) => { const a = all[k]; let g = 99; all.forEach((z, j) => { if (j === k || Math.min(z.x1, a.x1) - Math.max(z.x0, a.x0) < 4 * a.s) return; const y = d > 0 ? z.ys[0] - a.ys[4] : a.ys[0] - z.ys[4]; if (y > 0) g = Math.min(g, y / a.s); }); return g; };
-  all.forEach((st, k) => { onStaff?.(k, all.length); const S = strip(pg, raw, st), r = look(net, normal(S.g, S.w, NH), S.w), signs: Sign[] = [], n = OBJ.length, f = st.s / NS;
+  const pens: ReturnType<typeof hairs>[] = []; all.forEach((st, k) => { onStaff?.(k, all.length); const S = strip(pg, raw, st), I = normal(S.g, S.w, NH), r = look(net, I, S.w), signs: Sign[] = [], n = OBJ.length, f = st.s / NS;
     for (let c = 0; c < n; c++) { const thr = c === 2 ? 0.1 : c === 0 ? 0.22 : c === 7 ? 0.15 : 0.3; for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) { const i = y * r.w + x, v = r.obj[i * n + c]; if (v < thr) continue; let top = true; const e = c === 0 ? 1 : 2; for (let dy = -e; dy <= e && top; dy++) for (let dx = -e; dx <= e; dx++) { if (!dy && !dx) continue; const Y = y + dy, X = x + dx; if (Y < 0 || X < 0 || Y >= r.h || X >= r.w) continue; const q = r.obj[(Y * r.w + X) * n + c]; if (q > v || (q === v && (dy < 0 || (!dy && dx < 0)))) { top = false; break; } } if (!top) continue; const [ox, oy] = c === 0 ? r.off(i) : [0, 0], cx = (x + 0.5 + Math.max(-1, Math.min(1, ox))) * 2, cy = (y + 0.5 + Math.max(-1, Math.min(1, oy))) * 2, px = S.x0 + cx * f; signs.push({ o: OBJ[c], p: v, u: cx / NS, x: px, y: S.at(px) + (cy / NS - TOP) * S.sp(px), pos: (TOP + 4 - cy / NS) * 2, a: r.att(i) }); } }
+    pens.push(hairs(I, S.w, signs));
     const hits = net.words ? wordsOn(net.words, pg, { x0: S.x0, s: st.s, w: S.w / NS, at: S.at, sp: S.sp, over: gapTo(k, -1), under: gapTo(k, 1) }, k, normal, signs.flatMap((z) => { const q = z.o === 'w' ? best(kinds(z.a, 'w')) : -1; return q >= 0 && q < 12 && q !== 5 && q !== 6 ? [{ u: z.u, v: (z.pos - 8) / 2 }] : []; })) : [];
     // letters of loudness and ornaments that the first look names surely are no letters of a word
     const loud = signs.filter((z) => { if (z.o !== 'w') return false; const a = kinds(z.a, 'w'), i = best(a); return i >= NWORD && !['st', 'ac', 'te', 'ma', 'fe'].includes(MARKS[i - NWORD]) && z.p * a[i] > 0.45; });
     out.push({ page, k, st, signs: signs.sort((q, z) => q.u - z.u), hits: hits.filter((h) => !loud.some((z) => z.u > h.u0 - 0.3 && z.u < h.u1 && Math.abs((z.pos - 8) / 2 - h.v) < h.h / 2 + 0.3)) }); });
+  out.forEach((q, i) => { const wide = (q.st.x1 - q.st.x0) / q.st.s + 2.5, z = q.signs.filter((s) => s.ends && s.ends[1] > wide - 1.8).pop(), k = z && MARKS[best(kinds(z.a, 'w')) - NWORD] as 'cr', e = k && out[i + 1] && pens[i + 1](k, z!.pos < 4); if (e) out[i + 1].goes = { k: k!, ends: e }; });
   const L = out.map((q) => ({ x0: q.st.x0 - 2.5 * q.st.s, s: q.st.s, top: q.st.ys[0], low: q.st.ys[4], hits: q.hits })); shareWords(L); L.forEach((q, i) => { out[i].hits = q.hits.sort((a, b) => a.u0 - b.u0); });
   return { staffs: out, shear, all, ink: raw };
 }
@@ -86,7 +96,7 @@ const K_ALL: Clef[] = ['G', 'F', 'C', 'G8'], LN = (p: number) => Math.log(Math.m
 const NWORD = 12, ENDS = [5, 6];
 /** Signs that belong to one note, in the order the network names them after the words: marks, ornaments, loudness, and the opening of a hairpin. */
 const MARKS = ['st', 'ac', 'te', 'ma', 'tr', 'mo', 'im', 'tu', 'fe', 'tm', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'sf', 'fp', 'cr', 'de'];
-interface Mk { k: string; u: number; p: number }
+interface Mk { k: string; u: number; p: number; ends?: [number, number, number] }
 /** The note a sign stands with: marks and ornaments over its head, a loudness under it, a hairpin from its left end on. */
 function owner<T extends { u: number }>(q: Mk, L: T[]): T | null { const hair = q.k === 'cr' || q.k === 'de', d = SIGNS[q.k] === 'dyn', x = hair ? q.u - 0.6 : q.u, lo = hair ? -1.3 : d ? -1.9 : -1.15, hi = hair ? 7 : d ? 1.9 : 1.15; let b: T | null = null, bd = 1e9; for (const e of L) { const v = e.u - x; if (v < lo || v > hi) continue; const c = Math.abs(v); if (c < bd) { bd = c; b = e; } } return b; }
 /** Gives the words of return to their bars: a word at the end of a bar to the one that ends nearest to its own end, a sign at the start to the one that begins there. */
@@ -202,7 +212,7 @@ export function readScore(net: Net, pages: Page[], o: { title?: string; onP?: (p
     c.cuts.forEach((x, k) => { if (!x.s || !partEnd(x.s)) return; const before = [...line].reverse().find((b) => b.to < x.u + 0.5), after = line.find((b) => b.from > x.u - 0.5), look = (side: 1 | -1) => dotsBeside(F[q.page].ink, pages[q.page].w, pages[q.page].h, q.st as Bent, x.s!.x, side), kd = kindOf(x.s); if (kd !== 'rs' && after && k + 1 < c.cuts.length && look(1)) after.rs = true; if (kd !== 're' && before && look(-1)) before.re = true; });
     // a repeat sign that opens right after a bar line belongs to the bar that follows
     c.cuts.forEach((x, k) => { if (kindOf(x.s) === 'rs') { const f = line.find((b) => b.to > x.u + 0.5 && b.from >= x.u - 0.01) || line.find((b) => b.to > x.u + 0.5); if (f) f.rs = true; void k; } }); if (changed && line[0]) line[0].meterChange = true;
-    if (line.length) q.signs.forEach((s) => { const own = () => line.find((b) => s.u >= b.from - 0.3 && s.u < b.to - 0.1); if (s.o === 'w' && s.p > 0.4) { const a = kinds(s.a, 'w'), w = best(a); if (w >= NWORD && s.p * a[w] > (s.pos > 9 && SIGNS[MARKS[w - NWORD]] === 'dyn' ? 0.62 : 0.42)) own()?.marks.push({ k: MARKS[w - NWORD], u: s.u, p: s.p * a[w] }); } else if (s.o === 'n' && s.p > 0.5 && kinds(s.a, 'ng')[1] > 0.7) own()?.small.push({ u: s.u, pos: s.pos, s }); });
+    if (line.length) q.signs.forEach((s) => { const own = () => line.find((b) => s.u >= b.from - 0.3 && s.u < b.to - 0.1); if (s.o === 'w' && s.p > 0.4) { const a = kinds(s.a, 'w'), w = best(a); if (w >= NWORD && s.p * a[w] > (s.pos > 9 && (SIGNS[MARKS[w - NWORD]] === 'dyn' || SIGNS[MARKS[w - NWORD]] === 'hair') ? 0.62 : 0.42)) own()?.marks.push({ k: MARKS[w - NWORD], u: s.u, p: s.p * a[w], ends: s.ends }); } else if (s.o === 'n' && s.p > 0.5 && kinds(s.a, 'ng')[1] > 0.7) own()?.small.push({ u: s.u, pos: s.pos, s }); });
     if (line.length) q.signs.forEach((s) => { if (s.o !== 'w' || s.p <= 0.2) return; const a = kinds(s.a, 'w'), w = best(a), p = s.p * a[w]; if (ENDS.includes(w) && a[w] >= 0.55 && p > 0.25) nums.push({ s, q: p, n: w === ENDS[0] ? 1 : 2, i, b: line.reduce((x, y) => (Math.abs(y.from - s.u + 0.4) < Math.abs(x.from - s.u + 0.4) ? y : x)) }); }); bars.push(...line);
   });
   // brackets of endings that carry no number the network has seen: the one that closes with a repeat is the first, the one that follows a repeat the second
@@ -236,8 +246,17 @@ function slurs(L: Link[], unsure: (e: Link, tie: boolean) => void) {
   const ended = (k: number) => { for (let z = k + 1; z < L.length && z - k < FAR; z++) { if (L[z].i > 0.5) return true; if (L[z].o > 0.5) return false; } return false; };
   for (let k = 0; k + 1 < L.length; k++) if (!L[k].n.tie && L[k].o > 0.85 && L[k + 1].i < 0.1 && beside(k, k + 1) && !ended(k)) unsure(L[k], false);
 }
+/** Hairpins, given to their first note and to their last. One that begins behind a sign of loudness begins with the note of that sign; one that runs to the end of a line and goes on in the next is one hairpin. */
+function layPins(P: (Mk & { staff: number; own?: ScoreNote })[], row: { staff: number; u: number; n: ScoreNote }[], letters: typeof row, goes: (staff: number) => StaffSigns['goes']) {
+  const lines = [...new Set(row.map((x) => x.staff))].sort((a, b) => a - b), end = (n: ScoreNote | undefined) => { if (n && !n.hair) n.hair = 'eh'; };
+  for (const i of lines) { const L = row.filter((x) => x.staff === i), before = goes(i), on = lines[lines.indexOf(i) + 1], last = (r: number, a: number) => { let z = a; while (z + 1 < L.length && L[z + 1].u <= r - 0.2) z++; return z; };
+    const own = P.filter((x) => x.staff === i).sort((a, b) => a.u - b.u).flatMap((q) => { const [l, r] = q.ends || [q.u - 0.6, NaN]; if (before && before.k === q.k && l < before.ends[1] - 0.5 && l < L[0].u + 0.3) return []; // the rest of the one before
+      const sign = letters.filter((x) => x.staff === i && x.u < l + 0.3 && x.u > l - 2.9).pop(), a = L.findIndex((x) => x.n === (sign ? sign.n : q.own)); if (a < 0) return []; L[a].n.hair = q.k as 'cr'; return [{ k: q.k, a, r }]; });
+    for (const { k, a, r } of own) { if (Number.isNaN(r)) continue; let z = last(r, a); if (z === L.length - 1 && on !== undefined && goes(on)?.k === k) continue; const nx = own.find((x) => x.a > a); if (nx && z >= nx.a) { if (nx.a - 1 === a) continue; z = nx.a - 1; } end(L[z > a ? z : a + 1]?.n); }
+    if (before && lines.includes(i - 1)) end(L[last(before.ends[1], 0)].n); }
+}
 function compose(bars: Bar[], S: StaffSigns[], F: Found[], pages: Page[], o: { key: Record<string, Acc>; keyP: Record<string, number>; meter: Meter; title: string; tempo: TempoMark | null; page: number; /** the clef of most lines, how sure it is, and its sign on the first line */ clef: Clef; clefP: number; clefSign: Sign | null; askMeter: boolean; meterOr: Meter[]; meterSign: Sign | null; /** where it would stand: between the key and the first note */ meterGap: [number, number] }): PageReading | null {
-  const ms: Measure[] = [], doubts: Unsure[] = [], spots: { mi: number; ni: number; s: Sign | null; bar: Bar; f: number; pos: number }[] = [], still: { mi: number; ni: number; s: Sign; bar: Bar }[] = [], ends: Link[] = []; let open: { step: Step; oct: number; acc: Acc; n: ScoreNote; p: number } | null = null, notes = 0, order = 0;
+  const ms: Measure[] = [], doubts: Unsure[] = [], spots: { mi: number; ni: number; s: Sign | null; bar: Bar; f: number; pos: number }[] = [], still: { mi: number; ni: number; s: Sign; bar: Bar }[] = [], ends: Link[] = [], row: { staff: number; u: number; n: ScoreNote }[] = [], letters: typeof row = [], pins: (Mk & { staff: number; own?: ScoreNote })[] = []; let open: { step: Step; oct: number; acc: Acc; n: ScoreNote; p: number } | null = null, notes = 0, order = 0;
   const doubt = (d: Unsure) => { if (!doubts.some((x) => x.bar === d.bar && x.ni === d.ni && (d.ni !== undefined || x.kind === d.kind))) doubts.push(d); }, place = (b: Bar, s: { x: number; y: number }): [number, number, number] => { const g = S[b.staff].page; return [g, Math.round((1e4 * s.x) / pages[g].w) / 1e4, Math.round((1e4 * s.y) / pages[g].h) / 1e4]; };
   // a half-flat is told from a flat, or from the end of a slur, by little ink. What the rest of the sheet says helps: a sign that stands clearly before the same note elsewhere, or at the key, is believed sooner than one that stands alone
   const clear = new Set<string>(Object.entries(o.key).map(([l, a]) => l + a)); bars.forEach((b) => b.got.forEach(({ ev }) => { if (ev.kind !== 'n') return; const pa = kinds(ev.s.a, 'na'), i = best(pa); if (i && pa[i] >= 0.9) clear.add(LET[(((CLEF0[b.clef] + Math.round(ev.pos)) % 7) + 7) % 7] + ACC_OF[i]); })); const halves = [...clear].some((q) => /[A-G]-?1$/.test(q)), enough = (i: number, step: Step) => (!i ? (halves ? 0.96 : 0.85) : Math.abs(ACC_OF[i]) === 1 ? (clear.has(step + ACC_OF[i]) ? 0.6 : halves ? 0.72 : 0.9) : halves ? 0.7 : 0.65);
@@ -255,12 +274,14 @@ function compose(bars: Bar[], S: StaffSigns[], F: Found[], pages: Page[], o: { k
         // one question for a note: the first thing about it that is not sure
         const ask = (kind: Unsure['kind'], why: string, or: Fix[]) => doubt({ bar: mi, ni, kind, why, or, at: place(b, ev.s) }), other = pos + (ev.pos > pos ? 1 : -1), signs = pa.map((p, k) => ({ p, acc: k ? ACC_OF[k] : bare })).filter((q) => q.p > 0.02 && q.acc !== acc).sort((x, y) => y.p - x.p).filter((q, k, L) => L.findIndex((x) => x.acc === q.acc) === k);
         if (ev.p < 0.6) ask('note', 'هل هذه نوتة؟', [{ gone: true }]); else if (Math.abs(ev.pos - pos) > 0.36) ask('pitch', 'على الخط أم في الفراغ؟', [{ ...toneOf(other), acc: written ? acc : plain(other) }]); else if (pa[ai] < enough(ai, step) && signs.length) ask('acc', ai ? 'ما علامة التحويل هنا؟' : 'هل قبلها علامة تحويل؟', signs.slice(0, 3).map((q) => ({ acc: q.acc }))); else if ((ev.opts.find((q) => q.trip === opt.trip) || opt).lp - opt.lp > 2.5 && lens(ev, opt).length) ask('len', 'ما مدة هذه النوتة؟', lens(ev, opt)); });
-      b.marks.sort((x, y) => y.p - x.p).forEach((q) => { const e = owner(q, q.k === 'fe' ? at : at.filter((x) => x.n.kind === 'n')), w = SIGNS[q.k]; if (e && !(e.n as any)[w] && (e.n.kind === 'n' || q.k === 'fe')) (e.n as any)[w] = q.k; });
+      at.forEach((x) => { if (x.n.kind === 'n') row.push({ staff: b.staff, ...x }); });
+      b.marks.sort((x, y) => y.p - x.p).forEach((q) => { const e = owner(q, q.k === 'fe' ? at : at.filter((x) => x.n.kind === 'n')), w = SIGNS[q.k]; if (w === 'hair') { pins.push({ ...q, staff: b.staff, own: e?.n }); return; } if (w === 'dyn' && e) letters.push({ staff: b.staff, u: q.u, n: e.n }); if (e && !(e.n as any)[w] && (e.n.kind === 'n' || q.k === 'fe')) (e.n as any)[w] = q.k; });
       b.small.forEach((q) => { const e = at.filter((x) => x.n.kind === 'n' && x.u > q.u + 0.2 && x.u < q.u + 4.5)[0]; if (!e) return; const { step, oct } = toneOf(Math.round(q.pos)), pa = kinds(q.s.a, 'na'), ai = best(pa); (e.n.grace ||= []).length < 4 && e.n.grace!.push({ step, oct, acc: ai > 0 && pa[ai] > 0.5 ? ACC_OF[ai] : b.key[step] ?? 0 }); });
       // something plainly printed that found no place in the bar
       b.lost?.forEach(({ s, ev }) => { if (!ev || !ev.opts.length) { doubt({ bar: mi, kind: 'ink', why: 'في الصورة خط لم يدخل في هذه المازورة', at: place(b, s) }); return; } const p = Math.round(ev.pos), q = ev.opts.find((x) => !x.trip) || ev.opts[0]; doubt({ bar: mi, ni: at.filter((x) => x.u < ev.u).length, kind: 'ink', why: ev.kind === 'n' ? 'في الصورة نوتة لم تدخل في هذه المازورة. هل هي منها؟' : 'في الصورة سكتة لم تدخل في هذه المازورة. هل هي منها؟', or: [{ add: true, den: q.den, dots: Math.min(1, q.dots), ...(ev.kind === 'n' ? { kind: 'n' as const, ...toneOf(p), acc: plain(p) } : { kind: 'r' as const }) }], at: place(b, s) }); });
       groupTriplets(m.notes as any); m.notes.forEach((n: any) => { delete n.trip; }); }
     m.ticks = m.notes.reduce((a, n) => a + n.ticks, 0); if (!m.notes.length) return; ms.push(m); });
+  layPins(pins, row, letters, (i) => S[i].goes);
   if (!notes) return null; if (!ms.some((m) => m.fin || m.re)) ms[ms.length - 1].fin = true;
   slurs(ends, (e, tie) => doubt({ bar: e.mi, ni: e.ni, kind: 'link', why: 'رباط زمني أم قوس أداء؟', or: tie ? [{ link: 'slur' }, { link: 'none' }] : [{ link: 'tie' }, { link: 'slur' }], at: e.at }));
   const up = upbeats(ms); ms.forEach((m, i) => { const T = barTicksOf(m.meter); if (Math.abs(m.ticks - T) <= 1 || up.has(i)) return; doubt({ bar: i, kind: 'sum', why: m.ticks > T ? 'المازورة زائدة عن الميزان' : i ? 'المازورة ناقصة عن الميزان' : 'المازورة الأولى أقصر من الميزان. هل هي مدخل للمقطوعة؟' }); });

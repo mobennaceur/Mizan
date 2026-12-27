@@ -1,6 +1,7 @@
 /* The score model: text notation, parser, serializer, pitch maths and the order in which bars are played.
    The text notation is what is stored for every piece, whatever it was imported from. */
 
+import { loudness } from './loud.ts';
 import { legsOf, orderFrom } from './order.ts';
 export const TPQ = 48; // ticks per quarter note
 export type Step = 'C' | 'D' | 'E' | 'F' | 'G' | 'A' | 'B';
@@ -8,14 +9,14 @@ export type Step = 'C' | 'D' | 'E' | 'F' | 'G' | 'A' | 'B';
 export type Acc = -2 | -1 | 0 | 1 | 2;
 export type Meter = [number, number];
 
-export type Orn = 'tr' | 'mo' | 'im' | 'tu' | 'tm'; export type Mark = 'st' | 'ac' | 'te' | 'ma' | 'fe'; export type Dyn = 'pp' | 'p' | 'mp' | 'mf' | 'f' | 'ff' | 'sf' | 'fp' | 'cr' | 'de';
+export type Orn = 'tr' | 'mo' | 'im' | 'tu' | 'tm'; export type Mark = 'st' | 'ac' | 'te' | 'ma' | 'fe'; export type Dyn = 'pp' | 'p' | 'mp' | 'mf' | 'f' | 'ff' | 'sf' | 'fp'; export type Hair = 'cr' | 'de' | 'eh';
 export interface ScoreNote {
   kind: 'n' | 'r';
   step?: Step; oct?: number; acc?: Acc;
   ticks: number; den: number; dots: number;
   tie?: boolean; pick?: 'd' | 'u' | null; tup?: { id: number; pos: number } | null;
-  /** ornament: tr trill, mo mordent, im inverted mordent, tu turn, tm tremolo; mark: st staccato, ac accent, te tenuto, ma marcato, fe fermata; dyn: loudness or its change from this note on; slur: opens or closes a curve */
-  orn?: Orn; mark?: Mark; dyn?: Dyn; slur?: 'a' | 'z' | 'az'; grace?: { step: Step; acc: Acc; oct: number }[];
+  /** ornament: tr trill, mo mordent, im inverted mordent, tu turn, tm tremolo; mark: st staccato, ac accent, te tenuto, ma marcato, fe fermata; dyn: loudness from this note on; hair: cr and de begin a change of it here, eh ends one; slur: opens or closes a curve */
+  orn?: Orn; mark?: Mark; dyn?: Dyn; hair?: Hair; slur?: 'a' | 'z' | 'az'; grace?: { step: Step; acc: Acc; oct: number }[];
 }
 export interface Measure {
   notes: ScoreNote[]; ticks: number;
@@ -88,8 +89,8 @@ function parseForm(s: string, count: number): [number, number][] {
 }
 
 /** Signs a note can carry in the text, and where each one is kept. */
-export const SIGNS: Record<string, 'orn' | 'mark' | 'dyn'> = { tr: 'orn', mo: 'orn', im: 'orn', tu: 'orn', tm: 'orn', st: 'mark', ac: 'mark', te: 'mark', ma: 'mark', fe: 'mark', pp: 'dyn', p: 'dyn', mp: 'dyn', mf: 'dyn', f: 'dyn', ff: 'dyn', sf: 'dyn', fp: 'dyn', cr: 'dyn', de: 'dyn' };
-export const SIGN_AR: Record<string, string> = { tr: 'تريل', mo: 'موردان', im: 'موردان معكوس', tu: 'جروبيتو', tm: 'رش (تريمولو)', st: 'ستكاتو', ac: 'نبر', te: 'ممتدة', ma: 'نبر قوي', fe: 'كورونا', pp: 'خافت جداً', p: 'خافت', mp: 'خافت قليلاً', mf: 'متوسط القوة', f: 'قوي', ff: 'قوي جداً', sf: 'قوة مفاجئة', fp: 'قوي ثم خافت', cr: 'يقوى تدريجياً', de: 'يخفت تدريجياً' };
+export const SIGNS: Record<string, 'orn' | 'mark' | 'dyn' | 'hair'> = { tr: 'orn', mo: 'orn', im: 'orn', tu: 'orn', tm: 'orn', st: 'mark', ac: 'mark', te: 'mark', ma: 'mark', fe: 'mark', pp: 'dyn', p: 'dyn', mp: 'dyn', mf: 'dyn', f: 'dyn', ff: 'dyn', sf: 'dyn', fp: 'dyn', cr: 'hair', de: 'hair', eh: 'hair' };
+export const SIGN_AR: Record<string, string> = { tr: 'تريل', mo: 'موردان', im: 'موردان معكوس', tu: 'جروبيتو', tm: 'رش (تريمولو)', st: 'ستكاتو', ac: 'نبر', te: 'ممتدة', ma: 'نبر قوي', fe: 'كورونا', pp: 'خافت جداً', p: 'خافت', mp: 'خافت قليلاً', mf: 'متوسط القوة', f: 'قوي', ff: 'قوي جداً', sf: 'قوة مفاجئة', fp: 'قوي ثم خافت', cr: 'يقوى تدريجياً', de: 'يخفت تدريجياً', eh: 'نهاية التدرّج' };
 const okMeter = (n: number, d: number) => n > 0 && n <= 64 && [1, 2, 4, 8, 16].includes(d);
 
 /** Music for the oud is written an octave higher than it sounds, under the treble clef. Under the other two it is written as it sounds. */
@@ -299,7 +300,7 @@ function splitSegs(order: number[]): [number, number][] {
 
 /* ---------- writing the notation back ---------- */
 export function noteText(n: ScoreNote): string {
-  const signs = (n.orn ? '!' + n.orn : '') + (n.mark ? '!' + n.mark : '') + (n.dyn ? '!' + n.dyn : ''); if (n.kind === 'r') return 'r:' + n.den + '.'.repeat(n.dots) + (n.mark === 'fe' ? '!fe' : '');
+  const signs = (n.orn ? '!' + n.orn : '') + (n.mark ? '!' + n.mark : '') + (n.dyn ? '!' + n.dyn : '') + (n.hair ? '!' + n.hair : ''); if (n.kind === 'r') return 'r:' + n.den + '.'.repeat(n.dots) + (n.mark === 'fe' ? '!fe' : '');
   return (n.grace || []).map((g) => "'" + g.step + ACC_OUT[String(g.acc)] + g.oct + ' ').join('') + n.step! + ACC_OUT[String(n.acc)] + n.oct + ':' + n.den + '.'.repeat(n.dots) + (n.tie ? '~' : '') + (n.pick ? ';' + n.pick : '') + signs + (n.slur ? (n.slur === 'az' ? '><' : n.slur === 'a' ? '<' : '>') : '');
 }
 export function toText(p: Partial<Piece> & { measures: Measure[] }): string {
@@ -384,10 +385,10 @@ export function plan(piece: Piece, opt: PlanOpt = {}) {
 export function performance(piece: Piece, opt: PlanOpt = {}): Performance {
   const pl = plan(piece, opt);
   const evs: PerfEvent[] = [], barTicks: number[] = [], meters: Meter[] = [], holds: { at: number; wait: number }[] = [];
-  let tick = 0, loud = 1, slope = 0, arc = false, last = -1;
+  const L = loudness(piece.measures); let tick = 0, arc = false, last = -1;
   // a fermata adds one beat to a short note and two to a long one, so that what goes with the music comes in again on its beat
   const wait = (d: number, m: Meter) => { const b = m[1] === 8 && m[0] % 3 === 0 && m[0] > 3 ? 72 : m[1] >= 4 ? TPQ : (4 * TPQ) / m[1]; return b * Math.max(1, Math.min(2, Math.round(d / b))); }, hold = (at: number, d: number, m: Meter, e?: PerfEvent) => { if (opt.strict) return; const w = wait(d, m); holds.push({ at, wait: w }); if (e) e.hold = w; };
-  const G: Record<string, number> = { pp: 0.42, p: 0.6, mp: 0.78, mf: 0.95, f: 1.2, ff: 1.45 }, next = (n: ScoreNote, d: number) => { const i = STEP_IDX[n.step!] + 7 * n.oct! + d, step = (Object.keys(STEP_IDX) as Step[])[((i % 7) + 7) % 7], oct = Math.floor(i / 7); return noteFreq({ step, oct, acc: (piece.key[step] || 0) as Acc }, piece.transpose); };
+  const next = (n: ScoreNote, d: number) => { const i = STEP_IDX[n.step!] + 7 * n.oct! + d, step = (Object.keys(STEP_IDX) as Step[])[((i % 7) + 7) % 7], oct = Math.floor(i / 7); return noteFreq({ step, oct, acc: (piece.key[step] || 0) as Acc }, piece.transpose); };
   let prev: (PerfEvent & { tieNext?: boolean }) | null = null;
   pl.order.forEach((mi, bar) => {
     const m = piece.measures[mi];
@@ -404,8 +405,7 @@ export function performance(piece: Piece, opt: PlanOpt = {}): Performance {
         name: noteName(n), freq: noteFreq(n, piece.transpose), cents: writtenCents(n) + piece.transpose * 100,
         cont: [], tieNext: !!n.tie, pick: n.pick || null, pass: pl.pass[bar],
       };
-      if (n.dyn) { if (G[n.dyn]) { loud = G[n.dyn]; slope = 0; } else if (n.dyn === 'cr') slope = 0.035; else if (n.dyn === 'de') slope = -0.035; else if (n.dyn === 'fp') loud = G.p; } else if (slope) { loud = Math.max(0.4, Math.min(1.45, loud + slope)); }
-      const v = (n.dyn === 'sf' ? Math.max(1.5, loud * 1.4) : n.dyn === 'fp' ? 1.3 : loud) * (n.mark === 'ac' ? 1.3 : n.mark === 'ma' ? 1.45 : n.mark === 'te' ? 1.08 : 1); if (Math.abs(v - 1) > 0.01) ev.v = Math.min(1.7, v); if (n.mark) ev.mark = n.mark; if (n.orn) { ev.orn = n.orn; ev.up = next(n, 1); ev.down = next(n, -1); } if (n.grace) ev.grace = n.grace.map((g) => noteFreq(g, piece.transpose));
+      const loud = L[mi][ni], v = (n.dyn === 'sf' ? Math.max(1.5, loud * 1.4) : n.dyn === 'fp' ? 1.3 : loud) * (n.mark === 'ac' ? 1.3 : n.mark === 'ma' ? 1.45 : n.mark === 'te' ? 1.08 : 1); if (Math.abs(v - 1) > 0.01) ev.v = Math.min(1.7, v); if (n.mark) ev.mark = n.mark; if (n.orn) { ev.orn = n.orn; ev.up = next(n, 1); ev.down = next(n, -1); } if (n.grace) ev.grace = n.grace.map((g) => noteFreq(g, piece.transpose));
       if (arc && evs.length) ev.leg = true; if (n.slur) arc = n.slur !== 'z'; evs.push(ev); prev = ev; t += n.ticks; if (n.mark === 'fe' && !n.tie) hold(t, n.ticks, m.meter, ev);
     });
     tick += m.ticks || barTicksOf(m.meter);

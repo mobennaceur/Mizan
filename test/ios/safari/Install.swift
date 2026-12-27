@@ -27,10 +27,12 @@ final class Install: XCTestCase {
     let all = app.frame; var f: CGRect?; _ = within(seconds) { if let r = place(e), all.contains(CGPoint(x: r.midX, y: r.midY)) { f = r; return true }; return false }
     guard let r = f else { return false }; if (try? e.snapshot()) != nil && e.isHittable { e.tap() } else { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: r.midX, dy: r.midY)).tap() }; return true
   }
+  /// A field may stand under the keyboard that the one before it called up. A touch there would choose one of the words the keyboard offers, so the keyboard is put away first.
+  func uncover(_ app: XCUIApplication, _ e: XCUIElement) { let k = app.keyboards.firstMatch; guard k.exists, let r = place(e), r.midY > k.frame.minY - 56 else { return }; if let d = find(app, ["Done", "selected", "checkmark"], 3) { touch(app, d, 2) }; _ = within(5) { !k.exists }; rest(1) }
   /// Writes into a field. A simulated phone may take the keys of the Mac instead of showing its own keyboard, so it is the field that says whether the letters came.
   /// On a slow machine the field takes the touch some seconds later, and letters typed before that are an error of the test.
   func ready(_ app: XCUIApplication, _ e: XCUIElement) -> Bool { let k = "hasKeyboardFocus"; return app.keyboards.firstMatch.exists || (e.responds(to: NSSelectorFromString(k)) && (e.value(forKey: k) as? Bool) == true) }
-  func write(_ app: XCUIApplication, _ e: XCUIElement, _ text: String) -> Bool { for k in 0..<4 { guard touch(app, e) else { continue }; rest(1.5); guard within(k < 3 ? 15 : 2, { ready(app, e) }) else { continue }; app.typeText(text); rest(0.8); if let v = (try? e.snapshot())?.value as? String, !v.isEmpty { return true } }; return false }
+  func write(_ app: XCUIApplication, _ e: XCUIElement, _ text: String) -> Bool { for k in 0..<4 { uncover(app, e); guard touch(app, e) else { continue }; rest(1.5); guard within(k < 3 ? 15 : 2, { ready(app, e) }) else { continue }; app.typeText(text); rest(0.8); if let v = (try? e.snapshot())?.value as? String, !v.isEmpty { return true } }; return false }
   /// The words between « » in the steps on the page: what the person is told to look for.
   func quoted() -> [String] {
     let all = safari.webViews.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " "), r = try! NSRegularExpression(pattern: "«\\s*([^«»]+?)\\s*»")
