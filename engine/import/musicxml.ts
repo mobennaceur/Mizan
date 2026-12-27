@@ -1,7 +1,8 @@
 /* MusicXML (partwise) to the score model: one melodic voice, quarter tones, repeats and endings, ties, triplets, picking signs. */
 import { TPQ, type Acc, type Clef, type Dyn, type Mark, type Measure, type Meter, type Orn, type ScoreNote, type Step } from '../score.ts';
 import { kid, kids, parseXml, path, text, type XNode } from './xml.ts';
-import { type Flow, type ImportResult, type RawNote, groupTriplets, liftIfSounding, makePiece, newMeasure, playOrder, values } from './build.ts';
+import { type Flow, type ImportResult, type RawNote, groupTriplets, liftIfSounding, makePiece, newMeasure, playOrder, values, writeFlow } from './build.ts';
+import { askOf } from '../order.ts';
 
 const SHARPS: Step[] = ['F', 'C', 'G', 'D', 'A', 'E', 'B'];
 const HALF_FLAT = /quarter-flat|slash-flat|flat-up|arrow-up.*flat|koron/, HALF_SHARP = /quarter-sharp|slash-quarter-sharp|sharp-down|sori/;
@@ -62,7 +63,7 @@ export function importMusicXml(src: string, want?: string): ImportResult {
         if (snd) { if (snd.a.tempo) set(parseFloat(snd.a.tempo)); if (snd.a.dacapo) fl.dc = true; if (snd.a.dalsegno) fl.ds = true; if (snd.a.fine) fl.fine = true; if (snd.a.segno) fl.segno = true; if (snd.a.coda) fl.coda = true; if (snd.a.tocoda) fl.toCoda = true; }
         kids(x, 'direction-type').forEach((d) => {
           const w = kids(d, 'words').map((q) => q.t.trim()).filter(Boolean).join(' ');
-          if (w) { if (/^D\.?\s*C/i.test(w)) fl.dc = true; else if (/^D\.?\s*S/i.test(w)) fl.ds = true; else if (/^fine$/i.test(w)) fl.fine = true; else if (/to coda/i.test(w)) fl.toCoda = true; if (w.length < 40) m.annot.push(w); }
+          if (w) { Object.assign(fl, askOf(w)); if (w.length < 40) m.annot.push(w); }
           const dy = kid(d, 'dynamics'), wd = kid(d, 'wedge'), D = dy ? dy.c.map((q) => DYN[q.n]).find(Boolean) : wd?.a.type === 'crescendo' ? 'cr' : wd?.a.type === 'diminuendo' ? 'de' : /^cresc/i.test(w) ? 'cr' : /^(dim|decresc)/i.test(w) ? 'de' : undefined; if (D && (!text(x, 'staff') || text(x, 'staff') === voice.split('/')[0])) loud.push({ tick: pos + Math.round((parseFloat(text(x, 'offset') || '0') / div) * TPQ), dyn: D });
           if (kid(d, 'segno')) fl.segno = true; if (kid(d, 'coda')) fl.coda = true;
           const mt = kid(d, 'metronome'); if (mt && !(snd && snd.a.tempo)) { const u = DEN[text(mt, 'beat-unit')] || 4, pm = parseFloat(text(mt, 'per-minute')); if (pm) { const dot = kid(mt, 'beat-unit-dot') ? 1 : 0; if (!beat) beat = [u, dot]; set(pm * (4 / u) * (dot ? 1.5 : 1)); } }
@@ -87,7 +88,7 @@ export function importMusicXml(src: string, want?: string): ImportResult {
       else if (x.n === 'forward') pos += Math.round((parseFloat(text(x, 'duration')) / div) * TPQ);
       else if (x.n === 'barline') {
         const r = kid(x, 'repeat'), st = text(x, 'bar-style'), e = kid(x, 'ending');
-        if (r) { if (r.a.direction === 'forward') m.rs = true; else m.re = true; }
+        if (r) { if (r.a.direction === 'forward') m.rs = true; else { m.re = true; if (+(r.a.times || 2) > 2) fl.times = +r.a.times; } }
         else if (x.a.location !== 'left') { if (st === 'light-heavy') m.fin = true; else if (st === 'light-light') m.dbl = true; }
         if (e) { const n = (e.a.number || '1').split(/[,\s]+/).map(Number).filter(Boolean); n.forEach((q) => endings.add(q)); if (e.a.type === 'start') open = n; else open = null; }
       }
@@ -115,7 +116,7 @@ export function importMusicXml(src: string, want?: string): ImportResult {
   else if (!transposed && (!clef || clef === 'G') && liftIfSounding(ms)) notesOut.push('النغمات مكتوبة على طبقة الصوت، فرُفعت أوكتافًا لتُقرأ كنوطة العود.');
   if (chords) notesOut.push('أُخذت أعلى نغمة من كل تآلف.');
   if (odd) notesOut.push(odd + ' علامة تحويل خارج أرباع الصوت المدعومة قُرّبت.');
-  const segs = playOrder(ms, flow), title = text(kid(score, 'work'), 'work-title') || text(score, 'movement-title') || (kids(score, 'credit').map((c) => text(c, 'credit-words')).find(Boolean) ?? '');
+  writeFlow(ms, flow); const segs = playOrder(ms, flow), title = text(kid(score, 'work'), 'work-title') || text(score, 'movement-title') || (kids(score, 'credit').map((c) => text(c, 'credit-words')).find(Boolean) ?? '');
   const composer = kids(kid(score, 'identification'), 'creator').find((c) => c.a.type === 'composer')?.t.trim();
   return { piece: makePiece({ title: title || 'مقطوعة', composer, key, clef: clef || 'G', ...(beat && (beat[0] !== 4 || beat[1]) ? { beat } : {}), bpm: Math.round(bpm || 80), measures: ms, ...(segs ? { formSegs: segs, hasForm: true } : {}) }), info: { kind: 'musicxml', parts: info, part: pick.id, notes: notesOut } };
 }

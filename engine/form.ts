@@ -1,13 +1,17 @@
-/* The order of playing, worked out again from the repeat signs and the words that stand in the bars. */
-import type { Measure, Piece } from './score.ts';
-import { type Flow, playOrder } from './import/build.ts';
+/* The order of playing, worked out again after a change of the repeat signs or of the words that stand in the bars. */
+import { type Piece, parse } from './score.ts';
+import { askOf, flowOf, lacks, passesOf, playOrder } from './order.ts';
+export { RETURNS, flowOf } from './order.ts';
 
-/** The words of return as they are written over the bars. */
-export const RETURNS = ['Fine', 'D.C.', 'D.C. al Fine', 'D.C. al Coda', 'D.S.', 'D.S. al Fine', 'D.S. al Coda', 'Segno', 'To Coda', 'Coda'];
-/** What the words and the numbers of the endings ask for, bar by bar. A first ending goes on to its repeat sign, a second one is known by its first bar. */
-export function flowOf(ms: Measure[]): Flow[] {
-  const F: Flow[] = ms.map((m) => { const f: Flow = {}; for (const a of m.annot) { if (/^D\.?\s*C/i.test(a)) f.dc = true; else if (/^D\.?\s*S/i.test(a)) f.ds = true; else if (/^fine$/i.test(a)) f.fine = true; else if (/^to coda$/i.test(a)) f.toCoda = true; else if (/^coda$/i.test(a)) f.coda = true; else if (/^segno$/i.test(a)) f.segno = true; } return f; });
-  const no = (i: number) => +(ms[i]?.annot.map((a) => /^(\d)\.$/.exec(a)?.[1]).find(Boolean) || 0); ms.forEach((_, i) => { const n = no(i); if (!n) return; let j = i; while (n === 1 && j + 1 < ms.length && !ms[j].re && !no(j + 1) && j - i < 8) j++; for (let k = i; k <= (ms[j].re ? j : i); k++) F[k].ending = [n]; }); return F;
-}
 /** Gives the piece the order its signs ask for. */
 export function reform(p: Piece): void { const s = playOrder(p.measures, flowOf(p.measures)); p.hasForm = !!s; if (s) p.formSegs = s; }
+/** Signs of repeat and return that a newer look at the sheet found and the piece lacks. They are written into it at once, for without them it is played in another order than the sheet asks for. Null when there is nothing to add, when the piece itself says something else, and when what was found asks for a sign that is nowhere: then the player decides. */
+export function addSigns(now: Piece, seen: Piece): string[] | null {
+  if (now.measures.length !== seen.measures.length) return null; const own = (x: string) => !!passesOf(x) || Object.keys(askOf(x)).length > 0, back = (x: string) => { const f = askOf(x); return f.dc ? 'dc' : f.ds ? 'ds' : ''; }, dal = now.measures.some((m) => m.annot.some((x) => back(x) === 'ds')); let first = true;
+  // an older reader knew the sign of return only as a place to arrive at: its second one is no word of the player
+  const old = now.measures.map((m) => m.annot.filter((x) => { if (!own(x)) return false; if (!askOf(x).segno || dal) return true; const f = first; first = false; return f; })), add: string[] = [], M = structuredClone(now.measures);
+  for (let i = 0; i < M.length; i++) { const a = old[i], b = seen.measures[i], B = b.annot.filter(own); if (a.some((x) => !B.includes(x) && !(back(x) && B.some((y) => back(y) === back(x)))) || (M[i].rs && !b.rs) || (M[i].re && !b.re)) return null; for (const x of B) if (!a.includes(x)) add.push(x); if (b.rs && !M[i].rs) add.push('|:'); if (b.re && !M[i].re) add.push(':|'); M[i].annot = [...M[i].annot.filter((x) => !own(x)), ...B]; M[i].rs = b.rs; M[i].re = b.re; }
+  const asks = (ms: Piece['measures']) => lacks(ms).filter((l) => l.need !== 'Return' && l.need !== 'End').length; if (!add.length || asks(M) > asks(now.measures)) return null; now.measures = M; reform(now); return add;
+}
+/** The text of a piece as it is kept with an evaluation. Its order of playing is written out: a later version may read the signs otherwise, and still has to find every judged note where it was. */
+export function withOrder(text: string): string { const p = parse(text).piece, line = 'form: ' + p.formSegs.map(([a, b]) => (a === b ? String(a + 1) : a + 1 + '-' + (b + 1))).join(' '), has = /^form:.*$/m.test(text); return !p.hasForm && !has ? text : has ? text.replace(/^form:.*$/m, line) : line + '\n' + text; }

@@ -1,6 +1,7 @@
 /* The score model: text notation, parser, serializer, pitch maths and the order in which bars are played.
    The text notation is what is stored for every piece, whatever it was imported from. */
 
+import { legsOf, orderFrom } from './order.ts';
 export const TPQ = 48; // ticks per quarter note
 export type Step = 'C' | 'D' | 'E' | 'F' | 'G' | 'A' | 'B';
 /** Accidental in quarter tones: -2 flat, -1 koron (half-flat), 0, 1 sori (half-sharp), 2 sharp. */
@@ -33,12 +34,14 @@ export interface PerfEvent {
   i: number; bar: number; mi: number; ni: number; tick: number; dur: number;
   step: Step; oct: number; acc: Acc; name: string; freq: number; cents: number;
   cont: { mi: number; ni: number }[]; pick: 'd' | 'u' | null; pass: number;
-  /** loudness against the ordinary one, and the signs that change how the note is played */ v?: number; orn?: Orn; mark?: Mark; grace?: number[]; /** neighbours above and below, in hertz, for ornaments */ up?: number; down?: number;
+  /** loudness against the ordinary one, and the signs that change how the note is played */ v?: number; orn?: Orn; mark?: Mark; grace?: number[]; /** neighbours above and below, in hertz, for ornaments */ up?: number; down?: number; /** a fermata: how much longer than written it is held, in ticks */ hold?: number; /** joined to the note before it under one bow */ leg?: boolean;
 }
 export interface Performance {
-  events: PerfEvent[]; bars: number; totalTicks: number; order: number[]; pass: number[]; passLabels: string[];
-  segs: [number, number][]; /** where each bar starts, in playing order */ barTicks: number[]; meters: Meter[];
+  events: PerfEvent[]; bars: number; totalTicks: number; order: number[]; pass: number[]; /** beside the number of a bar while it plays: that it is a repeat, or a return, and where that goes back to */ says: string[];
+  segs: [number, number][]; /** where each bar starts, in playing order */ barTicks: number[]; meters: Meter[]; /** fermatas: at the end of the note or the rest the music, and all that goes with it, waits */ holds: { at: number; wait: number }[];
 }
+/** How long the music has waited on fermatas before a tick, in ticks. Added to it, a tick tells the time that has passed. */
+export const waited = (p: Pick<Performance, 'holds'>, k: number): number => { let s = 0; for (const h of p.holds) if (h.at <= k) s += h.wait; return s; };
 /** The bar, in playing order, that holds a tick: which one it is, where it starts and where it ends. */
 export function barHolding(p: Performance, k: number): { i: number; from: number; to: number } { const B = p.barTicks; let a = 0, b = B.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (B[m] <= k) a = m; else b = m - 1; } return { i: Math.max(0, a), from: B[a] ?? 0, to: B[a + 1] ?? p.totalTicks }; }
 
@@ -99,7 +102,8 @@ export function reclef(p: Piece, to: Clef): void {
 }
 
 /** Parse the text notation. Never throws. */
-export function parse(text: string): ParseResult {
+/** asWritten: the order of playing stays as the text says it, for what was judged by it. */
+export function parse(text: string, asWritten = false): ParseResult {
   const errors: string[] = [], warnings: string[] = [];
   const piece: Piece = {
     title: 'مقطوعة', maqam: '', meter: [4, 4], key: {}, bpm: 80, measures: [], form: [], formSegs: [],
@@ -254,8 +258,9 @@ export function parse(text: string): ParseResult {
   let segs: [number, number][] | null = null;
   if (formText) {
     segs = parseForm(formText, piece.measures.length);
-    if (!segs.length) { segs = null; warnings.push('ترتيب التشغيل (form) غير مفهوم'); } else piece.hasForm = true;
+    if (!segs.length) { segs = null; warnings.push('ترتيب التشغيل (form) غير مفهوم'); }
   }
+  if (!asWritten) segs = orderFrom(piece.measures, segs); if (segs) piece.hasForm = true; // the endings and the words of return on the page say how it is played, also where nobody wrote the order out
   if (!segs) segs = splitSegs(autoForm(piece.measures));
   piece.formSegs = segs;
   piece.form = [];
@@ -359,21 +364,8 @@ export function spell(cents: number, key: Record<string, Acc> = {}): { step: Ste
 }
 
 /* ---------- order of performance ---------- */
-const PASS_LETTERS = ['أ', 'ب', 'ج', 'د', 'هـ', 'و', 'ز', 'ح', 'ط', 'ي'];
-export function passLabels(segs: [number, number][]): string[] {
-  const kinds = new Map<string, number>(), total = new Map<string, number>();
-  segs.forEach(([a, b]) => { const k = a + '-' + b; total.set(k, (total.get(k) || 0) + 1); });
-  const seen = new Map<string, number>();
-  return segs.map(([a, b]) => {
-    const k = a + '-' + b;
-    if (!kinds.has(k)) kinds.set(k, kinds.size);
-    const c = (seen.get(k) || 0) + 1; seen.set(k, c);
-    const letter = PASS_LETTERS[kinds.get(k)!] || String(kinds.get(k)! + 1);
-    return [total.size > 1 ? 'القسم ' + letter : '', total.get(k)! > 1 ? 'المرة ' + c : ''].filter(Boolean).join('، ');
-  });
-}
 /** What to play. from and to are bar numbers as printed, starting at 1. */
-export interface PlanOpt { mode?: 'full' | 'once' | 'range'; from?: number; to?: number; times?: number }
+export interface PlanOpt { mode?: 'full' | 'once' | 'range'; from?: number; to?: number; times?: number; /** fermatas are only written, not held */ strict?: boolean }
 export function plan(piece: Piece, opt: PlanOpt = {}) {
   const n = piece.measures.length;
   let segs: [number, number][];
@@ -385,44 +377,48 @@ export function plan(piece: Piece, opt: PlanOpt = {}) {
   } else segs = piece.formSegs && piece.formSegs.length ? piece.formSegs : [[0, n - 1]];
   const order: number[] = [], pass: number[] = [];
   segs.forEach(([a, b], si) => { for (let m = a; m <= b; m++) { order.push(m); pass.push(si); } });
-  return { order, pass, segs, labels: passLabels(segs) };
+  return { order, pass, segs, says: opt.mode === 'range' || opt.mode === 'once' ? order.map((_, i) => ((opt.times || 1) > 1 ? 'المرة ' + (pass[i] + 1) : '')) : legsOf(piece.measures, segs).flatMap((q) => Array(q.to - q.from + 1).fill(q.why === 'rep' ? (q.time > 2 ? 'المرة ' + q.time : 'إعادة') : q.why === 'dc' ? 'D.C. من البداية' : q.why === 'ds' ? 'من المرجع' : q.why === 'coda' ? 'Coda' : '') as string[]) };
 }
 
 /** Flatten a piece into plucked events in performance order. Ties are merged into the first note. */
 export function performance(piece: Piece, opt: PlanOpt = {}): Performance {
   const pl = plan(piece, opt);
-  const evs: PerfEvent[] = [], barTicks: number[] = [], meters: Meter[] = [];
-  let tick = 0, loud = 1, slope = 0;
-  const G: Record<string, number> = { pp: 0.45, p: 0.62, mp: 0.8, mf: 0.95, f: 1.15, ff: 1.3 }, next = (n: ScoreNote, d: number) => { const i = STEP_IDX[n.step!] + 7 * n.oct! + d, step = (Object.keys(STEP_IDX) as Step[])[((i % 7) + 7) % 7], oct = Math.floor(i / 7); return noteFreq({ step, oct, acc: (piece.key[step] || 0) as Acc }, piece.transpose); };
+  const evs: PerfEvent[] = [], barTicks: number[] = [], meters: Meter[] = [], holds: { at: number; wait: number }[] = [];
+  let tick = 0, loud = 1, slope = 0, arc = false, last = -1;
+  // a fermata adds one beat to a short note and two to a long one, so that what goes with the music comes in again on its beat
+  const wait = (d: number, m: Meter) => { const b = m[1] === 8 && m[0] % 3 === 0 && m[0] > 3 ? 72 : m[1] >= 4 ? TPQ : (4 * TPQ) / m[1]; return b * Math.max(1, Math.min(2, Math.round(d / b))); }, hold = (at: number, d: number, m: Meter, e?: PerfEvent) => { if (opt.strict) return; const w = wait(d, m); holds.push({ at, wait: w }); if (e) e.hold = w; };
+  const G: Record<string, number> = { pp: 0.42, p: 0.6, mp: 0.78, mf: 0.95, f: 1.2, ff: 1.45 }, next = (n: ScoreNote, d: number) => { const i = STEP_IDX[n.step!] + 7 * n.oct! + d, step = (Object.keys(STEP_IDX) as Step[])[((i % 7) + 7) % 7], oct = Math.floor(i / 7); return noteFreq({ step, oct, acc: (piece.key[step] || 0) as Acc }, piece.transpose); };
   let prev: (PerfEvent & { tieNext?: boolean }) | null = null;
   pl.order.forEach((mi, bar) => {
     const m = piece.measures[mi];
     if (!m) return;
-    let t = tick;
+    let t = tick; if (mi !== last + 1) arc = false; last = mi;
     barTicks.push(tick); meters.push(m.meter);
     m.notes.forEach((n, ni) => {
-      if (n.kind === 'r') { t += n.ticks; prev = null; return; }
+      if (n.kind === 'r') { t += n.ticks; prev = null; if (n.mark === 'fe') hold(t, n.ticks, m.meter); return; }
       if (prev && prev.tieNext && prev.step === n.step && prev.oct === n.oct && prev.acc === n.acc) {
-        prev.dur += n.ticks; prev.cont.push({ mi, ni }); prev.tieNext = !!n.tie; t += n.ticks; return;
+        prev.dur += n.ticks; prev.cont.push({ mi, ni }); prev.tieNext = !!n.tie; t += n.ticks; if (n.mark === 'fe') prev.mark = 'fe'; if (prev.mark === 'fe' && !n.tie) hold(t, prev.dur, m.meter, prev); if (n.slur) arc = n.slur !== 'z'; return;
       }
       const ev: PerfEvent & { tieNext?: boolean } = {
         i: evs.length, bar, mi, ni, tick: t, dur: n.ticks, step: n.step!, oct: n.oct!, acc: n.acc!,
         name: noteName(n), freq: noteFreq(n, piece.transpose), cents: writtenCents(n) + piece.transpose * 100,
         cont: [], tieNext: !!n.tie, pick: n.pick || null, pass: pl.pass[bar],
       };
-      if (n.dyn) { if (G[n.dyn]) { loud = G[n.dyn]; slope = 0; } else if (n.dyn === 'cr') slope = 0.035; else if (n.dyn === 'de') slope = -0.035; else if (n.dyn === 'fp') loud = G.p; } else if (slope) { loud = Math.max(0.42, Math.min(1.32, loud + slope)); }
-      const v = loud * (n.dyn === 'sf' || n.dyn === 'fp' ? 1.35 : 1) * (n.mark === 'ac' ? 1.22 : n.mark === 'ma' ? 1.35 : 1); if (Math.abs(v - 1) > 0.01) ev.v = Math.min(1.5, v); if (n.mark) ev.mark = n.mark; if (n.orn) { ev.orn = n.orn; ev.up = next(n, 1); ev.down = next(n, -1); } if (n.grace) ev.grace = n.grace.map((g) => noteFreq(g, piece.transpose));
-      evs.push(ev); prev = ev; t += n.ticks;
+      if (n.dyn) { if (G[n.dyn]) { loud = G[n.dyn]; slope = 0; } else if (n.dyn === 'cr') slope = 0.035; else if (n.dyn === 'de') slope = -0.035; else if (n.dyn === 'fp') loud = G.p; } else if (slope) { loud = Math.max(0.4, Math.min(1.45, loud + slope)); }
+      const v = (n.dyn === 'sf' ? Math.max(1.5, loud * 1.4) : n.dyn === 'fp' ? 1.3 : loud) * (n.mark === 'ac' ? 1.3 : n.mark === 'ma' ? 1.45 : n.mark === 'te' ? 1.08 : 1); if (Math.abs(v - 1) > 0.01) ev.v = Math.min(1.7, v); if (n.mark) ev.mark = n.mark; if (n.orn) { ev.orn = n.orn; ev.up = next(n, 1); ev.down = next(n, -1); } if (n.grace) ev.grace = n.grace.map((g) => noteFreq(g, piece.transpose));
+      if (arc && evs.length) ev.leg = true; if (n.slur) arc = n.slur !== 'z'; evs.push(ev); prev = ev; t += n.ticks; if (n.mark === 'fe' && !n.tie) hold(t, n.ticks, m.meter, ev);
     });
     tick += m.ticks || barTicksOf(m.meter);
   });
   evs.forEach((e: any) => { delete e.tieNext; });
-  return { events: evs, bars: pl.order.length, totalTicks: tick, order: pl.order, pass: pl.pass, passLabels: pl.labels, segs: pl.segs, barTicks, meters };
+  return { events: evs, bars: pl.order.length, totalTicks: tick, order: pl.order, pass: pl.pass, says: pl.says, segs: pl.segs, barTicks, meters, holds };
 }
 
+/** How long a note with a dot over it sounds, in seconds: a plucked string has faded so far after half its value that the dot would not be heard, so it is stopped well before. */
+export const dotted = (d: number): number => Math.min(d * 0.5, Math.max(0.08, Math.min(0.2, d * 0.36)));
 /** One written note as the strokes that sound: its ornament, its grace notes and its shortening. t in seconds from its beat, d its length in seconds. */
 export function strokesOf(e: Pick<PerfEvent, 'freq' | 'pick' | 'v' | 'orn' | 'mark' | 'grace' | 'up' | 'down'>, d: number): { t: number; d: number; f: number; v: number; up: boolean }[] {
-  const v = e.v ?? 1, up = e.pick === 'u', len = e.mark === 'st' ? d * 0.5 : e.mark === 'ma' ? d * 0.8 : d, o: { t: number; d: number; f: number; v: number; up: boolean }[] = [], g = (e.grace || []).slice(0, 4), gd = Math.min(0.085, d / (g.length + 2)); let t = 0;
+  const v = e.v ?? 1, up = e.pick === 'u', len = e.mark === 'st' ? dotted(d) : e.mark === 'ma' ? d * 0.8 : d, o: { t: number; d: number; f: number; v: number; up: boolean }[] = [], g = (e.grace || []).slice(0, 4), gd = Math.min(0.085, d / (g.length + 2)); let t = 0;
   g.forEach((f) => { o.push({ t, d: gd, f, v: v * 0.8, up: o.length % 2 === 1 }); t += gd; }); const left = len - t, U = e.up || e.freq * 1.09, L = e.down || e.freq * 0.92;
   if (e.orn === 'tm' || e.orn === 'tr') { const step = Math.max(0.062, Math.min(0.1, left / 4)), n = Math.max(2, Math.floor(left / step)); for (let i = 0; i < n; i++) o.push({ t: t + (i * left) / n, d: left / n, f: e.orn === 'tr' && i % 2 ? U : e.freq, v: v * (i ? 0.78 : 1), up: i % 2 === 1 }); return o; }
   const turn = e.orn === 'mo' ? [e.freq, L, e.freq] : e.orn === 'im' ? [e.freq, U, e.freq] : e.orn === 'tu' ? [U, e.freq, L, e.freq] : null; if (turn && left > 0.16) { const s = Math.min(0.075, left / (turn.length + 1)); turn.forEach((f, i) => { const last = i === turn.length - 1; o.push({ t: t + i * s, d: last ? left - i * s : s, f, v: v * (i ? 0.8 : 1), up: i % 2 === 1 }); }); return o; } o.push({ t, d: left, f: e.freq, v, up }); return o;
