@@ -128,4 +128,4 @@ export function renderRhythm(r: Iqa, bpm: number, cycles: number, fs: number, op
   return y;
 }
 /** So much louder the strokes enter the curve that all drums share: then only several strong ones together reach the bend of it. And so much louder they leave it, to stand beside the oud. */
-export const LOUD = 1.5, BESIDE = 1.45;
+export const LOUD = 1.5, BESIDE = 1.25;

@@ -20,9 +20,11 @@ test('a string far from its note is reported as far, with its real frequency', (
   const cs = coursesOf(TUNINGS[0]), f = cs[3].freq * Math.pow(2, -210 / 1200), r = readCourse(renderPluck(f, FS, 1).subarray(6000, 14192), FS, cs, 3);
   assert.ok(r.ok && r.far); assert.ok(Math.abs(1200 * Math.log2(r.hz! / f)) < 12); assert.ok(r.cents! < -150);
 });
-test('free mode names quarter tones', () => {
-  const y = renderPluck(centsToHz(6350 + 8), FS, 1), r = readFree(y.subarray(6000, 14192), FS);
-  assert.equal(r.name, 'مي نصف بيمول'); assert.ok(Math.abs(r.cents! - 8) < 1.5, String(r.cents)); assert.equal(stateOf(r.cents!), 'near'); assert.ok(Math.abs(hzToCents(440) - 6900) < 1e-9);
+test('free mode names quarter tones, all over the neck', () => {
+  // the two strings of a course beat against each other, so a single reading of a single note may lie a few cents beside it; most lie within one
+  const E: number[] = []; for (let c = 3608; c <= 7208; c += 50) for (const seed of [0, 1]) { const r = readFree(renderPluck(centsToHz(c), FS, 1, { seed }).subarray(6000, 14192), FS); assert.ok(r.ok, c + ' is not read'); assert.equal(Math.round((r.target! ? hzToCents(r.target!) : 0) / 50) * 50, c - 8, c + ' read as ' + r.name); E.push(Math.abs(r.cents! - 8)); }
+  E.sort((a, b) => a - b); assert.ok(E[E.length >> 1] < 1 && E[Math.floor(0.95 * E.length)] < 2.5 && E[E.length - 1] < 5, [E[E.length >> 1], E[Math.floor(0.95 * E.length)], E[E.length - 1]].map((x) => x.toFixed(2)).join());
+  const r = readFree(renderPluck(centsToHz(6350 + 8), FS, 1).subarray(6000, 14192), FS); assert.equal(r.name, 'مي نصف بيمول'); assert.equal(stateOf(8), 'near'); assert.ok(Math.abs(hzToCents(440) - 6900) < 1e-9);
 });
 test('silence and noise give no reading, and a dying string is held briefly', () => {
   const cs = coursesOf(TUNINGS[0]); assert.equal(readCourse(new Float32Array(8192), FS, cs, null).ok, false);

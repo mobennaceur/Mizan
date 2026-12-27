@@ -141,10 +141,12 @@ export function probe(h: Hearing, t: number, room: number, known = 0): Pick<Pluc
   const first = (b: number) => { let all = 0, one = 0; for (let q = 1; q <= 10; q++) { const c = (q * f0[b]) / df; if (c > d.length - 6) break; const w = Math.max(2, Math.round(c * 0.0085)); let x = 0; for (let k = Math.round(c) - w; k <= Math.round(c) + w; k++) if (d[k] > x) x = d[k]; all += x ** 4; if (q === 1) one = x ** 4; } return all > 0 ? one / all : 0; }; let deep = m > 0 ? first(mi) : 0;
   // a big drum and a string struck together: the string is looked for above the drum, and has its own ladder of partials there
   if (loCents + mi * binCents < 4300 && deep > 0.45) { const top: number[] = []; for (let b = Math.ceil((4300 - loCents) / binCents); b < bins - 1; b++) if (s[b] >= s[b - 1] && s[b] > s[b + 1] && s[b] > 0.35 * m) top.push(b); top.sort((x, y) => s[y] - s[x]); const own = top.slice(0, 5).find((b) => ladder(d, A, f0[b] / df) >= 0.8); if (own !== undefined) { mi = own; m = s[own]; deep = first(own); } }
+  // the open strings of an oud are often loudest an octave or a twelfth above their note, for the bowl gives little down there: the lower note is the real one when it accounts for nearly as much and its own parts, which the higher note cannot have, are there
+  for (const k of [2, 3]) { const lo = Math.round(mi - (1200 * Math.log2(k)) / binCents); if (lo < 1) continue; const b = [lo - 1, lo, lo + 1].reduce((x, y) => (s[y] > s[x] ? y : x)); if (s[b] >= 0.62 * m && apart(d, A, f0[b] / df, k) >= k + 1) { mi = b; m = s[b]; deep = first(b); break; } }
   let far = 0; for (let b = 0; b < bins; b++) { const c = Math.abs(b - mi) * binCents; if (c > 120 && Math.abs(c - 1200) > 60 && s[b] > far) far = s[b]; }
   let on = 0; { let last = -1; for (let q = 1; q * f0[mi] < 2000; q++) { const c = (q * f0[mi]) / df, w = Math.max(9, Math.round(c * 0.011)); for (let k = Math.max(last + 1, Math.round(c) - w); k <= Math.round(c) + w; k++) { on += d[k] ** 4; last = k; } } }
   const harm = Math.max(ladder(d, A, f0[mi] / df), f0[mi] > 200 ? ladder(d, A, f0[mi] / df / 2) : 0), hz = known ? ladder(d, A, known / df) : 0;
-  if (m > 0) for (let b = 0; b < bins; b++) s[b] /= m; const broad = m > 0 ? Float32Array.from(s).sort()[bins >> 1] : 1;
+  if (m > 0) for (let b = 0; b < bins; b++) s[b] = Math.min(1, s[b] / m); const broad = m > 0 ? Float32Array.from(s).sort()[bins >> 1] : 1;
   let off = 0; if (mi > 0 && mi < bins - 1) { const p = s[mi - 1], q = s[mi], r = s[mi + 1], den = p - 2 * q + r; if (den < 0) off = (0.5 * (p - r)) / den; }
   return { sal: s, top: loCents + (mi + off) * binCents, conf: m > 0 ? 1 - far / m : 0, level: db10(e / (L * L)), fresh: db10(fr / (L * L)), tone: fr > 0 ? Math.min(1, on / fr) : 0, harm, broad, deep, own: hz };
 }
@@ -156,6 +158,11 @@ function ladder(d: Float32Array, A: ArrayLike<number>, c: number): number {
     const r: number[] = []; for (let k = Math.max(1, Math.round(m) - W); k <= Math.round(m) + W && k < d.length; k += 2) if (Math.abs(k - m) > near) r.push(A[k]); P.push(x * x); G.push(r.length ? median(r) : 0);
   }
   const top = Math.max(...P); if (!(top > 0)) return 0; let n = 0; for (let i = 0; i < P.length; i++) if (P[i] > 3.2 * G[i] && P[i] > 0.0316 * top) n++; return Math.min(1, n / Math.max(3, Math.min(5, P.length)));
+}
+/** How many of the first eight partials of a note stand out that no note k times as high can have. */
+function apart(d: Float32Array, A: ArrayLike<number>, c: number, k: number): number {
+  const X: { q: number; p: number; g: number }[] = []; for (let q = 1; q <= 8; q++) { const m = q * c, w = Math.max(3, Math.round(m * 0.0085)), W = Math.round(0.5 * c), near = Math.max(16, w + 8); if (m + W >= d.length) break; let x = 0; for (let i = Math.round(m) - w; i <= Math.round(m) + w; i++) if (d[i] > x) x = d[i]; const r: number[] = []; for (let i = Math.max(1, Math.round(m) - W); i <= Math.round(m) + W; i += 2) if (Math.abs(i - m) > near) r.push(A[i]); X.push({ q, p: x * x, g: r.length ? median(r) : 0 }); }
+  const top = Math.max(0, ...X.map((x) => x.p)); return X.filter((x) => x.q % k && x.p > 3.2 * x.g && x.p > 0.04 * top).length;
 }
 const wA: any = {}, wB: any = {};
 /** Evidence that a pluck carries a given pitch, 0..1. */
