@@ -1,6 +1,6 @@
 /* The section that plays a rhythm: who strikes what, how strongly, and how it grows. A rhythm is played in four variations, from the bare one to the full one, and it has a beginning, fills, a stop and an ending.
    The first drum has its own hand for every rhythm (TABLA); whoever plays with it follows the habits of his instrument: the riqq never stands still and breathes between two strong strokes, the big goblet drum
-   comes in under the deep ones, the frame drum lets them ring. Strong and weak are far apart, for that is what makes a rhythm of a row of knocks: a light stroke lies ten decibels and more under a written one.
+   comes in under the deep ones, the frame drum lets them ring. Strong and weak are far apart, for that is what makes a rhythm of a row of knocks: a light stroke lies about nine decibels under a written one.
    A hand is written from left to right on equal parts of the cycle: D dum, T tak, K ka, S slap, F a tak with a grace note; t and k light strokes of the one hand and the other; q a quick pair. */
 export type Var = 1 | 2 | 3 | 4;
 /** What is played in a cycle. go: the variation itself. */

@@ -24,8 +24,7 @@ export const SKILLS8: SkillInfo[] = [
   { id: 'ear', ar: 'الأذن', side: 'music', c: [], w: 10, fields: ['ear', 'rhythm'], what: 'ما تميّزه بالسمع وحده' },
 ];
 export const skillInfo = (id: SkillId): SkillInfo => SKILLS8.find((s) => s.id === id)!;
-/** A number in words. Below seventy nothing is called good. */
-/** The same words as in the report of a film. */
+/** A number in the same words as in the report of a film. Below eighty nothing is called good. */
 export const wordOf = (v: number): string => (v >= 95 ? 'متقن' : v >= 88 ? 'جيد جداً' : v >= 80 ? 'جيد' : v >= 65 ? 'مقبول' : v >= 45 ? 'يحتاج إلى عمل' : 'ضعيف');
 /** From here on a side of the playing is called a strength; under this it is something to work on. */
 export const STRONG = 88, WEAK = 78;

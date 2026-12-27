@@ -39,4 +39,18 @@ export function SettingsScreen() {
 /** What went wrong on this device, for whoever is asked to look at it. It stays here until the player sends it. */
 const Faults = () => { const L = [...faults.value].reverse(); return <div class="stack"><p class="small dimt">يُكتب هنا كل خطأ لم يكن متوقعاً: وقته ونوع الصفحة ونص الخطأ، دون اسم مقطوعة ولا تسجيل. يبقى على هذا الجهاز، ولا يُرسل إلا بيدك.</p>{L.length ? <><div>{L.slice(0, 12).map((f) => <Row title={kindAr(f) + (f.n > 1 ? ' (' + f.n + ' مرات)' : '')} sub={<>{when(f.ts)}<span class="sub"><bdi dir="ltr">{f.page}: {f.what}</bdi></span></>} />)}</div><div class="btns"><Btn kind="main" icon="down" onClick={() => saveFile('Mizan-faults.txt', faultsText(), 'text/plain')}>أرسل السجل</Btn><Btn kind="quiet" onClick={() => { clearFaults(); closeSheet(); }}>امسحه</Btn></div></> : <p>لا شيء مسجل.</p>}</div>; };
 const Films = () => <div>{videos.value.map((v) => <Row lead={v.poster ? <img src={v.poster} alt="" width="62" height="44" style={{ objectFit: 'cover', borderRadius: '4px' }} /> : <Icon n="studio" />} title={v.name} sub={mb(v.size) + '، ' + when(v.ts)} end={<Btn small kind="quiet" icon="trash" label={'احذف ' + v.name} onClick={async () => { await removeVideo(v.id); toast('حُذف التسجيل وبقي تقييمه'); }} />} />)}{!videos.value.length && <p class="dimt">لا تسجيلات محفوظة.</p>}</div>;
-const Credits = () => <div class="stack small"><p>نقرات الإيقاعات المشرقية من تدوين منشور: Durub لمايكل فريشكوف (جامعة ألبرتا)، وMaqamWorld، وPlay Darbuka. موازين النوبة المغاربية من مراجع الموسيقى المتوسطية ومركز CREM. أشكال النقر المغاربية المعلّمة «صيغة تعليمية» تقريب للتمرين، وعدّلها كما يعزفها أهلها في منطقتك.</p><p>رسم النوتة بخط Bravura، والواجهة بخطي IBM Plex Sans Arabic وعارف رقعة، وكلها برخصة SIL OFL. فحص اليدين بـ MediaPipe Hands، وفتح PDF بـ PDF.js، وكلاهما برخصة Apache 2.0.</p><p>صوت العود والإيقاعات والمترونوم يُركَّب داخل التطبيق حساباً، دون تسجيل لأحد. صوت البيانو من تسجيل بيانو Steinway B في مكتبة Versilian Community Sample Library، وهي متاحة للجميع برخصة CC0 1.0.</p></div>;
+const Web = ({ a }: { a: string }) => <bdi dir="ltr">{a}</bdi>;
+const Credits = () => <div class="stack small">
+  <p>ضربات الإيقاع تسجيلات لآلات حقيقية. قُصّت منها الضربات، وضُبطت طبقتها ولونها وعلوّها، ورُكّب بعضها فوق بعض.</p>
+  <ul class="dots">
+    <li>الدربوكة والخشخيشة: FreePats World Percussion، تسجيل Xavimart وGonzalo وRoberto. CC0 1.0. <Web a="github.com/freepats/world-percussion" /></li>
+    <li>الدف والطبل والنغارات والصاجات والكف والضربات الخفيفة: Versilian Community Sample Library. CC0 1.0. <Web a="github.com/sgossner/VCSL" /></li>
+    <li>الرق والطار: <bdi>riq_rhythm-1.flac</bdi>، عزف وتسجيل musicbrain. CC BY 4.0. <Web a="freesound.org/s/394882" /></li>
+    <li>الدهلة: <bdi>Doumbek African Drum</bdi>، عزف وتسجيل pjcohen. CC BY 4.0. <Web a="freesound.org/s/413805" /></li>
+    <li>البندير: <bdi>bendir_basicStrokes.wav</bdi>، نشره barisbozkurt لمشروع CompMusic، والعازف Eren Ergen. CC0 1.0. <Web a="freesound.org/s/140291" /></li>
+  </ul>
+  <p>نص الرخصة CC BY 4.0: <Web a="creativecommons.org/licenses/by/4.0" /></p>
+  <p>صوت العود محسوب داخل التطبيق، ولا تسجيل فيه لأحد. وإن سجّلت صوت عودك سُمع تسجيلك أنت. المترونوم محسوب أيضاً. البيانو تسجيل لـ Steinway B من مكتبة Versilian نفسها.</p>
+  <p>نقرات الإيقاعات المشرقية من تدوين منشور: Durub لمايكل فريشكوف (جامعة ألبرتا)، وMaqamWorld، وPlay Darbuka. موازين النوبة المغاربية من مراجع الموسيقى المتوسطية ومركز CREM. أشكال النقر المغاربية المعلّمة «صيغة تعليمية» تقريب للتمرين، وعدّلها كما يعزفها أهلها في منطقتك.</p>
+  <p>رسم النوتة بخط Bravura، والواجهة بخطوط IBM Plex Sans Arabic وعارف رقعة وReem Kufi، وكلها برخصة SIL OFL. فحص اليدين بـ MediaPipe Hands، وفتح PDF بـ PDF.js، وكلاهما برخصة Apache 2.0.</p>
+</div>;
