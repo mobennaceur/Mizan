@@ -1,6 +1,6 @@
 /* The second look at a sheet: which pieces of text are words of return. What a single place looks like is not enough; the sheet is weighed as a whole. */
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { WORD, type WordKind } from '../engine/readnet.ts'; import { FIRM, type Hit, type Place, linesOf, pieces, weigh } from '../engine/words.ts';
+import { WORD, type WordKind } from '../engine/readnet.ts'; import { FIRM, type Hit, type Place, linesOf, pieces, shareWords, weigh } from '../engine/words.ts';
 /** A place where the small network says k with the chance p, and nothing else for the rest. */
 const at = (k: WordKind, p: number, o: Partial<Hit> & Partial<Place> = {}): Place => { const a = WORD.map((z) => (z === k ? p : z === 'no' ? 1 - p : 0)), { line = 0, top = false, shut = true, ...h } = o; return { h: { k: p > 0.5 ? k : 'no', p, a, u0: 40, u1: 44, v: 2, h: 1.6, x: 0, y: 0, staff: line, near: 1, far: 9, row: 0, long: 1, ...h }, line, top, shut }; };
 const said = (P: Place[]) => weigh(P).map((q) => q.k + (q.p >= FIRM ? '' : '?')).join(' ');
@@ -19,4 +19,9 @@ test('a word that asks for a coda is asked about where no coda is to be seen, an
 test('letters are put together into lines, and a tall sign stands for itself', () => {
   const w = 400, h = 100, b = new Uint8Array(w * h), box = (x: number, y: number, W: number, H: number) => { for (let j = y; j < y + H; j++) for (let i = x; i < x + W; i++) if (i < x + 2 || j < y + 2 || i > x + W - 3 || j > y + H - 3) b[j * w + i] = 1; };
   for (const x of [20, 34, 48, 70, 84]) box(x, 40, 11, 18); box(200, 30, 24, 40); box(228, 40, 11, 18); const L = linesOf(pieces(b, w, h), 12).sort((p, q) => p.x0 - q.x0); assert.deepEqual(L.map((q) => [q.x0, q.x1]), [[20, 95], [200, 224], [228, 239]]);
+});
+test('a word between two lines of music goes to the nearer one, a sign always to the line under it', () => {
+  // two lines 14 spaces apart, ten dots a space: the first from 100 to 140, the second from 280 to 320
+  const go = (k: WordKind, y: number, near = 2, far = 2) => { const L = [{ x0: 0, s: 10, top: 100, low: 140, hits: [{ ...at(k, 0.95).h, x: 300, y, v: (100 - y) / 10, near, far }] }, { x0: 0, s: 10, top: 280, low: 320, hits: [] as Hit[] }]; shareWords(L); return L.map((q) => q.hits.length).join(' '); };
+  assert.equal(go('fine', 160), '1 0'); assert.equal(go('fine', 262), '0 1'); assert.equal(go('sg', 160), '0 1', 'the sign stands over its line'); assert.equal(said([at('sg', 0.95, { v: -9 })]), '', 'and where the picture ends under it, over a line that is not there');
 });
