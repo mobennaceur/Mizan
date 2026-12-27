@@ -31,7 +31,7 @@ const rate = (t: TakeRec, bpm: number) => Math.min(1.1, t.bpm / Math.max(30, bpm
 /** Half of the difficulty is in the hands and stays, the other half goes with the tempo. */
 export const loadOf = (points: number, r: number): number => Math.round(points * (0.45 + 0.55 * r));
 export function markOf(t: TakeRec, ear: Ear, g: Grade = gradeOf(t, ear)): Mark {
-  let hard = 0, load = 0; try { const { piece } = parse(t.text); hard = pointsOf(piece, ear.courses, ear.a4); load = loadOf(hard, rate(t, piece.bpm)); } catch { /* an old text that no longer reads */ }
+  let hard = 0, load = 0; try { const { piece } = parse(t.text, true); hard = pointsOf(piece, ear.courses, ear.a4); load = loadOf(hard, rate(t, piece.bpm)); } catch { /* an old text that no longer reads */ }
   return { v: MARK_V, total: g.total, cover: g.cover, n: g.n, enough: g.enough, c: Object.fromEntries(g.items.map((x) => [x.id, x.v])) as Mark['c'], hard, load, ear: { courses: ear.courses.map((c) => ({ i: c.i, ar: c.ar, freq: Math.round(c.freq * 100) / 100 })), a4: ear.a4 ?? 440 } };
 }
 

@@ -1,6 +1,6 @@
 /* Standard MIDI files to the score model: melodic track, tempo and meter maps, quarter tones from pitch bend, rhythmic quantising.
    Also writes small MIDI files, used for export and by the tests. */
-import { TPQ, type Acc, type Measure, type Meter, type Performance, type Step, STEP_SEMI } from '../score.ts';
+import { TPQ, type Acc, type Measure, type Meter, type Performance, type Step, STEP_SEMI, waited } from '../score.ts';
 import { type ImportResult, type RawNote, liftIfSounding, makePiece, toMeasures } from './build.ts';
 import { judgePiece } from '../verdict.ts';
 import { degreesOn, maqamInfo } from '../maqam.ts';
@@ -115,7 +115,7 @@ export function writeMidi(perf: Performance, bpm: number, meter: Meter, name = '
   const us = Math.round(60000000 / bpm), nm = [...new TextEncoder().encode(name)].slice(0, 100);
   b.push(0, 0xff, 3, nm.length, ...nm, 0, 0xff, 0x51, 3, (us >> 16) & 255, (us >> 8) & 255, us & 255, 0, 0xff, 0x58, 4, meter[0], Math.round(Math.log2(meter[1])), 24, 8, 0, 0xc0, 24);
   let t = 0, bend = 8192;
-  perf.events.forEach((e) => {
+  perf.events.forEach((q) => { const e = { ...q, tick: q.tick + waited(perf, q.tick), dur: q.dur + (q.hold || 0) };
     const key = Math.round(e.cents / 100 - 1e-9), off = e.cents / 100 - key, w = Math.round(8192 + (off / 2) * 8192); let d = e.tick - t;
     if (w !== bend) { b.push(...vlq(d), 0xe0, w & 127, w >> 7); d = 0; bend = w; }
     b.push(...vlq(d), 0x90, key, e.pick === 'u' ? 78 : 92, ...vlq(e.dur), 0x80, key, 0); t = e.tick + e.dur;

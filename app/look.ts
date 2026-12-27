@@ -22,7 +22,7 @@ export function linesOf(p: Pick<PieceRec, 'id' | 'text' | 'cuts'>, s: Piece | nu
   if (!s) return []; const own = p.cuts?.of === p.text.length ? p.cuts.e : null, e = JSON.stringify(own), c = divided.get(p.id); if (c && c.text === p.text && c.e === e) return c.P; const L = barLines(s, own), P = L.length ? L : phrases(s); if (divided.size > 40) divided.clear(); divided.set(p.id, { text: p.text, e, P }); return P;
 }
 /** The same for an evaluated take, which keeps the text it was measured against. */
-export function linesOfTake(t: Pick<TakeRec, 'id' | 'pid' | 'text'>): Phrase[] { const p = pieceById(t.pid); return p && p.text === t.text ? linesOf(p, scoreOf(p)) : linesOf({ id: 'take ' + t.id, text: t.text }, parse(t.text).piece); }
+export function linesOfTake(t: Pick<TakeRec, 'id' | 'pid' | 'text'>): Phrase[] { const p = pieceById(t.pid); return p && p.text === t.text ? linesOf(p, scoreOf(p)) : linesOf({ id: 'take ' + t.id, text: t.text }, parse(t.text, true).piece); }
 /** The hardest that was carried, and the level that exercises and the plan go by: that of the ladder, or the one the player holds on to. */
 export const ability = computed(() => abilityOf(counted.value, (pid) => lookOf(pieceById(pid)))), levelNow = computed(() => (settings.value.autoLevel === false ? settings.value.level : paceOf(climbNow.value.rank)));
 /** What holds for a piece: the player's choice, else the proposal. */

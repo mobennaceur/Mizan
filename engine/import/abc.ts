@@ -1,13 +1,13 @@
 /* ABC notation to the score model: headers, repeats and endings, triplets, broken rhythm, quarter-tone accidentals (_/ and ^/). */
 import { TPQ, type Acc, type Measure, type Meter, type ScoreNote, type Step } from '../score.ts';
-import { type Flow, type ImportResult, groupTriplets, makePiece, newMeasure, playOrder, values } from './build.ts';
+import { type Flow, type ImportResult, groupTriplets, makePiece, newMeasure, playOrder, values, writeFlow } from './build.ts';
 
 const SH: Step[] = ['F', 'C', 'G', 'D', 'A', 'E', 'B'];
 const FIFTHS: Record<string, number> = { C: 0, G: 1, D: 2, A: 3, E: 4, B: 5, 'F#': 6, 'C#': 7, F: -1, Bb: -2, Eb: -3, Ab: -4, Db: -5, Gb: -6, Cb: -7 };
 /** Decorations, by name and by the letters the notation reserves for them. */
 type Deco = Partial<Pick<ScoreNote, 'orn' | 'mark' | 'dyn' | 'pick' | 'slur' | 'grace'>>;
 const DECO: Record<string, Deco> = { trill: { orn: 'tr' }, 'trill(': { orn: 'tr' }, lowermordent: { orn: 'mo' }, mordent: { orn: 'mo' }, uppermordent: { orn: 'im' }, pralltriller: { orn: 'im' }, turn: { orn: 'tu' }, turnx: { orn: 'tu' }, invertedturn: { orn: 'tu' }, '///': { orn: 'tm' }, staccato: { mark: 'st' }, wedge: { mark: 'st' }, accent: { mark: 'ac' }, '>': { mark: 'ac' }, emphasis: { mark: 'ac' }, tenuto: { mark: 'te' }, marcato: { mark: 'ma' }, '^': { mark: 'ma' }, fermata: { mark: 'fe' }, invertedfermata: { mark: 'fe' }, upbow: { pick: 'u' }, downbow: { pick: 'd' }, pppp: { dyn: 'pp' }, ppp: { dyn: 'pp' }, pp: { dyn: 'pp' }, p: { dyn: 'p' }, mp: { dyn: 'mp' }, mf: { dyn: 'mf' }, f: { dyn: 'f' }, ff: { dyn: 'ff' }, fff: { dyn: 'ff' }, ffff: { dyn: 'ff' }, sfz: { dyn: 'sf' }, sf: { dyn: 'sf' }, fp: { dyn: 'fp' }, 'crescendo(': { dyn: 'cr' }, '<(': { dyn: 'cr' }, 'diminuendo(': { dyn: 'de' }, '>(': { dyn: 'de' } };
-const LETTER: Record<string, Deco> = { '.': { mark: 'st' }, H: { mark: 'fe' }, L: { mark: 'ac' }, M: { orn: 'mo' }, P: { orn: 'im' }, T: { orn: 'tr' }, u: { pick: 'u' }, v: { pick: 'd' } }, GOES: Record<string, Flow> = { 'D.C.': { dc: true }, dacapo: { dc: true }, 'D.C.alfine': { dc: true }, 'D.C.alcoda': { dc: true }, 'D.S.': { ds: true }, 'D.S.alfine': { ds: true }, 'D.S.alcoda': { ds: true }, fine: { fine: true }, segno: { segno: true }, coda: { coda: true } };
+const LETTER: Record<string, Deco> = { '.': { mark: 'st' }, H: { mark: 'fe' }, L: { mark: 'ac' }, M: { orn: 'mo' }, P: { orn: 'im' }, T: { orn: 'tr' }, u: { pick: 'u' }, v: { pick: 'd' } }, GOES: Record<string, Flow> = { 'D.C.': { dc: true }, dacapo: { dc: true }, 'D.C.alfine': { dc: true, al: 'fine' }, 'D.C.alcoda': { dc: true, al: 'coda' }, 'D.S.': { ds: true }, dalsegno: { ds: true }, 'D.S.alfine': { ds: true, al: 'fine' }, 'D.S.alcoda': { ds: true, al: 'coda' }, fine: { fine: true }, segno: { segno: true }, coda: { coda: true }, dacoda: { toCoda: true }, tocoda: { toCoda: true } };
 const MODE: Record<string, number> = { maj: 0, ion: 0, mix: -1, dor: -2, min: -3, m: -3, aeo: -3, phr: -4, loc: -5, lyd: 1 };
 function keyOf(s: string): Record<string, Acc> {
   const k: Record<string, Acc> = {}, m = /^([A-G][#b]?)\s*([a-zA-Z]*)/.exec(s.trim());
@@ -80,6 +80,6 @@ export function importAbc(src: string): ImportResult {
   }
   close('|');
   if (!ms.length) throw new Error('لا توجد نغمات في ملف ABC');
-  const segs = playOrder(ms, flow);
+  writeFlow(ms, flow); const segs = playOrder(ms, flow);
   return { piece: makePiece({ title: title || 'مقطوعة ABC', composer: composer || undefined, meter, key, bpm: Math.round(bpm), ...(beat ? { beat } : {}), measures: ms, ...(segs ? { formSegs: segs, hasForm: true } : {}) }), info: { kind: 'abc', parts: [{ id: '1', name: title || 'ABC', notes: ms.reduce((s, x) => s + x.notes.length, 0) }], part: '1', notes: out } };
 }

@@ -5,16 +5,19 @@ export const NS = 10, NH = 160, TOP = 6; // dots per space, height in dots, spac
 export const OBJ = ['n', 'r', 'b', 'c', 'k', 'm', 'p', 'w'] as const; export type Obj = (typeof OBJ)[number];
 export const ATT: [string, number][] = [['nd', 6], ['ng', 2], ['nt', 3], ['na', 8], ['np', 3], ['n3', 2], ['ni', 2], ['no', 2], ['rd', 6], ['rt', 2], ['b', 5], ['c', 4], ['k', 4], ['mn', 12], ['md', 3], ['p', 2], ['w', 32]];
 interface Layer { k: number; i: number; o: number; dw: boolean; w: Float32Array; b: Float32Array }
-export type Net = Layer[];
+export type Net = Layer[] & { /** the second, smaller one, for the words of return */ words?: Net };
 /** The shapes of the layers, in the order of the file: kernel, channels in, channels out. */
 const SHAPES: [number, number, number, boolean][] = (() => {
   const L: [number, number, number, boolean][] = [], pw = (i: number, o: number) => L.push([1, i, o, false]), blk = (i: number, o: number, k = 5) => { L.push([k, i, i, true]); pw(i, o); };
   L.push([3, 1, 16, false]); blk(16, 24, 3); blk(24, 24, 3); blk(24, 48); blk(48, 48); blk(48, 80); blk(80, 80); blk(80, 80); blk(80, 128); blk(128, 128); blk(128, 128); blk(128, 128);
   pw(128, 80); blk(80, 80); pw(80, 48); blk(48, 48); pw(48, 32); pw(24, 32); blk(32, 32); blk(32, 40, 3); pw(40, OBJ.length); pw(40, ATT.reduce((a, q) => a + q[1], 0)); pw(40, 2); return L;
 })();
-export function openNet(bytes: Uint8Array): Net {
+/** One file holds both networks, the second after the first. */
+export const openNet = (bytes: Uint8Array): Net => { const n = sizeOf(SHAPES), N = open(bytes.subarray(0, n), SHAPES); if (bytes.length > n) N.words = open(bytes.subarray(n), WSHAPES); return N; };
+const sizeOf = (S: [number, number, number, boolean][]) => S.reduce((a, [k, i, o, dw]) => { const n = (dw ? k * k : k * k * i) * o; return a + 8 * o + n + ((4 - (n % 4)) % 4); }, 0);
+function open(bytes: Uint8Array, shapes: [number, number, number, boolean][]): Net {
   const B = bytes.byteOffset % 4 ? bytes.slice() : bytes; let p = 0; const f = (n: number) => { const v = new Float32Array(B.buffer, B.byteOffset + p, n); p += 4 * n; return v; };
-  const N = SHAPES.map(([k, i, o, dw]) => { const s = f(o), b = f(o), n = dw ? k * k : k * k * i, q = new Int8Array(B.buffer, B.byteOffset + p, n * o); p += n * o; p += (4 - (p % 4)) % 4; const w = new Float32Array(n * o); /* stored by output, used by input */ for (let c = 0; c < o; c++) for (let z = 0; z < n; z++) w[z * o + c] = q[c * n + z] * s[c]; return { k, i, o, dw, w, b: Float32Array.from(b) }; });
+  const N = shapes.map(([k, i, o, dw]) => { const s = f(o), b = f(o), n = dw ? k * k : k * k * i, q = new Int8Array(B.buffer, B.byteOffset + p, n * o); p += n * o; p += (4 - (p % 4)) % 4; const w = new Float32Array(n * o); /* stored by output, used by input */ for (let c = 0; c < o; c++) for (let z = 0; z < n; z++) w[z * o + c] = q[c * n + z] * s[c]; return { k, i, o, dw, w, b: Float32Array.from(b) }; });
   if (p !== B.byteLength) throw new Error('net'); return N;
 }
 interface T { h: number; w: number; c: number; d: Float32Array }
@@ -59,6 +62,19 @@ function lookFast(F: Fast, N: Net, ink: Float32Array, w: number): Seen {
   return { h: h.h, w: h.w, obj, att: (q) => one(q, la), off: (q) => { const o = one(q, lo); return [o[0], o[1]]; } };
 }
 export interface Seen { h: number; w: number; obj: Float32Array; att: (cell: number) => Float32Array; off: (cell: number) => [number, number] }
+/* The second look: one word beside a staff, from three spaces before it to fifteen after its beginning. The first network sees a word through a window too narrow to tell D.S. from D.S. al Fine.
+   Trained on the words of return in more than four hundred open letter faces, over engraved music. */
+export const WORD = ['fine', 'dcf', 'dc', 'dsf', 'ds', 'dcc', 'dsc', 'tc', 'sg', 'cd', 'no'] as const; export type WordKind = (typeof WORD)[number];
+/** The picture of a word: dots per space, height and width in dots, and the spaces it holds before the word. */
+export const WD = 8, WHH = 40, WW = 144, WBEF = 3;
+const WSHAPES: [number, number, number, boolean][] = [[5, 1, 24, false], ...([[24, 48], [48, 64], [64, 64], [64, 96], [96, 96], [96, 96]] as const).flatMap(([i, o]): [number, number, number, boolean][] => [[5, i, i, true], [1, i, o, false]]), [1, 18 * 96, 80, false], [1, 80, WORD.length, false]], WSTEP = [1, 2, 1, 2, 1, 1];
+/** The chances of each word. ink: WHH rows of WW dots. */
+export function lookWord(N: Net, ink: Float32Array, plain = false): number[] {
+  const F = plain ? null : fast(N); let x = conv({ h: WHH, w: WW, c: 1, d: ink }, N[0], 2);
+  if (F) { F.clear(); let p = F.need(x.d.length); F.f.set(x.d, p >> 2); let q: P = { h: x.h, w: x.w, c: x.c, p }; WSTEP.forEach((s, k) => { q = F.point(F.depth(q, N[1 + 2 * k], s, 1), N[2 + 2 * k]); }); x = { h: q.h, w: q.w, c: q.c, d: F.f.slice(q.p >> 2, (q.p >> 2) + q.h * q.w * q.c) }; }
+  else WSTEP.forEach((s, k) => { x = point(depth(x, N[1 + 2 * k], s), N[2 + 2 * k]); });
+  const n = x.w * x.c, m = new Float32Array(n); for (let i = 0; i < x.d.length; i++) m[i % n] += x.d[i] / x.h; const z = point(point({ h: 1, w: 1, c: n, d: m }, N[13]), N[14], false).d, t = Math.max(...z), e = Array.from(z, (v) => Math.exp(v - t)), s = e.reduce((a, b) => a + b, 0); return e.map((v) => v / s);
+}
 /** ink: NH rows of `w` dots; w is a multiple of 16. */
 export function look(N: Net, ink: Float32Array, w: number, plain = false): Seen {
   const F = plain ? null : fast(N); if (F) return lookFast(F, N, ink, w);

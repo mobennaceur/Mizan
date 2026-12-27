@@ -69,24 +69,5 @@ export function liftIfSounding(ms: Measure[]): boolean {
   ms.forEach((m) => m.notes.forEach((n) => { if (n.kind === 'n') { n.oct!++; n.grace?.forEach((g) => { g.oct++; }); } })); return true;
 }
 
-/** Playing order from repeats, first and second endings, D.C., D.S., Fine and Coda. Returns null when the plain repeat signs are enough. */
-export interface Flow { ending?: number[]; dc?: boolean; ds?: boolean; segno?: boolean; coda?: boolean; toCoda?: boolean; fine?: boolean }
-export function playOrder(ms: Measure[], flow: Flow[]): [number, number][] | null {
-  if (!flow.some((f) => f && (f.ending || f.dc || f.ds))) return null;
-  const order: number[] = []; let i = 0, start = 0, pass = 1, jumped = false, guard = 0;
-  while (i < ms.length && guard++ < 5000) {
-    const f = flow[i] || {}, m = ms[i];
-    if (m.rs && i !== start) { start = i; pass = 1; }
-    if (f.ending && !f.ending.includes(jumped ? Math.max(...ms.map((_, k) => Math.max(0, ...(flow[k]?.ending || [0])))) : pass)) { i++; continue; }
-    order.push(i);
-    if (jumped && f.fine) break;
-    if (jumped && f.toCoda) { const c = flow.findIndex((x) => x && x.coda); if (c >= 0) { i = c; continue; } }
-    if (m.re && !jumped) { const more = f.ending ? pass < Math.max(...flow.slice(start).flatMap((x) => (x && x.ending) || [0])) : pass < 2; if (more) { pass++; i = start; continue; } pass = 1; start = i + 1; i++; continue; }
-    if ((f.dc || f.ds) && !jumped) { jumped = true; i = f.ds ? Math.max(0, flow.findIndex((x) => x && x.segno)) : 0; continue; }
-    i++;
-  }
-  const segs: [number, number][] = [];
-  order.forEach((q, k) => { if (k && q === order[k - 1] + 1) segs[segs.length - 1][1] = q; else segs.push([q, q]); });
-  return segs;
-}
+export { type Flow, playOrder, writeFlow } from '../order.ts';
 export { TPQ };

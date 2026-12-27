@@ -1,7 +1,8 @@
 /* What can be known about a piece from its score alone: maqam, how hard it is and why, the tempo to begin with, the division of the beat to
    practise with, the grouping of uneven meters, the rhythms that fit, and the bars that will give trouble. Every value is a proposal
    that the player can change; each one is computed from the notes, never guessed by name. */
-import { type Meter, type Piece, SIGN_AR, TPQ, barTicksOf, noteName, performance, writtenCents } from './score.ts';
+import { type Meter, type Piece, SIGN_AR, TPQ, barTicksOf, noteName, performance, writtenCents, waited } from './score.ts';
+import { askOf, passesOf } from './order.ts';
 import { judgePiece, type Level } from './verdict.ts';
 import { maqamByName, tonicKey } from './maqam.ts';
 import { placeOf } from './errors.ts';
@@ -13,7 +14,7 @@ export interface Look {
   points: number; level: 1 | 2 | 3 | 4 | 5; why: { ar: string; v: number }[]; bpm: number; rate: number; peak: number; /** notes a second in most of the bars: what the tempo to begin with is computed from */ dense: number; meter: Meter; groups: number[]; sub: 1 | 2 | 3 | 4; subWhy: string;
   hard: HardSpot[]; bars: number; notes: number; secs: number; low: string; high: string; bar: number[];
 }
-export const LOOK_V = 3, LEVELS = ['', 'سهلة جداً', 'سهلة', 'متوسطة', 'صعبة', 'صعبة جداً'];
+export const LOOK_V = 4, LEVELS = ['', 'سهلة جداً', 'سهلة', 'متوسطة', 'صعبة', 'صعبة جداً'];
 export type Pace = 'slow' | 'mid' | 'fast'; export const PACE_AR: Record<Pace, string> = { slow: 'بطيئة', mid: 'متوسطة', fast: 'سريعة' };
 export const paceOf = (bpm: number, rate: number): Pace => (rate >= 5 || bpm > 116 ? 'fast' : rate < 2.4 && bpm < 84 ? 'slow' : 'mid');
 const hash = (s: string) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
@@ -53,7 +54,7 @@ export function startTempo(l: Pick<Look, 'dense' | 'bpm'>, level: 'new' | 'mid' 
 
 export function look(p: Piece, o: { courses: Course[]; a4?: number; key: string }): Look {
   const B = loads(p, o.courses, o.a4 ?? 440), tot = B.map((b) => b.total), full = B.filter((_, i) => p.measures[i].notes.some((n) => n.kind === 'n')), sorted = full.map((b) => b.total).sort((a, b) => b - a), q = Math.max(1, Math.ceil(sorted.length / 4)), mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0), points = pointsFrom(sorted), level = hardAt(points);
-  const once = performance(p, { mode: 'once' }), all = performance(p), secs = (all.totalTicks / TPQ) * (60 / p.bpm), ns = once.events, C = ns.map((e) => e.cents), lo = ns[C.indexOf(Math.min(...C))], hi = ns[C.indexOf(Math.max(...C))];
+  const once = performance(p, { mode: 'once' }), all = performance(p), secs = ((all.totalTicks + waited(all, all.totalTicks)) / TPQ) * (60 / p.bpm), ns = once.events, C = ns.map((e) => e.cents), lo = ns[C.indexOf(Math.min(...C))], hi = ns[C.indexOf(Math.max(...C))];
   // maqam: what the sheet says, else what the notes say
   let maqam: Look['maqam'] = null; const said = maqamByName(p.maqam || ''), g = (said && judgePiece(p, { id: said.id })) || judgePiece(p); if (g) maqam = { id: said ? said.id : g.id, ar: said ? said.ar : g.ar, tonic: tonicKey(g.tonic), tonicAr: g.on, sure: !!said || g.level === 'sure' || g.level === 'likely', from: said ? 'sheet' : 'notes', p: Math.round(100 * g.p) / 100, level: g.level, root: g.rootAr, rootSure: g.lRoot === 'sure' };
   // the division of the beat
@@ -70,11 +71,11 @@ function tally(p: Piece): [string, number, string][] {
   const all = p.measures.flatMap((m) => m.notes), c = (f: (x: Piece['measures'][0]['notes'][0]) => unknown) => all.filter(f).length, n = (id: string, k: number, one: string, two: string, few: string, many: string): [string, number, string][] => (k ? [[id, k, k === 1 ? one : k === 2 ? two : k <= 10 ? k + ' ' + few : k + ' ' + many]] : []);
   const by = (k: 'orn' | 'mark' | 'dyn') => { const M = new Map<string, number>(); all.forEach((x) => { if (x[k]) M.set(x[k]!, (M.get(x[k]!) || 0) + 1); }); return [...M].sort((a, b) => b[1] - a[1]).map(([s, v]): [string, number, string] => [s, v, v > 1 ? SIGN_AR[s] + ' ×' + v : SIGN_AR[s]]); };
   let said = 0; for (const m of p.measures) { const now = new Map<string, number>(); for (const x of m.notes) { if (x.kind !== 'n') continue; const id = x.step! + x.oct, was = now.get(id) ?? p.key[x.step!] ?? 0; if ((x.acc ?? 0) !== was) said++; now.set(id, x.acc ?? 0); } }
-  const tr = new Set(all.filter((x) => x.tup).map((x) => x.tup!.id)).size, words = [...new Set(p.measures.flatMap((m) => m.annot))].filter((a) => /^(\d\.|fine|d\.?\s?[cs]|segno|coda|to coda)/i.test(a));
-  return [...n('key', Object.keys(p.key).length, 'علامة في الدليل', 'علامتان في الدليل', 'علامات في الدليل', 'علامة في الدليل'), ...n('acc', said, 'علامة تحويل عارضة', 'علامتا تحويل عارضتان', 'علامات تحويل عارضة', 'علامة تحويل عارضة'), ...n('rest', c((x) => x.kind === 'r'), 'سكتة', 'سكتتان', 'سكتات', 'سكتة'), ...n('tie', c((x) => x.tie), 'رباط', 'رباطان', 'أربطة', 'رباطاً'), ...n('slur', c((x) => x.slur === 'a' || x.slur === 'az'), 'قوس', 'قوسان', 'أقواس', 'قوساً'), ...n('tup', tr, 'ثلاثية', 'ثلاثيتان', 'ثلاثيات', 'ثلاثية'), ...n('grace', all.reduce((a, x) => a + (x.grace?.length || 0), 0), 'نغمة زخرفية صغيرة', 'نغمتان زخرفيتان صغيرتان', 'نغمات زخرفية صغيرة', 'نغمة زخرفية صغيرة'), ...by('orn'), ...by('mark'), ...by('dyn'), ...n('pick', c((x) => x.pick), 'اتجاه ريشة', 'اتجاها ريشة', 'اتجاهات ريشة', 'اتجاه ريشة'), ...n('rep', p.measures.filter((m) => m.re).length, 'إعادة', 'إعادتان', 'إعادات', 'إعادة'), ...words.map((w): [string, number, string] => [w, 1, w])];
+  const tr = new Set(all.filter((x) => x.tup).map((x) => x.tup!.id)).size, words = [...new Set(p.measures.flatMap((m) => m.annot))].filter((a) => passesOf(a) || Object.keys(askOf(a)).length > 0);
+  return [...n('key', Object.keys(p.key).length, 'علامة في الدليل', 'علامتان في الدليل', 'علامات في الدليل', 'علامة في الدليل'), ...n('acc', said, 'علامة تحويل عارضة', 'علامتا تحويل عارضتان', 'علامات تحويل عارضة', 'علامة تحويل عارضة'), ...n('rest', c((x) => x.kind === 'r'), 'سكتة', 'سكتتان', 'سكتات', 'سكتة'), ...n('tie', c((x) => x.tie), 'رباط', 'رباطان', 'أربطة', 'رباطاً'), ...n('slur', c((x) => x.slur === 'a' || x.slur === 'az'), 'قوس', 'قوسان', 'أقواس', 'قوساً'), ...n('tup', tr, 'ثلاثية', 'ثلاثيتان', 'ثلاثيات', 'ثلاثية'), ...n('grace', all.reduce((a, x) => a + (x.grace?.length || 0), 0), 'نغمة زخرفية صغيرة', 'نغمتان زخرفيتان صغيرتان', 'نغمات زخرفية صغيرة', 'نغمة زخرفية صغيرة'), ...by('orn'), ...by('mark'), ...by('dyn'), ...n('pick', c((x) => x.pick), 'اتجاه ريشة', 'اتجاها ريشة', 'اتجاهات ريشة', 'اتجاه ريشة'), ...n('rep', p.measures.filter((m) => m.re).length, 'إعادة', 'إعادتان', 'إعادات', 'إعادة'), ...words.map((w): [string, number, string] => [w, 1, /^(al )?segno$/i.test(w) ? 'علامة المرجع' : w])];
 }
 /** What the player compares with the original. */
-export const signsIn = (p: Piece): string[] => tally(p).map((x) => x[2]);
+export const signsIn = (p: Piece): string[] => [...new Set(tally(p).map((x) => x[2]))];
 export interface Newer { /** bars of the new reading whose notes are not in the old one, from 0 */ bars: number[]; /** bars of the old one that the new one has not */ gone: number; /** signs that only the new one has, or has more of; and the other way round */ more: string[]; less: string[] }
 /** What a new reading of the same sheet says that the one in use does not. Null when both say the same. */
 export function newer(was: Piece, now: Piece): Newer | null {

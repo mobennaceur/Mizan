@@ -1,7 +1,7 @@
 /* Assessment of a take against the written piece: which written note each pluck answers, then timing, pitch, length, extra notes and tempo.
    Two rules hold everywhere: a judgement needs evidence in the sound, and a doubtful detection never becomes a heavy fault. */
 import { mean, median, resample, std, medfilt } from './dsp.ts';
-import { TPQ, type Acc, type Meter, type Performance, type PerfEvent, type Step, noteName, pitchSettings, spell } from './score.ts';
+import { TPQ, type Acc, type Meter, type Performance, type PerfEvent, type Step, noteName, pitchSettings, spell, waited } from './score.ts';
 import { clickGrid, combSeries, evidence, exactOnset, fineCents, bandEnergy, ownOnset, slopeOf, type Grid, type Hearing, listen, pause, type Pluck, probe, ownNoise } from './listen.ts';
 
 export type Conf = 'high' | 'mid' | 'low';
@@ -31,10 +31,9 @@ export const lvHold = (lead: number | null, nom: number) => { if (lead == null) 
 /* ---------- matching ---------- */
 interface Match { pick: Int32Array; total: number; good: number }
 /** Order-keeping match between written notes and plucks. te, when given, is the expected time of each note from an earlier pass. */
-function matchUp(ev: PerfEvent[], pl: Pluck[], E: Float32Array[], pk: number[], spb: number, te?: Float64Array): Match {
+function matchUp(ev: PerfEvent[], beat: number[], pl: Pluck[], E: Float32Array[], pk: number[], spb: number, te?: Float64Array): Match {
   const N = ev.length, M = pl.length, NEG = -1e9, V = new Float64Array(N * M).fill(NEG), B = new Int32Array(N * M).fill(-1), AMAX = 10, BMAX = 8;
   const skipO = pl.map((p) => 0.1 + 0.3 * Math.min(1, p.rise / 14) * Math.min(1, 0.3 + p.conf)), cum = new Float64Array(M + 1); for (let j = 0; j < M; j++) cum[j + 1] = cum[j] + skipO[j];
-  const beat = ev.map((e) => e.tick / TPQ);
   const gain = (i: number, j: number) => { const e = E[pk[i]][j], g = e >= 0.55 ? (e - 0.55) / 0.35 : Math.max(-0.35, (e - 0.55) * 0.9); let s = Math.min(1, g) * (g > 0 ? 0.55 + 0.45 * Math.min(1, pl[j].rise / 10) : 1); if (te) { const d = (pl[j].t - te[i]) / 0.15; s -= Math.min(1.3, 0.55 * d * d); } return s; };
   let bi = -1, bj = -1, best = NEG;
   for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) {
@@ -88,24 +87,27 @@ export async function assess(pcm: Float32Array, sr: number, perf: Performance, o
   if (pl.length < Math.min(4, N)) throw new Error('لم تُسمع نغمات واضحة في التسجيل. قرّب الهاتف من العود وارفع الصوت.');
   // ---- pitch frame: small offset of the tuning, and a whole shift when the oud is tuned higher or lower
   const uniq = [...new Set(cs)].sort((a, b) => a - b), tuneFor = (shift: number) => { let b = 0, bs = -1; for (let d = -80; d <= 80; d += 4) { let s = 0; for (const p of pl) { if (p.conf < 0.12) continue; let m = 1e9; for (const c of uniq) { const q = Math.abs(p.top - c - shift - d); if (q < m) m = q; } s += p.conf * Math.exp(-((m / 26) ** 2)); } s *= 1 - Math.abs(d) / 900; if (s > bs) { bs = s; b = d; } } return b; };
+  // where every note stands in time, in quarters: written, with what the fermatas before it add. How long the player really holds a fermata is his own affair: it is measured, and the notes after it are counted from there
+  const held = perf.holds.map(() => 0), beatAt = (k: number) => (k + waited(perf, k)) / TPQ + perf.holds.reduce((a, h, z) => a + (h.at <= k ? held[z] : 0), 0), set = ev.map((e) => beatAt(e.tick));
   const pk = cs.map((c) => uniq.indexOf(c)), evid = (off: number) => uniq.map((c) => Float32Array.from(pl, (p) => evidence(h, p, c + off)));
   say('مطابقة النغمات مع النوطة', 0.52); await pause();
   const run = (shift: number, spb: number): { m: Match; spb: number; off: number; E: Float32Array[] } => {
-    const off = shift + tuneFor(shift), E = evid(off); let m = matchUp(ev, pl, E, pk, spb), s = spb;
-    for (let it = 0; it < 2; it++) { const I = [...m.pick.keys()].filter((i) => m.pick[i] >= 0), q = slopeOfPairs(I.map((i) => ev[i].tick / TPQ), I.map((i) => pl[m.pick[i]].t)); if (!Number.isFinite(q) || Math.abs(q / s - 1) < 0.04 || q < 0.12 || q > 3) break; const m2 = matchUp(ev, pl, E, pk, q); if (m2.total <= m.total) break; m = m2; s = q; }
+    const off = shift + tuneFor(shift), E = evid(off); let m = matchUp(ev, set, pl, E, pk, spb), s = spb;
+    for (let it = 0; it < 2; it++) { const I = [...m.pick.keys()].filter((i) => m.pick[i] >= 0), q = slopeOfPairs(I.map((i) => set[i]), I.map((i) => pl[m.pick[i]].t)); if (!Number.isFinite(q) || Math.abs(q / s - 1) < 0.04 || q < 0.12 || q > 3) break; const m2 = matchUp(ev, set, pl, E, pk, q); if (m2.total <= m.total) break; m = m2; s = q; }
     return { m, spb: s, off, E };
   };
   const spb0 = 60 / o.bpm; let best = run(0, spb0), shift = 0; const fine = (b: typeof best) => b.m.good >= 0.8 * Math.min(N, pl.length);
   if (!fine(best)) for (const f of [0.8, 1.25, 0.66, 1.5, 0.5, 2]) { await pause(); const r = run(0, spb0 * f); if (r.m.total > best.m.total + 0.5) best = r; if (fine(best)) break; }
   if (best.m.good < 0.6 * Math.min(N, pl.length)) for (const s of [-1200, 1200, 200, -200, 100, -100, 500, -500, 700, -700]) { if (Math.abs(s) > 900 && s > 0 && hi - lo > 4000) continue; await pause(); const r = run(s, best.spb); if (r.m.total > best.m.total + Math.max(2, 0.08 * N)) { best = r; shift = s; } }
-  let { m, off, E } = best; const beats = ev.map((e) => e.tick / TPQ);
+  let { m, off, E } = best; let beats = set.slice();
   // ---- second pass on the player's own tempo curve
   const pairs = (mm: Match) => { const I: number[] = []; for (let i = 0; i < N; i++) if (mm.pick[i] >= 0 && E[pk[i]][mm.pick[i]] >= 0.45) I.push(i); return I; };
   let I = pairs(m); if (I.length < 3) throw new Error('لم يتطابق التسجيل مع هذه النوطة. تأكد من اختيار المقطوعة والمقطع الصحيحين.');
+  if (perf.holds.length) { const s = slopeOfPairs(I.map((i) => beats[i]), I.map((i) => pl[m.pick[i]].t)) || best.spb; perf.holds.forEach((h, z) => { const off = (L: number[]) => median(L.map((i) => pl[m.pick[i]].t / s - beatAt(ev[i].tick))), a = I.filter((i) => ev[i].tick < h.at).slice(-4), b = I.filter((i) => ev[i].tick >= h.at).slice(0, 4); if (a.length > 1 && b.length > 1) held[z] = Math.max(-waited({ holds: [h] }, h.at) / TPQ, Math.min(12, off(b) - off(a))); }); beats = ev.map((e) => beatAt(e.tick)); }
   let line = curve(I.map((i) => beats[i]), I.map((i) => pl[m.pick[i]].t), beats, 9);
   // now that the time of every note is known, soft strokes that carry the written pitch at the written moment are let in as well
   { const lo = median(I.map((i) => pl[m.pick[i]].fresh)) - 24, soft = h.plucks.filter((p) => !pl.includes(p) && p.harm > 0.3 && p.fresh > lo && ev.some((e, i) => Math.abs(p.t - line.y[i]) < 0.06 && evidence(h, p, e.cents + off) >= 0.8)); if (soft.length) { const was = m.pick.map((j) => j), old = pl.slice(); pl.push(...soft); pl.sort((x, y) => x.t - y.t); m.pick.forEach((_, i) => { m.pick[i] = was[i] < 0 ? -1 : pl.indexOf(old[was[i]]); }); E = evid(off); } }
-  const m2 = matchUp(ev, pl, E, pk, best.spb, line.y);
+  const m2 = matchUp(ev, beats, pl, E, pk, best.spb, line.y);
   if (pairs(m2).length >= I.length - 2) { m = m2; I = pairs(m); line = curve(I.map((i) => beats[i]), I.map((i) => pl[m.pick[i]].t), beats, 9); }
   const spbP = slopeOfPairs(I.map((i) => beats[i]), I.map((i) => pl[m.pick[i]].t)) || best.spb;
   // ---- metronome in the recording
@@ -114,14 +116,14 @@ export async function assess(pcm: Float32Array, sr: number, perf: Performance, o
   if (o.click !== false) for (const b of [60 / spbP, o.bpm]) { grid = clickGrid(x16, b, bpb); if (grid && o.click !== true && ownNoise(grid, h.plucks.filter((p) => plaus(p) > 0.25).map((p) => p.t), x16.length / 16000)) grid = null; if (grid) { delete grid.heard; break; } }
   const te = Float64Array.from(line.y);
   if (grid) {
-    const spb = 60 / grid.bpm, res = I.map((i) => pl[m.pick[i]].t - beats[i] * spb), snap = (r: number) => { const q = Math.min(grid!.period, spb); return grid!.phi + Math.round((r - grid!.phi) / q) * q; };
+    const spb = 60 / grid.bpm, res = I.map((i) => pl[m.pick[i]].t - set[i] * spb), snap = (r: number) => { const q = Math.min(grid!.period, spb); return grid!.phi + Math.round((r - grid!.phi) / q) * q; };
     const loc = res.map((_, k) => median(res.slice(Math.max(0, k - 5), k + 6))), snapped = loc.map(snap); let cur = snapped[Math.min(3, snapped.length - 1)], bad = 0; const offs: number[] = [];
     for (let k = 0; k < I.length; k++) { // a new offset is accepted only when it lasts
-      if (Math.abs(snapped[k] - cur) > 0.3 * spb && snapped.slice(k, k + 6).filter((v) => Math.abs(v - snapped[k]) < 0.02).length >= Math.min(5, I.length - k)) { slips.push({ bar: ev[I[k]].bar, beats: Math.round((snapped[k] - cur) / spb * 2) / 2 }); cur = snapped[k]; }
+      if (Math.abs(snapped[k] - cur) > 0.3 * spb && snapped.slice(k, k + 6).filter((v) => Math.abs(v - snapped[k]) < 0.02).length >= Math.min(5, I.length - k)) { if (!perf.holds.some((h) => h.at <= ev[I[k]].tick && h.at > ev[I[Math.max(0, k - 4)]].tick)) slips.push({ bar: ev[I[k]].bar, beats: Math.round((snapped[k] - cur) / spb * 2) / 2 }); cur = snapped[k]; }
       offs.push(cur); if (Math.abs(res[k] - cur) > 0.35 * spb) bad++;
     }
     if (bad > 0.3 * I.length) { grid = null; slips.length = 0; } // clicks heard, but the playing does not follow them
-    else { let k = 0; for (let i = 0; i < N; i++) { while (k + 1 < I.length && I[k + 1] <= i) k++; te[i] = beats[i] * spb + offs[k]; } }
+    else { let k = 0; for (let i = 0; i < N; i++) { while (k + 1 < I.length && I[k + 1] <= i) k++; te[i] = set[i] * spb + offs[k]; } }
   }
   const bpm = grid ? grid.bpm : 60 / spbP, spt = 60 / bpm / TPQ;
   // ---- the tracks of the piece's own pitches: soft notes, fingers lifted early
@@ -197,8 +199,8 @@ export async function assess(pcm: Float32Array, sr: number, perf: Performance, o
     const same = evidence(h, p, notes[a].cents + off) >= 0.8, s = spell(p.top - off - pitchSettings.transpose * 100, {}); extras.push({ t: Math.round(p.t * 1000) / 1000, name: noteName(s), cents: Math.round(p.top - off), after: a, same, rise: Math.round(p.rise) });
   });
   // ---- tempo bar by bar
-  const tempo: TempoPoint[] = [], barAt = perf.barTicks.map((t) => t / TPQ), J = notes.filter((n) => n.t != null && !n.unplayed && !n.wrong), smooth = J.length > 5 ? curve(J.map((n) => n.tick / TPQ), J.map((n) => n.t!), barAt, Math.max(6, bpb * 2)) : null;
-  if (smooth) barAt.forEach((b, k) => { if (b >= J[0].tick / TPQ - bpb && b <= J[J.length - 1].tick / TPQ && smooth.slope[k] > 0.1) tempo.push({ bar: k, t: Math.round(smooth.y[k] * 1000) / 1000, bpm: Math.round(600 / smooth.slope[k]) / 10 }); });
+  const tempo: TempoPoint[] = [], barAt = perf.barTicks.map(beatAt), J = notes.filter((n) => n.t != null && !n.unplayed && !n.wrong), smooth = J.length > 5 ? curve(J.map((n) => beatAt(n.tick)), J.map((n) => n.t!), barAt, Math.max(6, bpb * 2)) : null;
+  if (smooth) barAt.forEach((b, k) => { if (b >= beatAt(J[0].tick) - bpb && b <= beatAt(J[J.length - 1].tick) && smooth.slope[k] > 0.1) tempo.push({ bar: k, t: Math.round(smooth.y[k] * 1000) / 1000, bpm: Math.round(600 / smooth.slope[k]) / 10 }); });
   const res: Assessment = { bpmGiven: o.bpm, bpm: Math.round(bpm * 10) / 10, clicksFound: !!grid, grid, tuningOffset: Math.round(tuning * 10) / 10, shift: Math.round(shift / 100), duration, spt, bars: perf.bars, notes, extras, tempo, slips, quality: null as any, sum: null as any };
   const inside = h.energy.length ? median(I.map((i) => h.energy[Math.min(h.energy.length - 1, Math.round((at[i] + 0.08) * 1000))])) : 0, snr = Math.round(inside - h.noise), warn: string[] = [];
   if (snr < 10) warn.push('الضجيج قريب من مستوى العزف. سجّل في مكان أهدأ أو قرّب الهاتف.'); if (h.clip > 0.0004) warn.push('الصوت مشبع في بعض المواضع. أبعد الهاتف قليلًا.');
