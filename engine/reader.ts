@@ -92,7 +92,7 @@ interface Opt { t: number; den: number; dots: number; trip: boolean; lp: number 
 interface Ev { u: number; kind: 'n' | 'r'; pos: number; p: number; opts: Opt[]; s: Sign; low?: Sign[] }
 interface Got { ev: Ev; opt: Opt }
 interface Bar { from: number; to: number; got: Got[]; score: number; rs: boolean; re: boolean; dbl: boolean; fin: boolean; meter: Meter; key: Record<string, Acc>; clef: string; staff: number; copy?: number; words: Said[]; /** signs of single notes, and small notes before a note */ marks: Mk[]; small: { u: number; pos: number; s: Sign }[]; volta?: 1 | 2; ending?: number[]; /** what is plainly printed and found no place in it */ lost?: { s: Sign; ev?: Ev }[]; meterChange?: boolean }
-export interface PageReading { text: string; key: Record<string, Acc>; /** how sure, by letter: 0 to 1 */ keyP: Record<string, number>; maps: { from: number; to: number; map: SheetMap; page?: number }[]; doubts: Unsure[]; notes: number; staves: number; /** the tempo printed over the first staff, when there is one */ tempo: TempoMark | null }
+export interface PageReading { text: string; key: Record<string, Acc>; /** how sure, by letter: 0 to 1 */ keyP: Record<string, number>; maps: { from: number; to: number; map: SheetMap; page?: number }[]; doubts: Unsure[]; notes: number; staves: number; /** the tempo printed over the first staff, when there is one */ tempo: TempoMark | null; /** lines that stand on two pictures and were read once */ twice?: number }
 const K_ALL: Clef[] = ['G', 'F', 'C', 'G8'], LN = (p: number) => Math.log(Math.max(1e-4, p)), DENS = [1, 2, 4, 8, 16, 32], ACC_OF: Acc[] = [0, 2, -2, 0, -1, 1, 2, -2], LET = 'CDEFGAB', CLEF0: Record<string, number> = CLEFS;
 /** The first network names twelve words before the marks of single notes; of them only the numbers of the endings are used, the rest is decided by the second look (words.ts). */
 const NWORD = 12, ENDS = [5, 6];
@@ -243,7 +243,7 @@ export function readScore(net: Net, pages: Page[], o: { title?: string; onP?: (p
   bars.forEach((b, i) => { if (b.volta === 2 && !b.ending && bars[i - 1]?.re) { bars[i - 1].ending = [1]; b.ending = [2]; } });
   bars.forEach((b, k) => { if (k && b.meter.join() !== bars[k - 1].meter.join()) b.meterChange = true; });
   giveWords(bars, S, idx);
-  const st0 = S[idx[0]].st, pg0 = S[idx[0]].page, tempo = idx[0] ? tempoOf(S[idx[0]]) : over; return compose(bars, S, F, pages, { odd, key, keyP, meter, title: o.title || '', tempo, page: pg0, clef: main, clefP, clefSign: info[idx[0]].c || null, askMeter, meterOr, meterSign: m0 || null, meterGap: [Math.max(st0.x0 + 3 * st0.s, ...info[idx[0]].ks.map((q) => q.x + 0.6 * st0.s)), (info[idx[0]].E.find((e) => e.p > 0.5)?.s.x ?? st0.x0 + 9 * st0.s) - 1.1 * st0.s] });
+  const st0 = S[idx[0]].st, pg0 = S[idx[0]].page, tempo = idx[0] ? tempoOf(S[idx[0]]) : over; const made = compose(bars, S, F, pages, { odd, key, keyP, meter, title: o.title || '', tempo, page: pg0, clef: main, clefP, clefSign: info[idx[0]].c || null, askMeter, meterOr, meterSign: m0 || null, meterGap: [Math.max(st0.x0 + 3 * st0.s, ...info[idx[0]].ks.map((q) => q.x + 0.6 * st0.s)), (info[idx[0]].E.find((e) => e.p > 0.5)?.s.x ?? st0.x0 + 9 * st0.s) - 1.1 * st0.s] }); return made && J?.drop.size ? { ...made, twice: J.drop.size } : made;
 }
 /** Whether an upright stroke of the height of a natural stands between two places along a staff: longer than a staff is wide between two lines, shorter than a bar line. */
 function uprights(ink: Uint8Array, w: number, h: number, st: Bent, u0: number, u1: number): boolean {
