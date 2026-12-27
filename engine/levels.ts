@@ -26,7 +26,7 @@ export const TRIAL = 5;
 
 /** What is kept of an evaluation beside its measurements, so that the history opens at once and always says the same. */
 export interface Mark { /** the rules these numbers were made by */ v: number; total: number | null; cover: number; n: number; enough: boolean; c: Partial<Record<CritId, number | null>>; /** difficulty of the piece, 0 to 100, and of the piece at the tempo really played */ hard: number; load: number; /** the strings of the oud as they were tuned then: the numbers stay what they were when the tuning is changed later */ ear: Ear }
-export const MARK_V = 1;
+export const MARK_V = 2;
 const rate = (t: TakeRec, bpm: number) => Math.min(1.1, t.bpm / Math.max(30, bpm));
 /** Half of the difficulty is in the hands and stays, the other half goes with the tempo. */
 export const loadOf = (points: number, r: number): number => Math.round(points * (0.45 + 0.55 * r));

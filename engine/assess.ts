@@ -8,7 +8,7 @@ export type Conf = 'high' | 'mid' | 'low';
 export interface NoteGrade {
   i: number; bar: number; pass: number; mi: number; ni: number; name: string; step: Step; oct: number; acc: Acc; tick: number; dur: number; cents: number; cont: { mi: number; ni: number }[]; pick: 'd' | 'u' | null;
   te: number; t: number | null; dev: number | null; miss: boolean; wrong: boolean; unplayed: boolean; heard: string; heardOff: number;
-  rise: number; ev: number; conf: Conf; rel: number | null; lead: number | null; hold: number | null; level: number | null; /** how fast the note dies while it is held, in dB a second: a string that is not pressed down dies much faster than its neighbours */ fall?: number | null;
+  rise: number; ev: number; conf: Conf; rel: number | null; lead: number | null; hold: number | null; level: number | null; /** how fast the note dies while it is held, in dB a second: a string that is not pressed down dies much faster than its neighbours */ fall?: number | null; /** it fell silent before its time; without this, `lead` is the next note heard before its stroke */ cut?: boolean;
   lt: number; lp: number | null; lh: number | null; lc: number; cap: boolean;
 }
 export interface Extra { t: number; name: string; cents: number; after: number; same: boolean; rise: number }
@@ -70,7 +70,7 @@ function curve(xs: number[], ys: number[], at: number[], width: number): { y: Fl
 }
 const slopeOfPairs = (b: number[], t: number[], lag = 7): number => { const s: number[] = []; for (let i = 0; i + 1 < b.length; i++) for (const g of [lag, 3]) if (i + g < b.length && b[i + g] - b[i] > 0) s.push((t[i + g] - t[i]) / (b[i + g] - b[i])); return s.length ? median(s) : NaN; };
 
-export interface AssessOpt { bpm: number; meter?: Meter; onProgress?: (label: string, p: number) => void; click?: boolean | null; a4?: number }
+export interface AssessOpt { bpm: number; meter?: Meter; onProgress?: (label: string, p: number) => void; click?: boolean | null; a4?: number; /** the open strings as the player tunes them, in cents: they say how high the whole oud stands */ open?: number[] }
 
 /** Full assessment of a recording. perf = the bars that were meant to be played, in order. */
 export async function assess(pcm: Float32Array, sr: number, perf: Performance, o: AssessOpt): Promise<Assessment> {
@@ -167,7 +167,9 @@ export async function assess(pcm: Float32Array, sr: number, perf: Performance, o
     }
     const f = fineCents(h.x8, a, b, a4 * Math.pow(2, (n.cents + off) / 1200 - 5.75)); if (f && Math.abs(f.cents) < 150) { n.rel = f.cents; raw.push(f.cents); }
   });
-  const fineOff = raw.length ? median(raw) : 0, tuning = off - shift + fineOff; notes.forEach((n) => { if (n.rel != null) n.rel -= fineOff; });
+  // how high the whole oud stands: the open strings say it, for no finger moves them. Two of them must agree, or one may only be out of tune; without them it is the middle of all notes
+  const free = (o.open || []).map((c) => notes.filter((n) => n.rel != null && !n.miss && !n.wrong && Math.abs(n.cents - c) < 30).map((n) => n.rel!)).filter((L) => L.length > 1).map((L) => median(L)).sort((a, b) => a - b), middle = raw.length ? median(raw) : 0, pair = free.map((v, i) => [v, free[i + 1]]).filter((p) => p[1] !== undefined && p[1] - p[0] < 14).sort((p, q) => Math.abs((p[0] + p[1]) / 2 - middle) - Math.abs((q[0] + q[1]) / 2 - middle))[0];
+  const fineOff = pair && Math.abs((pair[0] + pair[1]) / 2 - middle) < 45 ? (pair[0] + pair[1]) / 2 : middle, tuning = off - shift + fineOff; notes.forEach((n) => { if (n.rel != null) n.rel -= fineOff; });
   // ---- finger lifted before the next pluck
   const Cm = C.map((s) => medfilt(s, 3)), tot = new Float32Array(C[0].length); for (let f = 0; f < tot.length; f++) { let q = -200; for (const s of C) if (s[f] > q) q = s[f]; tot[f] = Math.pow(10, q / 20); }
   const totS = medfilt(tot, 3), fr = (t: number) => Math.max(0, Math.min(tot.length - 1, Math.round(t / STEP)));
@@ -178,6 +180,11 @@ export async function assess(pcm: Float32Array, sr: number, perf: Performance, o
   }
   // ---- how long the string sings while the finger holds it: the fall of its own partials from sixty thousandths after the stroke to the next stroke, three tenths at the most
   for (let i = 0; i < N; i++) { const X = notes[i]; X.fall = null; if (X.miss || X.wrong || X.unplayed) continue; const b = Math.min(at[i] + 0.36, end(i) - 0.035), a = at[i] + 0.06, s = Cm[pk[i]], f0 = Math.round(a / STEP), f1 = Math.min(s.length - 1, Math.round(b / STEP)), n = f1 - f0 + 1; if (n < 13) continue; let sx = 0, sy = 0, sxx = 0, sxy = 0; for (let f = f0; f <= f1; f++) { const x = (f - f0) * STEP; sx += x; sy += s[f]; sxx += x * x; sxy += x * s[f]; } X.fall = Math.round(-(n * sxy - sx * sy) / (n * sxx - sx * sx)); }
+  // ---- a note that falls silent before its time: its own partials drop far faster than any string dies by itself, and do not come back before it should have ended. Written rests are not its time
+  for (let i = 0; i < N; i++) {
+    const X = notes[i]; if (X.miss || X.wrong || X.unplayed) continue; const full = at[i] + X.dur * spt, stop = Math.min(full, i + 1 < N && !notes[i + 1].unplayed ? at[i + 1] : full) - 0.035, s = Cm[pk[i]], f0 = Math.round((at[i] + 0.06) / STEP), fE = Math.min(s.length - 1, Math.round(stop / STEP)), w = Math.round(0.1 / STEP); if ((fE - f0) * STEP < 0.2 || (i + 1 < N && pk[i + 1] === pk[i] && X.dur * spt < 0.5)) continue;
+    const L0 = median(Array.from(s.subarray(f0, f0 + Math.round(0.07 / STEP)))), gone = (f: number) => s[f] < L0 - 19 - 13 * (f - f0) * STEP; if (!gone(fE) || !gone(fE - 1)) continue; let k = fE; while (k > f0 && gone(k - 1)) k--; let a = k; while (a > f0 + 3 && s[a - 3] - s[a] > 2.6) a--; if (s[Math.max(f0, k - w)] - s[Math.min(fE, k)] < 11) continue; const lead = (stop + 0.035 - a * STEP) * 1000; if (lead > 90 && lead > (X.lead ?? 0)) { X.lead = lead; X.cut = true; }
+  }
   // ---- grades
   say('التقييم', 0.92); await pause();
   const dv = notes.filter((n) => n.t != null && !n.unplayed).map((n) => (n.t! - n.te) * 1000), bias = grid ? 0 : dv.length ? median(dv) : 0;

@@ -4,7 +4,7 @@
 import { mean, median, std } from './dsp.ts';
 import { type Place, placeOf } from './errors.ts';
 import { type Review, played, review } from './mastery.ts';
-import { type Row, type TakeRec, partsOfTake } from './progress.ts';
+import { type Row, type TakeRec, partsOfTake, totals } from './progress.ts';
 import { TPQ } from './score.ts';
 import type { Course } from './tuner.ts';
 import { judgePiece } from './verdict.ts';
@@ -28,6 +28,7 @@ export const RULES: Rule[] = [
   { id: 'flow', ar: 'الاستمرار والانتظام', w: 4, how: 'التوقفات، والنبضات الضائعة، وكم وصلت من المكتوب.' },
   { id: 'other', ar: 'تقنيات أخرى مقيسة', w: 2, how: 'مدة كل نغمة حتى التي بعدها، ودوزان الأوتار المطلقة، ومصدر حركة الريشة: الرسغ أم الذراع.', cannot: 'الجلسة وشدّ العضلات لا يقيسهما ميزان.' },
 ];
+RULES.forEach((r) => { totals.w[r.id] = r.w; });
 export const ruleOf = (id: CritId): Rule => RULES.find((r) => r.id === id)!;
 export interface Crit { id: CritId; ar: string; w: number; /** 0 to 100, or nothing when the film does not show it */ v: number | null; from: From; /** the measurements behind the number */ ev: string[]; /** why there is no number */ why?: string; /** bars where it went wrong */ bars: number[] }
 export interface Grade { /** the weighted mean of what was measured */ total: number | null; /** how much of the weight was measured, in hundredths */ cover: number; items: Crit[]; /** notes that were played */ n: number; /** enough was measured to speak of a level */ enough: boolean }
@@ -78,7 +79,7 @@ function work(t: TakeRec, ear: Ear): Grade {
   const put = (id: CritId, v: number | null, from: From, ev: string[], why = '', bars: number[] = []) => { out[id] = { v: v == null ? null : lim(v), from, ev: ev.filter(Boolean), bars: uniq(bars), ...(v == null ? { why } : {}) }; }, at = (f: (r: Row) => boolean) => on.filter(f).map((r) => r[0]);
   // 1. the notes themselves
   const right = N - miss - wrong, fd = t.fd || [], named = fd.filter((f) => ['wrong', 'low', 'high'].includes(f.kind) && !f.data.key).slice(0, 2).map((f) => f.title + '.'); // a wrong note is heard by everybody: one in twenty costs twenty-five points, one in five sixty
-  const off = N ? (N - right) / N : 0, hit = Math.max(0, 100 - 500 * Math.min(0.05, off) - 235 * Math.max(0, off - 0.05)); put('notes', N ? (P?.pitch == null ? hit : 0.65 * hit + 0.35 * P.pitch) : null, 'sound', [right + ' من ' + N + np(N, ' نغمات', ' نغمة') + ' كما كُتبت' + (miss ? '، و' + (miss === 1 ? 'واحدة لم تُسمع' : miss + ' لم تُسمع') : '') + (wrong ? '، و' + (wrong === 1 ? 'واحدة سُمع غيرها' : wrong + ' سُمع غيرها') : '') + '.', sm.pitchOk != null ? sm.pitchOk + '% من النغمات على أقل من ربع نصف صوت من موضعها.' : '', ...named], 'لم تُسمع نغمات كافية.', at((r) => !!(r[8] & (MISS | WRONG)) || (r[3] ?? 0) >= 2));
+  const off = N ? (N - right) / N : 0, hit = Math.max(0, 100 - 500 * Math.min(0.05, off) - 235 * Math.max(0, off - 0.05)); const rel = on.filter((r) => !(r[8] & (MISS | WRONG)) && r[6] != null).map((r) => Math.abs(r[6]!)), placed = rel.length ? (100 * rel.filter((v) => v <= 25).length) / rel.length : null; /* a third of a half tone beside its place is heard by everybody who knows the maqam: the share of notes in their place weighs as much as how far the others are from it */ put('notes', N ? (P?.pitch == null || placed == null ? hit : 0.65 * hit + 0.175 * P.pitch + 0.175 * placed) : null, 'sound', [right + ' من ' + N + np(N, ' نغمات', ' نغمة') + ' كما كُتبت' + (miss ? '، و' + (miss === 1 ? 'واحدة لم تُسمع' : miss + ' لم تُسمع') : '') + (wrong ? '، و' + (wrong === 1 ? 'واحدة سُمع غيرها' : wrong + ' سُمع غيرها') : '') + '.', sm.pitchOk != null ? sm.pitchOk + '% من النغمات على أقل من ربع نصف صوت من موضعها.' : '', ...named], 'لم تُسمع نغمات كافية.', at((r) => !!(r[8] & (MISS | WRONG)) || (r[3] ?? 0) >= 2));
   // 2, 3. time and tempo
   put('time', P?.timing == null ? null : sm.within40 == null ? P.timing : 0.5 * P.timing + 0.5 * sm.within40, 'sound', [(sm.within40 != null ? sm.within40 + '% من الضربات في حدود 40 جزءاً من الألف من وقتها. ' : '') + (t.clicksFound ? 'المرجع هو المترونوم المسموع في الفيديو.' : 'المرجع نبضك أنت، إذ لا مترونوم مسموعاً في الفيديو.'), t.clicksFound && Math.abs(sm.meanDev || 0) >= 12 ? (sm.meanDev > 0 ? 'تأتي بعد المترونوم' : 'تسبق المترونوم') + ' بنحو ' + Math.abs(Math.round(sm.meanDev)) + ' جزءاً من الألف في المتوسط.' : ''], 'لم تُسمع ضربات كافية لقياس الزمن.', at((r) => !(r[8] & MISS) && r[2] >= 2));
   const tp = t.tp || [], bp = tp.map((x) => x.bpm); put('steady', P?.steady ?? null, 'sound', [bp.length > 2 ? 'السرعة بين ' + Math.round(Math.min(...bp)) + ' و' + Math.round(Math.max(...bp)) + ' حول ' + Math.round(t.bpm) + '.' : '', Math.abs(sm.drift || 0) > 2.5 ? (sm.drift > 0 ? 'تسارعت ' : 'تباطأت ') + Math.abs(Math.round(sm.drift)) + '% من أول العزف إلى آخره.' : 'لا تسارع ولا تباطؤ من الأول إلى الآخر.'], 'العزف أقصر من ثلاث مازورات متصلة.', offBars(tp, perf.order));

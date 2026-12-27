@@ -68,6 +68,8 @@ export interface EarTest { ts: number; maqam: string; tonic: string; sys: SysId;
 
 export const tuning = computed(() => { const s = settings.value, t = TUNINGS.find((q) => q.id === s.tuning) || TUNINGS[0]; return { ...t, custom: (s.custom[t.id] || []).map((v) => v || 0) }; });
 export const courses = computed(() => coursesOf(tuning.value, settings.value.a4));
+/** The open strings in cents, for whoever judges the place of a note. */
+export const openCents = (): number[] => courses.value.map((c) => 6900 + 1200 * Math.log2(c.freq / settings.value.a4));
 const cache = new Map<string, { text: string; piece: Piece }>();
 /** The parsed score of a piece, kept until its text changes. */
 export function scoreOf(p: PieceRec | null | undefined): Piece | null { if (!p) return null; const c = cache.get(p.id); if (c && c.text === p.text) return c.piece; const piece = parse(p.text).piece; if (!piece.title || piece.title === 'مقطوعة') piece.title = p.title; cache.set(p.id, { text: p.text, piece }); return piece; }

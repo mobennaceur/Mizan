@@ -40,7 +40,7 @@ export type Need = ['p', InstId, string, number] | ['o', string, number, number,
 export const sound = (n: Need, fs: number): Float32Array => (n[0] === 'p' ? renderStroke(n[1], n[2], fs, n[3]) : n[0] === 'o' ? renderPluck(n[2], fs, n[3], n[4]) : null) || new Float32Array(0);
 export const JOBS: Record<string, (d: any, say: Say) => any> = {
   hello: () => 'ok',
-  assess: (d, say) => { tune(d); const { piece } = parse(d.text); return assess(d.pcm, d.sr, perform(piece, d.plan), { bpm: d.bpm, meter: piece.meter, click: d.click ?? null, a4: d.a4, onProgress: say }); },
+  assess: (d, say) => { tune(d); const { piece } = parse(d.text); return assess(d.pcm, d.sr, perform(piece, d.plan), { bpm: d.bpm, meter: piece.meter, click: d.click ?? null, a4: d.a4, open: d.open, onProgress: say }); },
   /** The held notes of a recording and its strokes. A long one is followed in parts, cut where nothing is heard. */
   mark: (d) => { tune(d); return markOf(d.t, d.ear); },
   hear: async (d, say) => {
