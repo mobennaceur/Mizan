@@ -22,6 +22,7 @@ export function placeOf(cents: number, courses: Pick<Course, 'i' | 'ar' | 'freq'
 export const keyOf = (f: Pick<Finding, 'kind' | 'data' | 'bars'>): string => f.kind + '|' + (f.data.from !== undefined ? Math.round(f.data.from / 25) + '>' + Math.round(f.data.to! / 25) : f.kind === 'string' || f.kind === 'extra' ? 'c' + (f.data.course ?? '-') : f.data.cents !== undefined ? 'p' + Math.round(f.data.cents / 25) + (f.kind === 'wrong' ? '~' + Math.round((f.data.value || 0) / 50) : '') : f.bars.length === 1 ? 'b' + f.bars[0] : 'all');
 const uniq = (a: number[]) => [...new Set(a)].sort((x, y) => x - y);
 export const barList = (a: number[], max = 6): string => { const u = uniq(a).map((v) => v + 1); return u.length === 1 ? 'المازورة ' + u[0] : u.length === 2 ? 'المازورتين ' + u[0] + ' و' + u[1] : 'المازورات ' + u.slice(0, max).join('، ') + (u.length > max ? ' وغيرها' : ''); };
+export const cents = (n: number, two = 'سنتان'): string => (n === 1 ? 'سنت واحد' : n === 2 ? two : n >= 3 && n <= 10 ? n + ' سنتات' : n + ' سنتاً');
 export const times = (n: number): string => (n === 1 ? 'مرة واحدة' : n === 2 ? 'مرتين' : n <= 10 ? n + ' مرات' : n + ' مرة');
 const notesW = (n: number) => (n === 1 ? 'نغمة واحدة' : n === 2 ? 'نغمتين' : n <= 10 ? n + ' نغمات' : n + ' نغمة');
 const ms = (v: number) => Math.abs(Math.round(v)) + ' مللي ثانية', ct = (v: number) => Math.abs(Math.round(v)) + ' سنتًا';

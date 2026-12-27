@@ -14,6 +14,7 @@ import { go, route } from '../nav.ts';
 import { type FieldWay, startLevel, startParts, wordOf } from '../../engine/coach.ts';
 import { type FieldId, type Unit, FIELDS, LVL_AR, START, START_BPM, fieldOf, startText } from '../../engine/course.ts';
 import { masteryOf } from '../../engine/drills.ts';
+import { cents } from '../../engine/errors.ts';
 import { ROUNDS } from '../../engine/quiz.ts';
 import { FAMILIES, MAQAMS, degreesOn, seat, tonicKey, tonicsFor } from '../../engine/maqam.ts';
 import { parse, performance as perform } from '../../engine/score.ts';
@@ -40,7 +41,7 @@ const SAY: Record<string, [string, string]> = { done: ['أُتقنت', 'ok'], op
 /** What one unit is for, how hard it is, when it is passed and how far it has come. */
 function UnitRow({ u, state, now }: { u: Unit; state: string; now: boolean }) {
   const d = useMemo(() => (u.quiz ? null : writeUnit(u)), [u.id, exAt.value, courses.value, drills.value]), R = u.quiz ? quiz.value.filter((r) => r.unit === u.id) : [], best = R.length ? Math.max(...R.map((r) => r.right)) : 0, fine = R.filter((r) => r.v != null).map((r) => r.v!), last = d?.tries[d.tries.length - 1], [say, tone] = SAY[state] || SAY.new, no = !u.quiz && !d;
-  const how = u.quiz ? (R.length ? (u.quiz === 'tune' ? 'أقرب ما بلغته: ' + Math.min(...fine) + ' سنتاً' : 'أفضل جولة: ' + best + ' من ' + R[R.length - 1].n) : '') : last ? 'آخر فيديو على سرعة ' + last.bpm + ': ' + (last.pass ? 'نجح' : last.value + ', والمطلوب ' + d!.goal.min) : '';
+  const how = u.quiz ? (R.length ? (u.quiz === 'tune' ? 'أقرب ما بلغته: ' + cents(Math.min(...fine)) : 'أفضل جولة: ' + best + ' من ' + R[R.length - 1].n) : '') : last ? 'آخر فيديو على سرعة ' + last.bpm + ': ' + (last.pass ? 'نجح' : last.value + ', والمطلوب ' + d!.goal.min) : '';
   return <Card cls={cx('ucard', now && 'lift', state)}><div class="cols"><span class={cx('fix chk', state === 'done' && 'on')}>{state === 'done' ? <Icon n="check" s={17} w={2.4} /> : u.lvl}</span><span><h2>{u.ar}</h2><span class="sub">{LVL_AR[u.lvl]}</span></span>{say && <span class={cx('fix tag', tone)}>{say}</span>}</div><p>{u.aim}.</p><p class="small dimt">{no ? cannot(u) : 'المعيار: ' + (u.quiz ? ROUNDS[u.quiz].ar : masteryOf(d!)) + '.'}</p>{how && <p class="small">{how.replace(', ', '، ')}.</p>}{d && state === 'open' && <Bar v={Math.max(0.04, (d.bpm - d.start) / Math.max(1, d.target - d.start))} label="السرعة التي ثبتت" />}<div class="btns tight"><Btn small kind={now ? 'main' : 'plain'} icon={u.quiz ? 'ear' : 'play'} disabled={no} onClick={() => openUnit(u)}>{state === 'done' ? 'أعدها' : state === 'open' ? 'أكمل' : 'ابدأ'}</Btn></div></Card>;
 }
 export function FieldScreen() {
