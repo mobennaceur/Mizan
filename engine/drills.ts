@@ -5,7 +5,7 @@ import { median } from './dsp.ts';
 import type { Assessment } from './assess.ts';
 import type { Kind } from './errors.ts';
 import type { CritId, Grade } from './criteria.ts';
-import { type Acc, type Dyn, type Mark, type Measure, type Meter, type Piece, type ScoreNote, type Step, TPQ, barTicksOf, parse, pitchSettings, spell, ticksOf, toText, writtenCents } from './score.ts';
+import { type Acc, type Dyn, type Mark, type Measure, type Meter, type Piece, type ScoreNote, type Step, TPQ, barTicksOf, keysOf, parse, pitchSettings, spell, ticksOf, toText, writtenCents } from './score.ts';
 import { type Degree, type MaqamInfo, type Tonic, degreesOn } from './maqam.ts';
 
 export type DrillKind = 'move' | 'loop' | 'pitch' | 'pick' | 'hold' | 'cross' | 'pulse' | 'maqam' | 'finger' | 'press' | 'shift' | 'voice';
@@ -26,12 +26,12 @@ type N = { step: Step; acc: Acc; oct: number };
 export const fromCents = (sounding: number, p: Piece): N => { const s = spell(sounding - p.transpose * 100, p.key); return { step: s.step, acc: s.acc, oct: s.oct }; };
 export const nt = (n: N | null, den: number, o: { dots?: number; pick?: 'd' | 'u'; tie?: boolean; mark?: Mark; dyn?: Dyn } = {}): ScoreNote => (n ? { kind: 'n', ...n, den, dots: o.dots || 0, ticks: ticksOf(den, o.dots || 0), tie: !!o.tie, pick: o.pick || null, tup: null, ...(o.mark ? { mark: o.mark } : {}), ...(o.dyn ? { dyn: o.dyn } : {}) } : { kind: 'r', den, dots: o.dots || 0, ticks: ticksOf(den, o.dots || 0), tup: null });
 export const bar = (notes: ScoreNote[], meter: Meter, extra: Partial<Measure> = {}): Measure => ({ notes, ticks: notes.reduce((s, n) => s + n.ticks, 0), rs: false, re: false, fin: false, dbl: false, annot: [], warn: null, meter, ...extra });
-export const wrap = (title: string, p: Piece, bpm: number, ms: Measure[], meter: Meter): string => { ms[ms.length - 1].fin = true; return toText({ title, meter, key: p.key, bpm, measures: ms, transpose: p.transpose }); };
+export const wrap = (title: string, p: Piece, bpm: number, ms: Measure[], meter: Meter, key = p.key): string => { ms[ms.length - 1].fin = true; return toText({ title, meter, key, bpm, measures: ms, transpose: p.transpose }); };
 export const r5 = (v: number) => Math.max(30, Math.round(v / 5) * 5);
 /** Copies bars a..b (0-based) of the piece as a score of their own. */
 export function excerpt(p: Piece, a: number, b: number, title = p.title, bpm = p.bpm): string {
   const ms = p.measures.slice(Math.max(0, a), b + 1).map((m) => ({ ...m, rs: false, re: false, fin: false, dbl: false, annot: [], meterChange: false, notes: m.notes.map((n) => ({ ...n })) }));
-  const last = ms[ms.length - 1].notes; if (last.length) last[last.length - 1].tie = false; return wrap(title, p, bpm, ms, ms[0].meter);
+  const last = ms[ms.length - 1].notes; if (last.length) last[last.length - 1].tie = false; delete ms[0].key; return wrap(title, p, bpm, ms, ms[0].meter, keysOf(p)[Math.max(0, a)]);
 }
 
 /** Minutes one round of an exercise takes: its repetitions at its present tempo, with a breath after each and two recorded tries. */
