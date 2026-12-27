@@ -1,5 +1,5 @@
 /* MusicXML (partwise) to the score model: one melodic voice, quarter tones, repeats and endings, ties, triplets, picking signs. */
-import { TPQ, type Acc, type Clef, type Dyn, type Mark, type Measure, type Meter, type Orn, type ScoreNote, type Step } from '../score.ts';
+import { TPQ, type Acc, type Clef, type Dyn, type Hair, type Mark, type Measure, type Meter, type Orn, type ScoreNote, type Step } from '../score.ts';
 import { kid, kids, parseXml, path, text, type XNode } from './xml.ts';
 import { type Flow, type ImportResult, type RawNote, groupTriplets, liftIfSounding, makePiece, newMeasure, playOrder, values, writeFlow } from './build.ts';
 import { askOf } from '../order.ts';
@@ -13,7 +13,7 @@ function accOf(alter: string, sign: string): { acc: Acc; odd: boolean } {
   const q = Math.round(a * 2); return { acc: Math.max(-2, Math.min(2, q)) as Acc, odd: Math.abs(q) > 2 };
 }
 /** What stands on a note: ornament, mark, loudness, slurs. */
-type Signs = Pick<ScoreNote, 'orn' | 'mark' | 'dyn' | 'slur' | 'grace'>;
+type Signs = Pick<ScoreNote, 'orn' | 'mark' | 'dyn' | 'hair' | 'slur' | 'grace'>;
 const ORN: [string, Orn][] = [['trill-mark', 'tr'], ['wavy-line', 'tr'], ['mordent', 'mo'], ['inverted-mordent', 'im'], ['turn', 'tu'], ['delayed-turn', 'tu'], ['inverted-turn', 'tu'], ['tremolo', 'tm']], ART: [string, Mark][] = [['staccato', 'st'], ['staccatissimo', 'st'], ['spiccato', 'st'], ['strong-accent', 'ma'], ['accent', 'ac'], ['tenuto', 'te'], ['detached-legato', 'te']];
 const DYN: Record<string, Dyn> = { ppp: 'pp', pppp: 'pp', pp: 'pp', p: 'p', mp: 'mp', mf: 'mf', f: 'f', ff: 'ff', fff: 'ff', ffff: 'ff', sf: 'sf', sfz: 'sf', sffz: 'sf', rf: 'sf', rfz: 'sf', fz: 'sf', fp: 'fp', sfp: 'fp', pf: 'f' };
 function signsOf(x: XNode): Signs {
@@ -38,9 +38,9 @@ export function importMusicXml(src: string, want?: string): ImportResult {
 
   let div = 1, meter: Meter = [4, 4], key: Record<string, Acc> = {}, bpm = 0, octShift = 0, transposed = false, clef: Clef | undefined, beat: [number, number] | undefined, firstKey = true;
   let chords = 0, odd = 0, tied: any = null; // tied = last written note still waiting for its second half
-  const ms: Measure[] = [], flow: Flow[] = []; let open: number[] | null = null, owed: Dyn | null = null; // a loudness written after the last note of a bar waits for the next one
+  const ms: Measure[] = [], flow: Flow[] = []; let open: number[] | null = null, owed: Dyn | null = null, owedHair: Hair | null = null; // a loudness written after the last note of a bar waits for the next one
   kids(part, 'measure').forEach((xm) => {
-    const m = newMeasure(meter), fl: Flow = {}, raw: (RawNote & { den?: number; dots?: number; trip?: boolean; stop?: boolean; signs?: Signs })[] = [], loud: { tick: number; dyn: Dyn }[] = []; let pos = 0, small: NonNullable<ScoreNote['grace']> = [];
+    const m = newMeasure(meter), fl: Flow = {}, raw: (RawNote & { den?: number; dots?: number; trip?: boolean; stop?: boolean; signs?: Signs })[] = [], loud: { tick: number; dyn: Dyn }[] = [], hairs: { tick: number; k: Hair }[] = []; let pos = 0, small: NonNullable<ScoreNote['grace']> = [];
     const endings = new Set<number>(open || []);
     for (const x of xm.c) {
       if (x.n === 'attributes') {
@@ -64,7 +64,7 @@ export function importMusicXml(src: string, want?: string): ImportResult {
         kids(x, 'direction-type').forEach((d) => {
           const w = kids(d, 'words').map((q) => q.t.trim()).filter(Boolean).join(' ');
           if (w) { Object.assign(fl, askOf(w)); if (w.length < 40) m.annot.push(w); }
-          const dy = kid(d, 'dynamics'), wd = kid(d, 'wedge'), D = dy ? dy.c.map((q) => DYN[q.n]).find(Boolean) : wd?.a.type === 'crescendo' ? 'cr' : wd?.a.type === 'diminuendo' ? 'de' : /^cresc/i.test(w) ? 'cr' : /^(dim|decresc)/i.test(w) ? 'de' : undefined; if (D && (!text(x, 'staff') || text(x, 'staff') === voice.split('/')[0])) loud.push({ tick: pos + Math.round((parseFloat(text(x, 'offset') || '0') / div) * TPQ), dyn: D });
+          const dy = kid(d, 'dynamics'), wd = kid(d, 'wedge'), D = dy?.c.map((q) => DYN[q.n]).find(Boolean), h: Hair | undefined = wd ? ({ crescendo: 'cr', diminuendo: 'de', stop: 'eh' } as const)[wd.a.type as 'stop'] : /^cresc/i.test(w) ? 'cr' : /^(dim|decresc)/i.test(w) ? 'de' : undefined, at = pos + Math.round((parseFloat(text(x, 'offset') || '0') / div) * TPQ); if (!text(x, 'staff') || text(x, 'staff') === voice.split('/')[0]) { if (D) loud.push({ tick: at, dyn: D }); if (h) hairs.push({ tick: at, k: h }); }
           if (kid(d, 'segno')) fl.segno = true; if (kid(d, 'coda')) fl.coda = true;
           const mt = kid(d, 'metronome'); if (mt && !(snd && snd.a.tempo)) { const u = DEN[text(mt, 'beat-unit')] || 4, pm = parseFloat(text(mt, 'per-minute')); if (pm) { const dot = kid(mt, 'beat-unit-dot') ? 1 : 0; if (!beat) beat = [u, dot]; set(pm * (4 / u) * (dot ? 1.5 : 1)); } }
         });
@@ -94,7 +94,10 @@ export function importMusicXml(src: string, want?: string): ImportResult {
       }
     }
     // a loudness belongs to the first note at its place or after it
-    if (owed) { loud.unshift({ tick: 0, dyn: owed }); owed = null; } for (const l of loud) { const n = raw.filter((q) => !q.rest && q.tick >= l.tick - 2).sort((a, b) => a.tick - b.tick)[0]; if (n) n.signs = { ...n.signs, dyn: n.signs?.dyn && 'cr de'.includes(l.dyn) ? n.signs.dyn : l.dyn }; else owed = l.dyn; }
+    if (owed) { loud.unshift({ tick: 0, dyn: owed }); owed = null; } const own = raw.filter((q) => !q.rest).sort((a, b) => a.tick - b.tick), from = (t: number) => own.find((q) => q.tick >= t - 2); for (const l of loud) { const n = from(l.tick); if (n) n.signs = { ...n.signs, dyn: l.dyn }; else owed = l.dyn; }
+    // a hairpin begins with the first note at its place and ends with the last one before the place of its end; one under a single note leads to the next
+    if (owedHair) { if (own[0]) own[0].signs = { ...own[0].signs, hair: owedHair }; owedHair = null; }
+    for (const l of hairs) { if (l.k !== 'eh') { const n = from(l.tick); if (n) n.signs = { ...n.signs, hair: l.k }; else owedHair = l.k; continue; } const k = own.filter((q) => q.tick < l.tick - 2).length - 1, n = own[k]; if (n?.signs?.hair) { const x = own[k + 1]; if (x && !x.signs?.hair) x.signs = { ...x.signs, hair: 'eh' }; } else if (n) n.signs = { ...n.signs, hair: 'eh' }; else { const z = ms[ms.length - 1]?.notes.filter((q) => q.kind === 'n').pop(); if (z && !z.hair) z.hair = 'eh'; } }
     if (endings.size) fl.ending = [...endings];
     // lay the voice out, with rests in its holes
     let at = 0; const out: any[] = [];
