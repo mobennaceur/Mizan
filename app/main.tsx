@@ -36,13 +36,14 @@ import { PieceMode } from './screens/mode.tsx';
 import { Hear } from './screens/hear.tsx';
 import { Picks } from './screens/picks.tsx';
 import { Oud } from './screens/oud.tsx';
+import { MyOud } from './screens/myoud.tsx';
 import { AccountScreen } from './screens/account.tsx';
 import { Files } from './screens/files.tsx';
 import { SettingsScreen } from './screens/settings.tsx';
 
-const SCREENS: Record<string, () => any> = { home: Home, tuner: Tuner, metro: Metronome, rhythms: Rhythms, rhythm: RhythmScreen, makerhythm: MakeRhythm, pieces: Pieces, card: PieceCard, read: Reader, train: PracticePage, piece: Player, studio: Studio, record: Record, take: Report, plan: Plan, drills: Drills, drill: DrillScreen, trainer: Trainer, sessions: Sessions, progress: Progress, compare: CompareScreen, coach: Coach, chat: Chat, maqamat: Maqamat, maqam: MaqamScreen, mode: PieceMode, hear: Hear, pick: Picks, oud: Oud, account: AccountScreen, files: Files, settings: SettingsScreen };
+const SCREENS: Record<string, () => any> = { home: Home, tuner: Tuner, metro: Metronome, rhythms: Rhythms, rhythm: RhythmScreen, makerhythm: MakeRhythm, pieces: Pieces, card: PieceCard, read: Reader, train: PracticePage, piece: Player, studio: Studio, record: Record, take: Report, plan: Plan, drills: Drills, drill: DrillScreen, trainer: Trainer, sessions: Sessions, progress: Progress, compare: CompareScreen, coach: Coach, chat: Chat, maqamat: Maqamat, myoud: MyOud, maqam: MaqamScreen, mode: PieceMode, hear: Hear, pick: Picks, oud: Oud, account: AccountScreen, files: Files, settings: SettingsScreen };
 /** Screens with their own controls at the bottom do without the bar of sections on a phone. */
-const BARE = new Set(['piece', 'train', 'read', 'record', 'drill', 'trainer', 'makerhythm']), NARROW = new Set(['settings', 'account', 'tuner', 'metro', 'rhythm', 'makerhythm', 'sessions', 'drill', 'trainer', 'compare', 'chat', 'files']);
+const BARE = new Set(['piece', 'train', 'read', 'record', 'drill', 'trainer', 'makerhythm']), NARROW = new Set(['settings', 'myoud', 'account', 'tuner', 'metro', 'rhythm', 'makerhythm', 'sessions', 'drill', 'trainer', 'compare', 'chat', 'files']);
 function Navi({ at, bare }: { at: string; bare: boolean }) {
   const cur = PLACES.some((p) => p.id === at) ? at : UNDER[at] || '', u = me.value, item = (p: { id: string; ar: string; n: string }, x = false) => <li class={cx(x && 'x')}><button type="button" class={cx(cur === p.id && 'on')} aria-current={cur === p.id ? 'page' : undefined} onClick={() => go(p.id)}><Icon n={p.n} s={24} /><span>{p.ar}</span></button></li>;
   return <nav class={cx('navi', bare && 'bareb')} aria-label="الأقسام"><button type="button" class="brand" aria-label="الرئيسية" onClick={() => go('home')}><Word cls="word" /></button><ul>{PLACES.filter((p) => p.group === 'main').map((p) => item(p))}</ul><h2>متابعتك</h2><ul class="x">{PLACES.filter((p) => p.group === 'track').map((p) => item(p, true))}</ul><h2>الأدوات</h2><ul class="x">{PLACES.filter((p) => p.group === 'tools').map((p) => item(p, true))}</ul><span class="grow x" />
@@ -75,4 +76,4 @@ if ('serviceWorker' in navigator && (document.documentElement.dataset.app === 'p
   sw.register('sw.js').then((r) => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {});
 });
 const opened = async () => { for (let k = 0; k < 600 && gate.value === 'wait'; k++) await new Promise((r) => setTimeout(r, 50)); }; // while the account opens there is nothing to ask
-(globalThis as any).__mizan = { go, all: (s: any) => opened().then(() => db.all(s)), put: (s: any, r: any) => opened().then(() => db.put(s, r)), film: async (f: Blob) => new (await import('./vision/frames.ts')).Film(f) }; // for the tests: what the signed-in person can see anyway
+(globalThis as any).__mizan = { go, all: (s: any) => opened().then(() => db.all(s)), put: (s: any, r: any) => opened().then(() => db.put(s, r)), file: async (f: any) => (await import('./data/vault.ts')).blobOf(f), film: async (f: Blob) => new (await import('./vision/frames.ts')).Film(f) }; // for the tests: what the signed-in person can see anyway

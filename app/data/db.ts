@@ -2,13 +2,13 @@
    When the browser refuses a database, an in-memory stand-in keeps the app usable until it closes. Inside Claude, where the viewer is already
    signed in and the page has a private place of its own, the database is the plain one of earlier versions.
    Stores: pieces, psrc (the pictures or the file a piece was read from), vmeta and vblob (films and recordings), analyses, hears (recordings
-   examined without a score), ouds (instruments examined), sessions, drills, rhythms, kv. */
+   examined without a score), ouds (instruments examined), voice (the strokes of the player's own oud, which the app plays with), sessions, drills, rhythms, kv. */
 import { type Page, Shut, blobOf, isSealed, readText, sealFile, sealText } from './vault.ts';
-export type Store = 'pieces' | 'psrc' | 'vmeta' | 'vblob' | 'analyses' | 'hears' | 'ouds' | 'sessions' | 'drills' | 'rhythms' | 'kv';
-export const STORES: Store[] = ['pieces', 'psrc', 'vmeta', 'vblob', 'analyses', 'hears', 'ouds', 'sessions', 'drills', 'rhythms', 'kv'];
-/** Stores that travel to the account or the server. Video bytes go with their vmeta record. */
+export type Store = 'pieces' | 'psrc' | 'vmeta' | 'vblob' | 'analyses' | 'hears' | 'ouds' | 'voice' | 'sessions' | 'drills' | 'rhythms' | 'kv';
+export const STORES: Store[] = ['pieces', 'psrc', 'vmeta', 'vblob', 'analyses', 'hears', 'ouds', 'voice', 'sessions', 'drills', 'rhythms', 'kv'];
+/** Stores that travel to the account or the server. Video bytes go with their vmeta record. The voice of the player's oud stays where it was recorded. */
 export const SYNCED: Store[] = ['pieces', 'psrc', 'vmeta', 'analyses', 'hears', 'ouds', 'sessions', 'drills', 'rhythms', 'kv'];
-export const PLAIN = 'mizan-archive'; const VERSION = 4;
+export const PLAIN = 'mizan-archive'; const VERSION = 5;
 type Rec = { id: string; upd?: number; [k: string]: any };
 /* Some WebKit sessions keep records but refuse files inside them. There a file is kept as its bytes, and given back as a file. */
 type Bytes = { __b: ArrayBuffer; t: string; n?: string };
@@ -34,7 +34,7 @@ export function openDb(n: string, stores: string[], version: number): Promise<{ 
 export const dropDb = (n: string) => new Promise<void>((res) => { setTimeout(res, 8000); try { const q = indexedDB.deleteDatabase(n); q.onsuccess = q.onerror = q.onblocked = () => res(); } catch { res(); } });
 /* Safari can leave a question to its database without any answer. After this long the connection counts as dead: the question is withdrawn and asked again on a new one. Films and pictures may take their time, each by its size: a small one that gets no answer is not waited for as if it were a film. */
 const SILENT = 15000, LARGE = 180000, patience = (x: any): number => { let n = 0; const add = (v: any) => { if (v instanceof Blob) n += v.size; else if (v instanceof ArrayBuffer) n += v.byteLength; else if (ArrayBuffer.isView(v)) n += v.byteLength; else if (Array.isArray(v)) v.forEach(add); else if (v && typeof v === 'object' && !(v instanceof CryptoKey)) Object.values(v).forEach(add); }; add(x); return Math.min(LARGE, SILENT + n / 250); };
-export function run<T>(d: IDBDatabase, s: string, mode: IDBTransactionMode, fn: (os: IDBObjectStore) => IDBRequest<T> | void, wait = s === 'vblob' || s === 'psrc' ? LARGE : SILENT): Promise<T | undefined> {
+export function run<T>(d: IDBDatabase, s: string, mode: IDBTransactionMode, fn: (os: IDBObjectStore) => IDBRequest<T> | void, wait = s === 'vblob' || s === 'psrc' || s === 'voice' ? LARGE : SILENT): Promise<T | undefined> {
   return new Promise((res, rej) => {
     let out: IDBRequest<T> | void, t: IDBTransaction, clock: any = 0; const no = (e: any) => { clearTimeout(clock); rej(e); }; try { t = d.transaction(s, mode); } catch (e) { rej(e); return; }
     t.oncomplete = () => { clearTimeout(clock); res(out ? out.result : undefined); }; t.onerror = () => no(t.error || new Error('idb')); t.onabort = () => no(t.error || new Error('idb-abort'));

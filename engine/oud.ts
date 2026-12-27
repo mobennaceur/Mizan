@@ -48,8 +48,12 @@ export const LEAD = 0.013;
 const EARLY = 0.008;
 /** Where in a sound the string is let go. */
 export const letGo = (up?: boolean): number => (up ? LEAD - EARLY : LEAD);
+/** The player's own oud, where he has given its sound: it answers for the kind 'mine'. */
+export type OwnPluck = (freq: number, fs: number, seconds: number, o: PluckOpt) => Float32Array | null; let ownPluck: OwnPluck | null = null;
+export const setOwn = (f: OwnPluck | null): void => { ownPluck = f; };
 /** One stroke of one course as mono sound. */
 export function renderPluck(freq: number, fs: number, seconds = 2.6, o: PluckOpt = {}): Float32Array {
+  if (o.kind === 'mine' && ownPluck) { const y = ownPluck(freq, fs, seconds, o); if (y) return y; }
   const k = oudKind(o.kind), up = !!o.up, slur = o.touch === 'slur', force = Math.max(0, Math.min(2, o.force ?? 1)), rand = rng(Math.round(freq * 100) + (o.seed || 0) * 977 + (up ? 7 : 0) + (slur ? 13 : 0)), own = rng(Math.round(freq * 100) + 5), nrm = (r = rand) => (r() + r() + r() - 1.5) * 2, len = Math.floor(fs * seconds), y = new Float32Array(len), lead = Math.round(fs * letGo(up && !slur)), top = Math.min(10500, fs * 0.46);
   const at = k.at * (up ? 0.9 : 1) * (1 + (rand() - 0.5) * 0.14), B = 2.4e-5 * Math.pow(freq / 150, 0.4), bass = Math.pow(130 / Math.max(60, Math.min(260, freq)), 0.77), high = Math.pow(Math.max(1, freq / 262), 0.35), bright = Math.max(-4, Math.min(8, 3 + 4.2 * Math.log2(freq / 147))), uneven = 3.6 * Math.pow(Math.min(1, 200 / freq), 0.4), bend = 0.0005778 * [0.8, 2, 4.4][force] * Math.sqrt(Math.min(2, 200 / freq));
   // the plectrum reaches the second string a little later: of a few delays that a hand may take, the one with which the two strings help each other best in the lowest parts
@@ -83,7 +87,7 @@ export const ANSWER = 0.0474, ANSWER_SEC = 2.2;
 export function answerOf(open: number[], fs: number, kind?: string): Float32Array {
   const k = oudKind(kind), n = Math.round(fs * ANSWER_SEC), y = new Float32Array(n), r = rng(9);
   open.slice(0, 7).forEach((f0, s) => { for (let h = 1; h < 24; h++) { const f = f0 * h * Math.sqrt(1 + 2e-5 * h * h); if (f > 2600) break; for (const side of [-0.5, 0.6]) { const w = (2 * Math.PI * f * Math.pow(2, (side * k.apart + (r() - 0.5) * 1.6) / 1200)) / fs, t60 = 6 * k.hold * Math.pow(150 / Math.max(150, f), 0.67) * (s < 5 ? 1 : 0.8), d = Math.exp(-6.908 / (t60 * fs)), a = Math.pow(h, -0.78) * (0.6 + 0.8 * r()), ph = r() * 6.283, C = Math.cos(w) * d, S = Math.sin(w) * d; let c = Math.cos(ph) * a, q = Math.sin(ph) * a; for (let i = 0; i < n; i++) { y[i] += q; const e = c * C - q * S; q = c * S + q * C; c = e; } } } });
-  const up = fs * 0.006, fo = Math.round(fs * 0.5), m = Math.round(fs * 1.2); let e = 0; for (let i = 0; i < n; i++) { y[i] *= Math.min(1, i / up) * (i > n - fo ? 0.5 - 0.5 * Math.cos((Math.PI * (n - i)) / fo) : 1); if (i < m) e += y[i] * y[i]; } const g = ANSWER / Math.sqrt(e || 1); for (let i = 0; i < n; i++) y[i] *= g; return y;
+  const up = fs * 0.006, fo = Math.round(fs * 0.5), m = Math.round(fs * 1.2); let e = 0; for (let i = 0; i < n; i++) { y[i] *= Math.min(1, i / up) * (i > n - fo ? 0.5 - 0.5 * Math.cos((Math.PI * (n - i)) / fo) : 1); if (i < m) e += y[i] * y[i]; } /* in a recording of the player's own oud its strings have answered already */ const g = (ANSWER * (kind === 'mine' ? 0.5 : 1)) / Math.sqrt(e || 1); for (let i = 0; i < n; i++) y[i] *= g; return y;
 }
 
 export interface Struck { t: number; dur: number; freq: number; v?: number; up?: boolean; glide?: number }

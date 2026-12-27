@@ -18,6 +18,7 @@ import { type Iqa, type Region, LIBRARY, REGIONS, baseId, findRhythms, fromQuart
 import { FEELS, type Feel, type Suits, band, suggest, suits } from '../../engine/suits.ts';
 import { DressSeg } from '../ui/band.tsx';
 import { OUDS, type OudId } from '../../engine/oud.ts';
+import { oudNow, own } from '../own.ts';
 import type { Manner } from '../../engine/voice.ts';
 import { type Phrase, phrases } from '../../engine/phrases.ts';
 import { type Meter, type Piece, barTicksOf, performance as perform } from '../../engine/score.ts';
@@ -113,8 +114,8 @@ export function VoiceSeg({ onPick }: { onPick?: () => void }) {
 }
 /** What plays the melody, how freely, and whether the player has every second round. */
 export function VoiceSet({ id, hush }: Part) {
-  const p = pieceById(id)!, now = practiceOf(p), st = settings.value, V = voiceNow(), k = OUDS.find((o) => o.id === st.oud) || OUDS[0], all = V.id === 'oud' ? MANNERS : PIANIST, m = all.find((x) => x.id === st.manner) || all[1], ask = V.id === 'oud' ? 'كيف يعزف العود؟' : 'كيف يعزف البيانو؟';
-  return <div class="stack"><VoiceSeg onPick={() => taste(p, hush)} /><div>{V.id === 'oud' && <Seg label="نوع العود" value={k.id} options={OUDS.map((o) => ({ id: o.id, ar: o.ar }))} onChange={(v: OudId) => { setSettings({ oud: v }); taste(p, hush); }} />}<div class="cols" style={{ marginTop: '6px' }}><span class="small dimt">{V.id === 'oud' ? k.sub : 'بيانو كبير مسجَّل، والأرباع في مواضعها'}</span><span class="fix"><Btn small kind="quiet" icon={sipping.value ? 'stop' : 'play'} onClick={() => (sipping.value ? hushAll() : taste(p, hush))}>{sipping.value ? 'أوقفه' : 'اسمع أول جملة'}</Btn></span></div></div>
+  const p = pieceById(id)!, now = practiceOf(p), st = settings.value, V = voiceNow(), k = OUDS.find((o) => o.id === oudNow()) || OUDS[0], all = V.id === 'oud' ? MANNERS : PIANIST, m = all.find((x) => x.id === st.manner) || all[1], ask = V.id === 'oud' ? 'كيف يعزف العود؟' : 'كيف يعزف البيانو؟';
+  return <div class="stack"><VoiceSeg onPick={() => taste(p, hush)} /><div>{V.id === 'oud' && <Seg label="نوع العود" value={oudNow()} options={[...OUDS.map((o) => ({ id: o.id as OudId | 'mine', ar: o.ar.replace('عود ', '') })), { id: 'mine', ar: 'عودي أنا' }]} onChange={(v) => { if (v === 'mine' && !own.value) { hush?.(); hushAll(); closeSheet(); go('myoud'); return; } setSettings({ oud: v }); taste(p, hush); }} />}<div class="cols" style={{ marginTop: '6px' }}><span class="small dimt">{V.id !== 'oud' ? 'بيانو كبير مسجَّل، والأرباع في مواضعها' : oudNow() === 'mine' ? 'نغمات عودك المسجلة' : k.sub}</span><span class="fix"><Btn small kind="quiet" icon={sipping.value ? 'stop' : 'play'} onClick={() => (sipping.value ? hushAll() : taste(p, hush))}>{sipping.value ? 'أوقفه' : 'اسمع أول جملة'}</Btn></span></div></div>
     <div><p class="small dimt" style={{ marginBottom: '6px' }}>{ask}</p><Seg label={ask} value={String(m.id)} options={all.map((x) => ({ id: String(x.id), ar: x.ar }))} onChange={(v) => { setSettings({ manner: +v as Manner }); taste(p, hush); }} /><p class="small dimt" style={{ marginTop: '6px' }}>{m.sub}</p></div>
     <Toggle on={now.lead === 'turns'} label="بالتناوب معك" sub="دورة تسمعها، ثم دورة بلا لحن تعزفها أنت" onChange={(v) => editPractice(id, { who: v ? 'turns' : 'oud', lead: v ? 'turns' : 'oud' })} /></div>;
 }

@@ -25,6 +25,7 @@ import { hitsOf } from '../engine/plectrum.ts';
 import { resample } from '../engine/dsp.ts';
 import { grainOf, shapeOf } from '../engine/outline.ts';
 import { ringsOf } from '../engine/ring.ts';
+import { harvest, setVoice } from '../engine/myoud.ts';
 type Say = (label: string, p: number) => void; let net: Net | null = null;
 const tune = (d: any) => { if (d.a4) pitchSettings.a4 = d.a4; if (d.kor) pitchSettings.kor = d.kor; };
 /** Melody, rhythm and click of a piece mixed to one track. */
@@ -59,5 +60,9 @@ export const JOBS: Record<string, (d: any, say: Say) => any> = {
   metro: async (d) => { if (d.band || /riqq|darbuka/.test(d.cfg.voice)) await openDrums(); return metroTrack(d.cfg, d.band || null, d.vol); },
   sounds: async (d) => { if ((d.list as Need[]).some((n) => n[0] === 'p')) await openDrums(); return (d.list as Need[]).map((n) => sound(n, d.fs)); },
   answer: (d) => answerOf(d.open, d.fs, d.kind),
+  /** The strokes of the player's own oud, for whoever makes sounds. null takes them away. */
+  voice: (d) => { setVoice(d); return 0; },
+  /** Takes the single strokes out of a recording of his oud. */
+  strokes: (d, say) => harvest(d.pcm, d.sr, { twice: true }, (p) => say('', p)),
   pattern: (d) => { const h = drumHits(d.pcm, d.sr); if (h.length < 4) return { hits: h.length, base: '', agree: 0, cycles: 0 }; const cyc = cycleOf(h, d.cycleSec), st = startOf(h, cyc, d.slots); return { hits: h.length, cycleSec: cyc, start: st, ...patternFromHits(h, cyc, d.slots, st) }; },
 };

@@ -73,8 +73,9 @@ export const strokeBuf = (i: InstId, s: string, v = 0) => make(['p', i, s, v]);
 fresh.come = () => { for (const k of [...bufs.keys()]) if (/^p|^c(riqq|darbuka)/.test(k)) { held -= bufs.get(k)!.length; bufs.delete(k); } for (const k of [...made.keys()]) if (k[0] === 'p') made.delete(k); };
 if (typeof document !== 'undefined') setTimeout(() => openDrums(), 1500);
 export const clickBuf = (v: ClickVoice, l: 0 | 1 | 2) => buf('c' + v + l, (fs) => renderClick(v, l, fs));
-/** What a stroke of the oud needs, in the voice of the oud that is chosen. */
-export const needOf = (s: Stroke): Need => { if (s.key) return ['k', keyFor(s.f).k]; const k = settings.value.oud, q = soundOf(s, k); return ['o', nameOf(s, k), q.f, q.sec, q.o]; };
+/** What a stroke of the oud needs, in the voice of the oud that is chosen. Sounds of the player's own oud carry the number of its recording: when that changes they are made anew. */
+export const needOf = (s: Stroke): Need => { if (s.key) return ['k', keyFor(s.f).k]; const k = settings.value.oud, q = soundOf(s, k); return ['o', nameOf(s, k) + (k === 'mine' ? '#' + given : ''), q.f, q.sec, q.o]; };
+let given = 0; export const newVoice = () => { given++; for (const k of [...bufs.keys()]) if (/^om/.test(k)) { held -= bufs.get(k)!.length; bufs.delete(k); } for (const k of [...made.keys()]) if (/^om/.test(k)) made.delete(k); };
 export const openStrings = (): number[] => courses.value.map((c) => c.freq).sort((a, b) => a - b);
 /** Starts a stroke so that it speaks exactly at t, bends it as the finger does, and ends it the way it should end. */
 export function strike(s: Stroke, t: number, gain: number): { src: AudioBufferSourceNode; g: GainNode; end: number } | null {
