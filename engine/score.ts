@@ -22,7 +22,7 @@ export interface Measure {
   notes: ScoreNote[]; ticks: number;
   rs: boolean; re: boolean; fin: boolean; dbl: boolean;
   annot: string[]; warn: null | 'short' | 'long';
-  meter: Meter; meterChange?: boolean; bpm?: number;
+  meter: Meter; meterChange?: boolean; bpm?: number; /** another key begins with this bar */ key?: Record<string, Acc>;
 }
 export interface Piece {
   title: string; maqam: string; composer?: string; meter: Meter; key: Record<string, Acc>; bpm: number;
@@ -99,7 +99,7 @@ export const soundsAt = (c: Clef = 'G'): number => (c === 'F' || c === 'C' ? 0 :
 export function reclef(p: Piece, to: Clef): void {
   const d = CLEFS[to] - CLEFS[p.clef], LET = Object.keys(STEP_IDX) as Step[], move = (n: { step?: Step; oct?: number }) => { const i = STEP_IDX[n.step!] + 7 * n.oct! + d; n.step = LET[((i % 7) + 7) % 7]; n.oct = Math.floor(i / 7); };
   if (p.transpose === soundsAt(p.clef)) p.transpose = soundsAt(to); p.clef = to; if (!d) return;
-  p.measures.forEach((m) => m.notes.forEach((n) => { if (n.kind === 'n') move(n); n.grace?.forEach(move); })); p.key = Object.fromEntries(Object.entries(p.key).map(([s, a]) => [LET[(STEP_IDX[s as Step] + d + 70) % 7], a]));
+  p.measures.forEach((m) => m.notes.forEach((n) => { if (n.kind === 'n') move(n); n.grace?.forEach(move); })); const named = (k: Record<string, Acc>) => Object.fromEntries(Object.entries(k).map(([s, a]) => [LET[(STEP_IDX[s as Step] + d + 70) % 7], a])); p.key = named(p.key); p.measures.forEach((m) => { if (m.key) m.key = named(m.key); });
 }
 
 /** Parse the text notation. Never throws. */
@@ -149,7 +149,7 @@ export function parse(text: string, asWritten = false): ParseResult {
     if (cur.notes.length === 0) {
       const keep = cur; cur = newMeasure();
       if (keep.meterChange) { cur.meterChange = true; }
-      if (keep.bpm) cur.bpm = keep.bpm;
+      if (keep.bpm) cur.bpm = keep.bpm; if (keep.key) cur.key = keep.key;
       if (pendingRS) cur.rs = true;
       return;
     }
@@ -191,14 +191,15 @@ export function parse(text: string, asWritten = false): ParseResult {
       i = j < 0 ? src.length : j + 1;
       continue;
     }
-    if (ch === '[') { // inline change: [6/8] for the meter, [t=96] for the tempo
+    if (ch === '[') { // inline change: [6/8] for the meter, [t=96] for the tempo, [k=Bb Eb] for the key, [k=] for a key without signs
       const j = src.indexOf(']', i);
       const t = src.slice(i + 1, j < 0 ? src.length : j).trim();
-      const mm = /^(\d+)\s*\/\s*(\d+)$/.exec(t), tt = /^t\s*=\s*(\d+)$/i.exec(t);
+      const mm = /^(\d+)\s*\/\s*(\d+)$/.exec(t), tt = /^t\s*=\s*(\d+)$/i.exec(t), kk = /^k\s*=\s*(.*)$/i.exec(t);
       if (mm && okMeter(+mm[1], +mm[2])) {
         meter = [+mm[1], +mm[2]]; cur.meter = meter; cur.meterChange = piece.measures.length > 0;
         if (!piece.measures.length) piece.meter = meter;
       } else if (tt) cur.bpm = Math.max(20, Math.min(300, +tt[1]));
+      else if (kk) { if (piece.measures.length) cur.key = parseKey(kk[1]); else piece.key = parseKey(kk[1]); }
       else warnings.push(where() + ': رمز غير مفهوم «[' + t + ']»');
       i = j < 0 ? src.length : j + 1;
       continue;
@@ -303,6 +304,15 @@ export function noteText(n: ScoreNote): string {
   const signs = (n.orn ? '!' + n.orn : '') + (n.mark ? '!' + n.mark : '') + (n.dyn ? '!' + n.dyn : '') + (n.hair ? '!' + n.hair : ''); if (n.kind === 'r') return 'r:' + n.den + '.'.repeat(n.dots) + (n.mark === 'fe' ? '!fe' : '');
   return (n.grace || []).map((g) => "'" + g.step + ACC_OUT[String(g.acc)] + g.oct + ' ').join('') + n.step! + ACC_OUT[String(n.acc)] + n.oct + ':' + n.den + '.'.repeat(n.dots) + (n.tie ? '~' : '') + (n.pick ? ';' + n.pick : '') + signs + (n.slur ? (n.slur === 'az' ? '><' : n.slur === 'a' ? '<' : '>') : '');
 }
+const keyText = (k: Record<string, Acc>) => Object.entries(k).filter(([, a]) => a).map(([s, a]) => s + ACC_OUT[String(a)]).join(' ');
+/** The key that holds in each bar, in the order in which they are written. */
+export function keysOf(p: Pick<Piece, 'key' | 'measures'>): Record<string, Acc>[] { let k = p.key || {}; return p.measures.map((m) => (k = m.key || k)); }
+/** Another key from a bar on, up to where the sheet changes it again: notes that followed the old sign of a letter follow the new one. Bar 0 is the key of the piece; null takes a change away. */
+export function setKey(p: Piece, bar: number, key: Record<string, Acc> | null): void {
+  const K = keysOf(p), before = bar ? K[bar - 1] : {}, was = bar ? K[bar] : p.key, to = key || before; if (!p.measures[bar]) return;
+  for (let i = bar; i < p.measures.length && (i === bar || !p.measures[i].key); i++) for (const n of p.measures[i].notes) if (n.kind === 'n' && (n.acc ?? 0) === (was[n.step!] ?? 0)) n.acc = (to[n.step!] ?? 0) as Acc;
+  if (!bar) p.key = to; else if (key && keyText(key) !== keyText(before)) p.measures[bar].key = key; else delete p.measures[bar].key;
+}
 export function toText(p: Partial<Piece> & { measures: Measure[] }): string {
   const L: string[] = [];
   L.push('title: ' + (p.title || 'مقطوعة'));
@@ -310,8 +320,7 @@ export function toText(p: Partial<Piece> & { measures: Measure[] }): string {
   if (p.composer) L.push('composer: ' + p.composer);
   const m0: Meter = p.meter || [4, 4];
   L.push('meter: ' + m0[0] + '/' + m0[1]);
-  const key = Object.entries(p.key || {}).map(([s, a]) => s + ACC_OUT[String(a)]);
-  if (key.length) L.push('key: ' + key.join(' '));
+  if (Object.keys(p.key || {}).length) L.push('key: ' + keyText(p.key!));
   L.push('tempo: ' + Math.round(p.bpm || 80) + (p.beat && (p.beat[0] !== 4 || p.beat[1]) ? ' @' + p.beat[0] + (p.beat[1] ? '.' : '') : ''));
   if (p.clef && p.clef !== 'G') L.push('clef: ' + p.clef);
   if (p.transpose !== undefined && p.transpose !== soundsAt(p.clef)) L.push('transpose: ' + p.transpose);
@@ -321,7 +330,7 @@ export function toText(p: Partial<Piece> & { measures: Measure[] }): string {
   p.measures.forEach((m, mi) => {
     const t: string[] = [];
     if (m.meter && (m.meter[0] !== meter[0] || m.meter[1] !== meter[1])) { t.push('[' + m.meter[0] + '/' + m.meter[1] + ']'); meter = m.meter; }
-    if (m.bpm) t.push('[t=' + m.bpm + ']');
+    if (m.bpm) t.push('[t=' + m.bpm + ']'); if (m.key && mi) t.push('[k=' + keyText(m.key) + ']');
     m.notes.forEach((n, k) => {
       if (n.tup && n.tup.pos === 0) { let c = 1; while (m.notes[k + c] && m.notes[k + c].tup && m.notes[k + c].tup!.id === n.tup.id) c++; t.push(c === 3 ? '(3' : '(3:' + c); }
       t.push(noteText(n));
@@ -385,15 +394,15 @@ export function plan(piece: Piece, opt: PlanOpt = {}) {
 export function performance(piece: Piece, opt: PlanOpt = {}): Performance {
   const pl = plan(piece, opt);
   const evs: PerfEvent[] = [], barTicks: number[] = [], meters: Meter[] = [], holds: { at: number; wait: number }[] = [];
-  const L = loudness(piece.measures); let tick = 0, arc = false, last = -1;
+  const L = loudness(piece.measures), KY = keysOf(piece); let inBar = 0, tick = 0, arc = false, last = -1;
   // a fermata adds one beat to a short note and two to a long one, so that what goes with the music comes in again on its beat
   const wait = (d: number, m: Meter) => { const b = m[1] === 8 && m[0] % 3 === 0 && m[0] > 3 ? 72 : m[1] >= 4 ? TPQ : (4 * TPQ) / m[1]; return b * Math.max(1, Math.min(2, Math.round(d / b))); }, hold = (at: number, d: number, m: Meter, e?: PerfEvent) => { if (opt.strict) return; const w = wait(d, m); holds.push({ at, wait: w }); if (e) e.hold = w; };
-  const next = (n: ScoreNote, d: number) => { const i = STEP_IDX[n.step!] + 7 * n.oct! + d, step = (Object.keys(STEP_IDX) as Step[])[((i % 7) + 7) % 7], oct = Math.floor(i / 7); return noteFreq({ step, oct, acc: (piece.key[step] || 0) as Acc }, piece.transpose); };
+  const next = (n: ScoreNote, d: number) => { const i = STEP_IDX[n.step!] + 7 * n.oct! + d, step = (Object.keys(STEP_IDX) as Step[])[((i % 7) + 7) % 7], oct = Math.floor(i / 7); return noteFreq({ step, oct, acc: (KY[inBar][step] || 0) as Acc }, piece.transpose); };
   let prev: (PerfEvent & { tieNext?: boolean }) | null = null;
   pl.order.forEach((mi, bar) => {
     const m = piece.measures[mi];
     if (!m) return;
-    let t = tick; if (mi !== last + 1) arc = false; last = mi;
+    let t = tick; if (mi !== last + 1) arc = false; last = mi; inBar = mi;
     barTicks.push(tick); meters.push(m.meter);
     m.notes.forEach((n, ni) => {
       if (n.kind === 'r') { t += n.ticks; prev = null; if (n.mark === 'fe') hold(t, n.ticks, m.meter); return; }

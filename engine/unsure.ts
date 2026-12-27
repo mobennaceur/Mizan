@@ -1,14 +1,14 @@
 /* The places of a reading that are not sure: one sign or a whole bar, what else it may be, and how the player's answer is written into the piece.
    A reading never decides such a place in silence: it stays marked until the player has looked at it. */
-import { type Acc, CLEFS, type Clef, type Meter, type Piece, type ScoreNote, type Step, reclef, ticksOf } from './score.ts';
+import { type Acc, CLEFS, type Clef, type Meter, type Piece, type ScoreNote, type Step, keysOf, reclef, setKey, ticksOf } from './score.ts';
 import { reform } from './form.ts';
 import type { SheetMap } from './sheetmap.ts';
 
 /** What to write over a note. gone takes it away; word is a word of return at the bar. */
-export interface Fix { kind?: 'n' | 'r'; step?: Step; oct?: number; acc?: Acc; den?: number; dots?: number; trip?: boolean; gone?: boolean; link?: 'tie' | 'slur' | 'none'; /** a note that was left out: it comes in before this one */ add?: boolean; word?: string; /** quarter notes in a minute, and the note the mark counts */ bpm?: number; beat?: [number, number]; /** the clef of the whole piece */ clef?: Clef; /** the meter, up to where the sheet changes it */ meter?: Meter }
+export interface Fix { kind?: 'n' | 'r'; step?: Step; oct?: number; acc?: Acc; den?: number; dots?: number; trip?: boolean; gone?: boolean; link?: 'tie' | 'slur' | 'none'; /** a note that was left out: it comes in before this one */ add?: boolean; word?: string; /** quarter notes in a minute, and the note the mark counts */ bpm?: number; beat?: [number, number]; /** the clef of the whole piece */ clef?: Clef; /** the meter, up to where the sheet changes it */ meter?: Meter; /** the key of the line that begins with this bar, and the last bar of that line */ key?: Record<string, Acc>; to?: number }
 export interface Unsure {
   bar: number; why: string; /** which note or rest of the bar. Without it the doubt is about the bar */ ni?: number;
-  kind?: 'note' | 'rest' | 'pitch' | 'acc' | 'len' | 'link' | 'word' | 'ink' | 'sum' | 'tempo' | 'clef' | 'meter'; /** what could be read of the tempo */ mark?: { n: number | null; den: number; dots: number };
+  kind?: 'note' | 'rest' | 'pitch' | 'acc' | 'len' | 'link' | 'word' | 'ink' | 'sum' | 'tempo' | 'clef' | 'meter' | 'key'; /** what could be read of the tempo */ mark?: { n: number | null; den: number; dots: number };
   /** other readings, the likelier first */ or?: Fix[];
   /** where the sign stands: the page, and its middle in parts of the width and the height of the picture */ at?: [number, number, number]; /** half its width and its height, in the same parts, when it is wider than a note */ half?: [number, number];
 }
@@ -18,6 +18,7 @@ export function mend(p: Piece, d: Unsure, f: Fix | null): void {
   if (f.bpm) { p.bpm = f.bpm; if (f.beat && (f.beat[0] !== 4 || f.beat[1])) p.beat = f.beat; else delete p.beat; return; }
   if (f.clef) { reclef(p, f.clef); return; }
   if (f.meter) { p.meter = f.meter; for (const m of p.measures) { if (m.meterChange) break; m.meter = f.meter; } return; }
+  if (f.key) { const after = p.measures[(f.to ?? 1e9) + 1], old = keysOf(p)[Math.max(0, d.bar - (d.bar ? 1 : 0))]; if (after && !after.key) after.key = old; setKey(p, d.bar, f.key); return; }
   if (f.word !== undefined) { M.annot = M.annot.filter((a) => a !== f.word); if (!f.gone) M.annot.push(f.word); reform(p); return; }
   const n = d.ni === undefined ? null : M.notes[d.ni]; if (f.add) { const { add, trip, ...q } = f, den = q.den || 8, dots = q.dots || 0; void add; void trip; M.notes.splice(Math.min(M.notes.length, d.ni ?? M.notes.length), 0, { kind: 'n', step: 'D', oct: 4, acc: 0, tie: false, pick: null, tup: null, ...q, den, dots, ticks: ticksOf(den, dots) } as ScoreNote); return; }
   if (!n) return; if (f.gone) { if (M.notes.length > 1) M.notes.splice(d.ni!, 1); else M.notes[0] = { kind: 'r', den: n.den, dots: n.dots, ticks: n.ticks } as ScoreNote; return; }

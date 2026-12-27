@@ -3,6 +3,7 @@ import { TPQ, type Acc, type Clef, type Dyn, type Hair, type Mark, type Measure,
 import { kid, kids, parseXml, path, text, type XNode } from './xml.ts';
 import { type Flow, type ImportResult, type RawNote, groupTriplets, liftIfSounding, makePiece, newMeasure, playOrder, values, writeFlow } from './build.ts';
 import { askOf } from '../order.ts';
+import { sameKey } from '../keys.ts';
 
 const SHARPS: Step[] = ['F', 'C', 'G', 'D', 'A', 'E', 'B'];
 const HALF_FLAT = /quarter-flat|slash-flat|flat-up|arrow-up.*flat|koron/, HALF_SHARP = /quarter-sharp|slash-quarter-sharp|sharp-down|sori/;
@@ -36,7 +37,7 @@ export function importMusicXml(src: string, want?: string): ImportResult {
   const voice = [...count.entries()].sort((a, b) => b[1] - a[1])[0][0];
   if (count.size > 1) notesOut.push('في الملف أكثر من صوت. أُخذ الصوت الذي يحمل أكثر النغمات.');
 
-  let div = 1, meter: Meter = [4, 4], key: Record<string, Acc> = {}, bpm = 0, octShift = 0, transposed = false, clef: Clef | undefined, beat: [number, number] | undefined, firstKey = true;
+  let div = 1, meter: Meter = [4, 4], key: Record<string, Acc> = {}, bpm = 0, octShift = 0, transposed = false, clef: Clef | undefined, beat: [number, number] | undefined, firstKey = true, nowKey: Record<string, Acc> = {};
   let chords = 0, odd = 0, tied: any = null; // tied = last written note still waiting for its second half
   const ms: Measure[] = [], flow: Flow[] = []; let open: number[] | null = null, owed: Dyn | null = null, owedHair: Hair | null = null; // a loudness written after the last note of a bar waits for the next one
   kids(part, 'measure').forEach((xm) => {
@@ -53,7 +54,7 @@ export function importMusicXml(src: string, want?: string): ImportResult {
           if (f !== '') { const n = +f; for (let i = 0; i < Math.abs(n); i++) nk[n > 0 ? SHARPS[i % 7] : SHARPS[6 - (i % 7)]] = n > 0 ? 2 : -2; }
           else { let st = ''; k.c.forEach((q) => { if (q.n === 'key-step') st = q.t.trim(); else if (q.n === 'key-alter' && st) nk[st] = accOf(q.t.trim(), '').acc; else if (q.n === 'key-accidental' && st) nk[st] = accOf(String((nk[st] || 0) / 2), q.t).acc; }); }
           Object.keys(nk).forEach((s) => { if (!nk[s]) delete nk[s]; });
-          if (firstKey) { key = nk; firstKey = false; } else if (JSON.stringify(nk) !== JSON.stringify(key)) notesOut.push('يتغير الدليل في المازورة ' + (ms.length + 1) + '. كُتبت علاماته على النغمات نفسها.');
+          if (firstKey) { key = nowKey = nk; firstKey = false; } else if (!sameKey(nk, nowKey)) m.key = nowKey = nk;
         }
         const cl = kid(x, 'clef'), oc = text(cl, 'clef-octave-change'), sign = text(cl, 'sign'); if (oc) octShift = -(+oc); if (cl && !clef) clef = sign === 'F' ? 'F' : sign === 'C' ? 'C' : oc === '-1' ? 'G8' : 'G';
         const tr = kid(x, 'transpose'); if (tr) transposed = true;

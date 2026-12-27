@@ -2,7 +2,7 @@
    Returns the drawing together with the place of every note and bar, so a cursor or marks can be laid over it. */
 import { hairpins } from './loud.ts';
 import { passesOf } from './order.ts';
-import { CLEFS, type Clef, type Meter, type Piece, STEP_IDX } from './score.ts';
+import { CLEFS, type Clef, type Meter, type Piece, STEP_IDX, keysOf } from './score.ts';
 import { glyphs } from './glyphs.ts';
 import { groupsOf } from './pulse.ts';
 
@@ -33,7 +33,9 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
   const meter = piece.meter || [4, 4];
   /* where the beams of a bar break: at its beats; eighths of a bar in halves or in three are joined over two or three beats, as they are printed */
   const beatsOf = (m: Meter): number[] => { let t = 0; const at = [0]; for (const g of m[1] < 8 ? Array(Math.ceil((m[0] * 4) / m[1])).fill(48) : groupsOf(m)) at.push((t += g)); return at; }, beatAt = (B: number[], t: number) => { let i = 0; while (i + 1 < B.length && B[i + 1] <= t) i++; return i; };
-  const keyList = Object.keys(piece.key || {}).map((s) => [s, piece.key[s]] as [string, number]);
+  type KeyList = [string, number][]; const KY = keysOf(piece), listOf = (k: Record<string, number>): KeyList => Object.entries(k || {}).filter(([, a]) => a), keyPos = (L: KeyList) => (L.some(([, a]) => a < 0) ? FLAT_POS : SHARP_POS);
+  /** What is printed where another key begins: naturals for the signs that go, then the new signs. */
+  const turnOf = (mi: number): { a: number; p: number }[] => { const was = listOf(KY[mi - 1] || {}), now = listOf(KY[mi]), W = keyPos(was), P = keyPos(now); return [...was.filter(([s]) => !now.some(([t]) => t === s)).map(([s]) => ({ a: 0, p: W[s] + keyShift })), ...now.map(([s, a]) => ({ a, p: P[s] + keyShift }))]; };
   const segs: { label: string; measures: number[] }[] = opt.segments && opt.segments.length ? opt.segments : [{ label: '', measures: piece.measures.map((_, i) => i) }];
   const colorOf = opt.colors || (() => null), labelOf = opt.labels || (() => null);
   const showNums = opt.numbers !== false;
@@ -49,7 +51,7 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
   const dY = (p, y0) => y0 + 4 * sp - (p * sp) / 2;
 
   /* ----- prefix: clef, key signature, time signature ----- */
-  function prefixWidth(withTime) {
+  function prefixWidth(withTime, keyList: KeyList) {
     let w = 0.5 * sp + adv(clefSign) + 0.9 * sp;
     if (keyList.length) { keyList.forEach(([, a]) => { w += adv(ACCN[a]) + 0.35 * sp; }); w += 0.6 * sp; }
     if (withTime) w += timeW() + 1.0 * sp;
@@ -62,14 +64,13 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
     for (const c of String(str)) { s += glyph('tsig' + c, x, y); x += adv('tsig' + c); }
     return s;
   }
-  function drawPrefix(y0, withTime) {
+  function drawPrefix(y0, withTime, keyList: KeyList) {
     let x = 0.5 * sp, s = '<g fill="' + INK + '">';
     s += glyph(clefSign, x, y0 + clefLine * sp);
     x += adv(clefSign) + 0.9 * sp;
     if (keyList.length) {
-      const neg = keyList.some(([, a]) => a < 0);
       keyList.forEach(([st, a]) => {
-        const p = (neg ? FLAT_POS : SHARP_POS)[st] + keyShift;
+        const p = keyPos(keyList)[st] + keyShift;
         s += glyph(ACCN[a], x, dY(p, y0));
         x += adv(ACCN[a]) + 0.35 * sp;
       });
@@ -93,7 +94,7 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
       if (n.kind === 'n') {
         it.p = STEP_IDX[n.step] + 7 * n.oct - low;
         const key = n.step + n.oct;
-        const eff = key in state ? state[key] : (piece.key || {})[n.step] || 0;
+        const eff = key in state ? state[key] : KY[mi][n.step] || 0;
         it.showAcc = n.acc !== eff;
         state[key] = n.acc;
         it.accName = ACCN[n.acc];
@@ -119,10 +120,10 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
     if (mt[1] === 4) { const plain = (g: any) => !g.tup && g.items.length === 2 && g.items.every((it) => it.den === 8 && !it.dots), wide = mt[0] === 3 ? 3 : 2; for (let i = 0; i + 1 < groups.length; ) { const a = groups[i], b = groups[i + 1], last = a.items[a.items.length - 1]; if ((a.wide || plain(a)) && plain(b) && b.items[0].tick === last.tick + last.ticks && (mt[0] === 3 || Math.floor(a.beat / wide) === Math.floor(b.beat / wide))) { a.items.push(...b.items); a.wide = true; groups.splice(i + 1, 1); } else i++; } }
     groups.forEach((g) => { if (g.items.length >= 2) g.items.forEach((it) => { it.grp = g; }); else g.items[0].flag = true; });
     const chg = m.meterChange ? m.meter : null, chgW = chg ? Math.max(digitsW(chg[0]), digitsW(chg[1])) + 1.2 * sp : 0;
-    const lpad = 1.0 * sp + (m.rs ? 1.8 * sp : 0) + chgW, rpad = 0.9 * sp;
+    const lpad = 1.0 * sp + (m.rs ? 1.8 * sp : 0) + chgW, rpad = 0.9 * sp, turn = m.key ? turnOf(mi) : [], turnW = turn.length ? turn.reduce((w, q) => w + adv(ACCN[q.a]) + 0.35 * sp, 0) + 0.5 * sp : 0; // not at the head of a line, where the whole key stands
     let fixed = lpad + rpad, scal = 0;
     items.forEach((it) => { fixed += it.accW + it.dotW; scal += it.w; });
-    return { mi, m, items, groups: groups.filter((g) => g.items.length >= 2), lpad, rpad, fixed, scal, chg, chgW };
+    return { mi, m, items, groups: groups.filter((g) => g.items.length >= 2), lpad, rpad, fixed, scal, chg, chgW, turn, turnW };
   }
 
   /* ----- what stands over the bars: signs of return, words, and the brackets of the endings ----- */
@@ -150,18 +151,18 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
     let idx = 0, first = opt.time !== false;
     const segFlat: any[] = [];
     while (idx < mls.length) {
-      const pw = prefixWidth(first);
+      const keyHere = listOf(KY[mls[idx].mi]), pw = prefixWidth(first, keyHere);
       const avail = W - pw - 1.2 * sp;
       let sum = 0, n = 0;
       while (idx + n < mls.length) {
-        const w = mls[idx + n].fixed + mls[idx + n].scal;
+        const w = mls[idx + n].fixed + mls[idx + n].scal + (n ? mls[idx + n].turnW : 0);
         if (n > 0 && sum + w > avail) break;
         sum += w; n++;
       }
       const sys = mls.slice(idx, idx + n);
       const last = idx + n >= mls.length;
       let fixedSum = 0, scalSum = 0;
-      sys.forEach((q) => { fixedSum += q.fixed; scalSum += q.scal; });
+      sys.forEach((q, i) => { q.kw = i ? q.turnW : 0; fixedSum += q.fixed + q.kw; scalSum += q.scal; });
       let f = (avail - fixedSum) / scalSum;
       f = Math.max(0.55, Math.min(f, last ? 1.25 : 1.75));
       const y0 = Y + 4.4 * sp;
@@ -172,7 +173,7 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
       const sysBox: SystemBox = { si, y0, top: y0 - 3.4 * sp, bottom: y0 + 6.8 * sp, x0: pw, x1: 0, bars: [] };
       const sysId = out.length;
       sys.forEach((q, qi) => {
-        const mw = q.fixed + q.scal * f;
+        const mw = q.fixed + q.kw + q.scal * f;
         const mx = x, xEnd = x + mw;
         const m = q.m;
         sysBox.bars.push({ mi: q.mi, x0: mx, x1: xEnd });
@@ -184,11 +185,12 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
         if (showNums) body.push(text(String(q.mi + 1), mx + (m.rs ? 2.0 : 0.5) * sp, y0 - 3.1 * sp, 1.15 * sp, MUTED, 'start', ' font-weight="600"'));
         { const w = words(m); let we = xEnd - 0.4 * sp; if ((m as any).annot?.some((a: string) => BACK.test(a))) { const g0 = G.segno, k2 = k * 0.8, w0 = g0.b[2] * k2; body.push('<path class="sign" data-sign="back" d="' + g0.d + '" transform="translate(' + r2(we - w0) + ' ' + r2(y0 - 1.75 * sp) + ') scale(' + k2.toFixed(5) + ' -' + k2.toFixed(5) + ')" fill="' + INK + '"/>'); we -= w0 + 0.6 * sp; } if (w.length) body.push(text(w.join(', '), we, y0 - 3.1 * sp, 1.35 * sp, INK, 'end', ' font-style="italic" font-weight="600"')); let gx = mx + (m.rs ? 3.5 : 2.4) * sp + (showNums ? 0.6 * sp * String(q.mi + 1).length : 0); for (const a of marksOf(m)) { const g0 = G[a], k2 = k * (a === 'coda' ? 0.62 : 0.8); body.push('<path class="sign" data-sign="' + a + '" d="' + g0.d + '" transform="translate(' + r2(gx) + ' ' + r2(y0 - 1.75 * sp) + ') scale(' + k2.toFixed(5) + ' -' + k2.toFixed(5) + ')" fill="' + INK + '"/>'); gx += g0.b[2] * k2 + 0.6 * sp; }
           const e = ends.get(q.mi); if (e) { const yy = y0 - 4.15 * sp, th = 0.12 * sp, a = mx + (e.first ? 0.25 * sp : 0), b = xEnd - (e.last ? 0.25 * sp : 0); body.push('<g class="ending" fill="' + INK + '">' + rect(a, yy, b - a, th) + (e.first ? rect(a, yy, th, 2 * sp) + text(e.n + '.', a + (showNums ? 1.9 : 0.6) * sp + 0.55 * sp * (showNums ? String(q.mi + 1).length : 0), yy + 1.55 * sp, 1.35 * sp, INK, 'start', ' font-weight="600"') : '') + (e.last && e.shut ? rect(b - th, yy, th, 2 * sp) : '') + '</g>'); } }
-        if (q.chg) { const cx = mx + 0.8 * sp + (m.rs ? 1.8 * sp : 0) + q.chgW / 2 - 0.3 * sp; body.push('<g fill="' + INK + '">' + drawDigits(q.chg[0], cx, y0 + 2 * sp) + drawDigits(q.chg[1], cx, y0 + 4 * sp) + '</g>'); }
+        if (q.kw) { let kx = mx + 0.6 * sp + (m.rs ? 1.8 * sp : 0); body.push('<g class="turn" fill="' + INK + '">' + q.turn.map((t) => { const s = glyph(ACCN[t.a], kx, dY(t.p, y0)); kx += adv(ACCN[t.a]) + 0.35 * sp; return s; }).join('') + '</g>'); }
+        if (q.chg) { const cx = mx + 0.8 * sp + q.kw + (m.rs ? 1.8 * sp : 0) + q.chgW / 2 - 0.3 * sp; body.push('<g fill="' + INK + '">' + drawDigits(q.chg[0], cx, y0 + 2 * sp) + drawDigits(q.chg[1], cx, y0 + 4 * sp) + '</g>'); }
         // hit area for the whole measure
         body.push('<rect class="mh" data-s="' + si + '" data-m="' + q.mi + '" x="' + r2(mx) + '" y="' + r2(y0 - 3.4 * sp) + '" width="' + r2(mw) + '" height="' + r2(10.2 * sp) + '" fill="transparent"/>');
         // positions
-        let cx = mx + q.lpad;
+        let cx = mx + q.lpad + q.kw;
         q.items.forEach((it) => {
           it.x0 = cx; it.hx = cx + it.accW; it.slotW = it.accW + it.dotW + it.w * f;
           it.cx = it.hx + it.hw / 2;
@@ -305,7 +307,7 @@ export function engrave(piece: Piece, opt: EngraveOpt = {}): Engraving {
       const xEndSys = x; sysBox.x1 = x; systems.push(sysBox);
       for (let i = 0; i < 5; i++) g.push(rect(0, y0 + i * sp - 0.065 * sp, xEndSys, 0.13 * sp, ' fill="' + STAFF + '"'));
       g.push(rect(0.1 * sp, y0, 0.14 * sp, 4 * sp, ' fill="' + INK + '"'));
-      g.push(drawPrefix(y0, first));
+      g.push(drawPrefix(y0, first, keyHere));
       out.push('<g class="sys">' + g.join('') + body.join('') + '</g>');
       segFlat.forEach((q) => { if (q.sysEnd === undefined && q.sys === sysId) { q.sysEnd = xEndSys; q.prefixEnd = sysStartX; } });
       Y += 11.8 * sp;

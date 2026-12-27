@@ -1,5 +1,6 @@
 /* ABC notation to the score model: headers, repeats and endings, triplets, broken rhythm, quarter-tone accidentals (_/ and ^/). */
 import { TPQ, type Acc, type Measure, type Meter, type ScoreNote, type Step } from '../score.ts';
+import { sameKey } from '../keys.ts';
 import { type Flow, type ImportResult, groupTriplets, makePiece, newMeasure, playOrder, values, writeFlow } from './build.ts';
 
 const SH: Step[] = ['F', 'C', 'G', 'D', 'A', 'E', 'B'];
@@ -16,7 +17,7 @@ function keyOf(s: string): Record<string, Acc> {
   return k;
 }
 export function importAbc(src: string): ImportResult {
-  let title = '', composer = '', meter: Meter = [4, 4], unit = 0, bpm = 90, beat: [number, number] | undefined, key: Record<string, Acc> = {}, body = '', started = false; const out: string[] = [];
+  let title = '', composer = '', meter: Meter = [4, 4], unit = 0, bpm = 90, beat: [number, number] | undefined, key: Record<string, Acc> = {}, now = key, later: Record<string, Acc> | null = null, body = '', started = false; const out: string[] = [];
   for (const raw of src.replace(/\r/g, '').split('\n')) {
     const line = raw.replace(/(^|[^\\])%.*$/, '$1'), h = /^([A-Za-z]):\s*(.*)$/.exec(line);
     if (h && !(started && /[|:]\s*$/.test(line) && !/^[KMLQVwWTC]:/.test(line))) {
@@ -26,7 +27,7 @@ export function importAbc(src: string): ImportResult {
       else if (h[1] === 'M') { const m: Meter = v === 'C' ? [4, 4] : v === 'C|' ? [2, 2] : (v.split('/').map((x) => x.split('+').reduce((s, y) => s + +y, 0)) as Meter); if (m[0] && m[1]) { if (started) body += ' [M:' + m.join('/') + '] '; else meter = m; } }
       else if (h[1] === 'L') { const [a, b] = v.split('/').map(Number); unit = (4 * TPQ * a) / b; }
       else if (h[1] === 'Q') { const q = /(?:(\d+)\/(\d+)\s*=\s*)?(\d+)/.exec(v.replace(/"[^"]*"/g, '')); if (q) { bpm = +q[3] * (q[1] ? (+q[1] / +q[2]) * 4 : 1); beat = { '1/1': [1, 0], '3/4': [2, 1], '1/2': [2, 0], '3/8': [4, 1], '1/8': [8, 0], '3/16': [8, 1], '1/16': [16, 0] }[q[1] + '/' + q[2]] as [number, number] | undefined; } }
-      else if (h[1] === 'K') { if (!started) key = keyOf(v); started = true; }
+      else if (h[1] === 'K') { if (!started) key = now = keyOf(v); else body += '[K:' + v + '] '; started = true; }
       continue;
     }
     if (started && !/^\s*w:/.test(line)) body += line.replace(/\\$/, '') + ' ';
@@ -39,7 +40,7 @@ export function importAbc(src: string): ImportResult {
       groupTriplets(notes); m.notes = notes; m.ticks = notes.reduce((s, n) => s + n.ticks, 0); if (rs) { m.rs = true; rs = false; }
       if (bar.startsWith(':')) m.re = true; if (/\]$/.test(bar) || bar === '|]') m.fin = true; else if (bar === '||') m.dbl = true;
       ms.push(m); flow.push({ ...way, ...(end ? { ending: end } : {}) }); way = {}; if (/[:\]]/.test(bar[0] || '') || bar === '||' || bar === '|]') end = undefined;
-      const mt = m.meter; m = newMeasure(mt); notes = []; accs = {};
+      const mt = m.meter; m = newMeasure(mt); if (later) { m.key = later; later = null; } notes = []; accs = {};
     }
     if (bar.endsWith(':')) rs = true;
   };
@@ -48,7 +49,7 @@ export function importAbc(src: string): ImportResult {
     const s = body.slice(i); let q: RegExpExecArray | null;
     if ((q = /^\s+/.exec(s))) { i += q[0].length; continue; }
     if ((q = /^!([^!]*)!|^\+([^+]*)\+/.exec(s))) { const w = (q[1] ?? q[2]).trim(); if (DECO[w]) deco = { ...deco, ...DECO[w], ...(DECO[w].hair === 'eh' && deco.hair ? { hair: deco.hair } : {}) }; else if (GOES[w]) way = { ...way, ...GOES[w] }; i += q[0].length; continue; }
-    if ((q = /^\{\/?([^}]*)\}/.exec(s))) { const g = [...q[1].matchAll(/([_^=]{0,2})(\/?)([A-Ga-g])([,']*)/g)].slice(-4).map((x) => { const st = x[3].toUpperCase() as Step, oct = 4 + (x[3] >= 'a' ? 1 : 0) + (x[4].match(/'/g) || []).length - (x[4].match(/,/g) || []).length; return { step: st, oct, acc: (x[1] ? (x[1][0] === '=' ? 0 : (x[1][0] === '_' ? -1 : 1) * (x[2] ? 1 : 2)) : accs[st + oct] ?? key[st] ?? 0) as Acc }; }); if (g.length) deco.grace = g; i += q[0].length; continue; }
+    if ((q = /^\{\/?([^}]*)\}/.exec(s))) { const g = [...q[1].matchAll(/([_^=]{0,2})(\/?)([A-Ga-g])([,']*)/g)].slice(-4).map((x) => { const st = x[3].toUpperCase() as Step, oct = 4 + (x[3] >= 'a' ? 1 : 0) + (x[4].match(/'/g) || []).length - (x[4].match(/,/g) || []).length; return { step: st, oct, acc: (x[1] ? (x[1][0] === '=' ? 0 : (x[1][0] === '_' ? -1 : 1) * (x[2] ? 1 : 2)) : accs[st + oct] ?? now[st] ?? 0) as Acc }; }); if (g.length) deco.grace = g; i += q[0].length; continue; }
     if ((q = /^"[^"]*"/.exec(s))) { i += q[0].length; continue; }
     if (s[0] === 'H' && /^H\s*[|:\]]/.test(s)) { const l = notes[notes.length - 1]; if (l) l.mark = 'fe'; i++; continue; } // held at the bar line: the last note
     if (LETTER[s[0]] && /^[.HLMPTuv]\s*[.~HLMOPSTuv!"({\[_^=A-Ga-gzx]/.test(s)) { deco = { ...deco, ...LETTER[s[0]] }; i++; continue; }
@@ -56,6 +57,7 @@ export function importAbc(src: string): ImportResult {
     if (s[0] === '(' && !/^\(\d/.test(s)) { deco.slur = 'a'; i++; continue; }
     if (s[0] === ')') { const l = notes[notes.length - 1] || ms[ms.length - 1]?.notes.slice(-1)[0]; if (l && l.kind === 'n') l.slur = l.slur === 'a' ? 'az' : 'z'; i++; continue; }
     if ((q = /^\[M:([^\]]*)\]/.exec(s))) { const a = q[1].split('/').map(Number); if (a[0] && a[1]) { m.meter = [a[0], a[1]]; m.meterChange = ms.length > 0; if (!ms.length) meter = m.meter; } i += q[0].length; continue; }
+    if ((q = /^\[K:([^\]]*)\]/.exec(s))) { const k = keyOf(q[1]); if (!sameKey(k, now)) { now = k; if (notes.length) later = k; else if (ms.length) m.key = k; else key = k; } i += q[0].length; continue; } // another key from here on
     if ((q = /^\[[A-Za-z]:[^\]]*\]/.exec(s))) { i += q[0].length; continue; }
     if ((q = /^(::|:\|:|:\|\]|:\|{1,2}|\|\]|\|\||\|:|\[\||\|)\s*(\[?([0-9][0-9,-]*))?/.exec(s))) { close(q[1] === '::' ? ':|:' : q[1]); if (q[3]) end = q[3].split(',').map(Number); i += q[0].length; continue; }
     if ((q = /^\[([0-9][0-9,-]*)/.exec(s))) { end = q[1].split(',').map(Number); i += q[0].length; continue; }
@@ -73,7 +75,7 @@ export function importAbc(src: string): ImportResult {
       i += len; let rest = body.slice(i); const tie = /^\s*-/.exec(rest); if (tie && !q[1]) { i += tie[0].length; rest = body.slice(i); }
       if (broken) { ticks *= broken; broken = 0; }
       const br = /^\s*([<>])/.exec(rest); if (br) { ticks *= br[1] === '>' ? 1.5 : 0.5; broken = br[1] === '>' ? 0.5 : 1.5; i += br[0].length; }
-      add({ step: st, oct, acc: accs[id] ?? key[st] ?? 0 }, Math.round(ticks)); if ((tie || (q[1] && q[7])) && notes.length) notes[notes.length - 1].tie = true; continue;
+      add({ step: st, oct, acc: accs[id] ?? now[st] ?? 0 }, Math.round(ticks)); if ((tie || (q[1] && q[7])) && notes.length) notes[notes.length - 1].tie = true; continue;
     }
     if ((q = /^([zxZ])(\d*)(\/*)(\d*)/.exec(s))) { if (q[1] === 'Z') add({ rest: true }, (meter[0] * 4 * TPQ) / meter[1]); else add({ rest: true }, Math.round((unit * (+q[2] || 1)) / (q[3] ? (q[4] ? +q[4] : Math.pow(2, q[3].length)) : 1))); i += q[0].length; continue; }
     i++;
