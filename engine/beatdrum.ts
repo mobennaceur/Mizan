@@ -1,6 +1,6 @@
 /* A rhythm on the beats of the metronome. The metronome says when each beat is; the drummer puts his strokes between that beat and the next. There is one clock and one number for both, also while the tempo climbs. Pure. */
 import { type Iqa, type KitSetting, cycleTicks, fromQuarterBpm, toQuarterBpm } from './iqa.ts';
-import { type Blow, type Dress, LOUD, blowsOf, placeOf } from './drummer.ts';
+import { BESIDE, type Blow, type Dress, LOUD, blowsOf, placeOf } from './drummer.ts';
 import { type InstId, instById, renderStroke } from './percussion.ts';
 import { type MetroConfig, type Tick, clampBpm, defaultAccents } from './metronome.ts';
 import { shapeOn } from './pulse.ts';
@@ -20,7 +20,7 @@ export function onBeat(b: Band, c: MetroConfig, k: Tick, cache?: { n: number; L:
 /** Adds the strokes of the rhythm to a rendered metronome; what rings past the end comes back at the beginning, for the track goes round. */
 export function layDrums(y: Float32Array, fs: number, b: Band, c: MetroConfig, ticks: Tick[], vol: number, soft: (v: number) => number): void {
   const z = new Float32Array(y.length), cache = { n: -1, L: [] as Blow[], key: '' }, S = new Map<string, Float32Array | null>(); for (const k of ticks) for (const h of onBeat(b, c, k, cache)) { const id = h.b.inst + h.b.s + h.b.way; if (!S.has(id)) S.set(id, renderStroke(h.b.inst, h.b.s, fs, h.b.way)); const s = S.get(id); if (!s) continue; const at = Math.max(0, Math.round(h.t * fs)), g = h.b.v * instById(h.b.inst).gain * LOUD; for (let i = 0; i < s.length; i++) z[(at + i) % z.length] += s[i] * g; }
-  for (let i = 0; i < y.length; i++) y[i] = Math.max(-1, Math.min(1, y[i] + soft(z[i]) * vol));
+  for (let i = 0; i < y.length; i++) y[i] = Math.max(-1, Math.min(1, y[i] + soft(z[i]) * vol * BESIDE));
 }
 /** The same speed said in quarters, for a rhythm and for the metronome that goes with it. */
 export const quarters = (c: MetroConfig): number => c.bpm * ((c.per || 192 / c.unit) / 48);

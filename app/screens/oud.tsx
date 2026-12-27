@@ -1,4 +1,5 @@
 /* The examination of an oud: pictures, sizes, woods, what hand and ear find, and a report that says where every word of it comes from. */
+import { oudNow, own } from '../own.ts';
 import { told } from '../faults.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Bar, Btn, Card, Empty, Head, Icon, Note, Pick, Ring, Row, Sec, Seg, Tap, Toggle, ask, closeSheet, count, menu, mmss, openSheet, quote, toast, useFrame, useLeaving, when } from '../ui/kit.tsx';
@@ -20,8 +21,9 @@ const brief = (o: OudRec, r: Report) => (r.score ? r.word : 'عُرف ' + Math.r
 
 function Listing() {
   const L = ouds.value, start = async () => { const o = await newOud(); go('oud/' + o.id); };
-  return <><Head title="فحص العود" sub="أخشابه ومقاساته وصنعته وسعره" to="home" />
-    <Sec><Btn kind="main" wide icon="oud" onClick={start}>افحص عوداً</Btn></Sec>
+  return <><Head title="عودي" sub="صوته، ثم خشبه وصنعته وسعره" to="home" />
+    <Sec title="صوته"><Card cls={own.value ? '' : 'lift'}><p>{own.value ? (oudNow() === 'mine' ? 'ميزان يعزف الآن بنغمات عودك المسجلة.' : 'نغمات عودك محفوظة، ويعزف الآن الصوت المحسوب.') : 'صوت العود في ميزان محسوب، وليس مسجلاً من عود. سجّل نغمات عودك مرة واحدة، فيعزف ميزان بها هي.'}</p><div class="btns tight"><Btn kind={own.value ? 'plain' : 'main'} icon="studio" onClick={() => go('myoud')}>{own.value ? 'صوت عودي' : 'سجّل صوت عودي'}</Btn></div></Card></Sec>
+    <Sec title="فحصه"><Btn kind={own.value ? 'main' : 'plain'} wide icon="oud" onClick={start}>افحص عوداً</Btn></Sec>
     {L.length > 0 && <Sec title="ما فُحص"><div>{L.map((o) => { const r = reportOf(o); return <Row lead={<Thumb o={o} />} title={o.name} sub={<>{brief(o, r)}، {when(o.ts)}</>} end={r.score ? <b class="num" style={{ fontSize: 'var(--t5)' }}>{r.score.v}</b> : <Icon n="fwd" s={18} />} onClick={() => go('oud/' + o.id)} />; })}</div>{L.length > 1 && <Btn wide kind="quiet" onClick={() => openSheet('قارن عودين', () => <Compare />)}>قارن عودين</Btn>}</Sec>}
     <Sec title="كيف يُفحص؟"><ul class="lines">{['صوّره من الأمام. يقيس ميزان من الصورة تناظر الوجه واستقامة المحور وعروق الخشب حين تظهر.', 'أدخل ما تعرفه: المقاسات بالمتر، ونوع الأخشاب، والصانع، والسعر. كل خانة اختيارية.', 'أجب عن أسئلة قصيرة والعود بين يديك: الشقوق، والفرس، والزند، والمفاتيح.', 'سجّل نغماته ليُقاس توازن الأوتار وطول الرنين.'].map((x, i) => <li><b class="num" style={{ color: 'var(--gold)' }}>{i + 1}</b><span>{x}</span></li>)}</ul></Sec>
     <Sec><Note box>الصورة لا تُسمع. لا يحكم ميزان على صوت عود من صورته، ولا على نوع خشبه، ويقول لك ما يحتاج إلى يدك وأذنك.</Note></Sec></>;

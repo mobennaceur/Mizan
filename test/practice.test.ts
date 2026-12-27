@@ -11,7 +11,7 @@ import { renderClick } from '../engine/percussion.ts';
 import { JOBS, mixdown } from '../app/jobs.ts';
 import { readWav } from '../engine/metronome.ts';
 import { barTicksOf } from '../engine/score.ts';
-import { magnitude } from '../engine/dsp.ts';
+import { biquad, filtfilt, magnitude } from '../engine/dsp.ts';
 
 const OPEN = [65.41, 87.31, 110, 146.83, 196, 261.63];
 const walk = 'title: w\nmeter: 4/4\ntempo: 100\n| G4:8 A4:8 Bb4:4 A4:4 G4:4 | F4:4 G4:4 A4:2 | Bb4:4 C5:4 D5:4 C5:4 | A4:1 | G4:4 A4:4 G4:4 F4:4 | D4:2 D4:2 | G4:1 |';
@@ -69,7 +69,7 @@ test('a melody in the voice of the oud keeps its loudness and its end', () => {
 test('the track for a locked screen holds the oud, the rhythm and the click, round after round', async () => {
   const d = { text: walk, plan: { mode: 'full' }, bpm: 120, rhythm: rhythmById('maqsum@2'), dress: 1, click: true, oud: 1, kind: 'turki', manner: 2, open: OPEN, room: 0.24, perc: 0.62, clickVol: 0.75, laps: 2 }, say = () => {}, level = (y: Float32Array) => Math.sqrt(y.reduce((s, v) => s + v * v, 0) / y.length);
   const all = readWav(await JOBS.track(d, say)), only = async (o: any) => level(readWav(await JOBS.track({ ...d, laps: 1, ...o }, say)).y); assert.equal(all.fs, 32000); assert.ok(Math.abs(all.y.length / all.fs - 28) < 0.01, 'length ' + all.y.length / all.fs); const n = all.y.length / 2; for (let i = 0; i < n; i += 997) assert.ok(Math.abs(all.y[i] - all.y[n + i]) < 1e-3);
-  const oud = await only({ rhythm: null, click: false }), drums = await only({ oud: 0, click: false }), click = await only({ oud: 0, rhythm: null }); assert.ok(oud > 0.03 && drums > 0.02 && click > 0.003, [oud, drums, click].join()); assert.ok(oud > drums, 'the rhythm covers the oud'); assert.ok((await only({ oud: 0, rhythm: null, click: false })) < 1e-4);
+  const oud = await only({ rhythm: null, click: false }), drums = await only({ oud: 0, click: false }), click = await only({ oud: 0, rhythm: null }); assert.ok(oud > 0.03 && drums > 0.02 && click > 0.003, [oud, drums, click].join()); /* a drum moves much air that the ear hardly counts: both are compared above 150 Hz */ const ear = async (o: any) => { const y = readWav(await JOBS.track({ ...d, laps: 1, click: false, ...o }, say)).y; return level(filtfilt(y, [biquad('hp', 150, 0.707, 32000)])); }; const a1 = await ear({ rhythm: null }), a2 = await ear({ oud: 0 }); assert.ok(a1 > 1.12 * a2, 'the rhythm covers the oud: ' + a1.toFixed(3) + ' ' + a2.toFixed(3)); assert.ok((await only({ oud: 0, rhythm: null, click: false })) < 1e-4);
 });
 test('the piano plays quarter tones exactly, never leaves a written moment, and repeats a key only after it has come up', () => {
   // recorded keys are replaced by plain tones at the very pitch that each file is said to have

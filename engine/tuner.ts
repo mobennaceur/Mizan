@@ -60,8 +60,13 @@ export function realNote(x: Float32Array, fs: number, f: number): number {
   // a multiple only counts as a note of its own when no lower present one explains it
   const own = here.filter((k) => !here.some((j) => j < k && k % j === 0)).sort((p, q) => a[q - 1] - a[p - 1]);
   return own.length ? f * own[0] : f;
-  // the opposite slip: a strong third or second partial read as the note
-  function below(): number { for (const k of [3, 2]) { const g = f / k, side = k === 2 ? at(1.5 * f) : Math.max(at((2 * f) / 3), at((4 * f) / 3)); if (g > 50 && at(g) >= 0.15 * top && side >= 0.1 * top) return g; } return 0; }
+  // the opposite slip: a strong third or second partial read as the note. On an oud the lowest strings are often heard by those, for the bowl gives little under a hundred hertz.
+  // The lower note is the real one when the parts that only it has stand out from what lies between them
+  function below(): number {
+    const base = (q: number, g: number) => { const v: number[] = []; for (const d of [-0.5, -0.42, -0.34, 0.34, 0.42, 0.5]) v.push(m[Math.round((q + d * g) / df)] || 0); return v.sort((x, y) => x - y)[3]; };
+    for (const k of [3, 2]) { const g = f / k; if (g <= 50) continue; const own = [1, 2, 3, 4, 5, 6, 7, 8].filter((h) => h % k && h * g < fs * 0.45), out = own.filter((h) => { const v = at(h * g); return v >= 0.018 * top && v > 3 * base(h * g, g); }), sum = own.slice(0, 4).reduce((s, h) => s + at(h * g), 0); if (out.filter((h) => h <= (own[4] ?? 9)).length >= 3 && sum >= 0.16 * top) return g; }
+    return 0;
+  }
 }
 
 export interface Reading { ok: boolean; level: number; hz?: number; conf?: number; course?: number; cents?: number; target?: number; far?: boolean; name?: string; oct?: number; weak?: boolean }

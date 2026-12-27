@@ -21,8 +21,9 @@ const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return
 const HEARD = [0.72, 0.4, 0.65, 0.62, 0.97, 0, -5.35], WRITTEN = [0.33, 0.62, 0.68, 0.55, 0.96, 1.25, -5.4];
 export function closings(T: Tone[], written: boolean): number[] {
   const n = T.length, W = written ? WRITTEN : HEARD, I = T.map((x, i) => Math.max(0.03, i + 1 < n ? T[i + 1].t - x.t : x.d + x.rest)), unit = median(I) || 1, L = I.map((x, i) => Math.log2(x / Math.max(0.15 * unit, median(I.slice(Math.max(0, i - 12), i + 13)))));
+  /* in a recording, where no bar line helps: the fewer long notes a melody has, the more surely one of them closes a phrase (a small push: a larger one finds more line ends of songs, but cuts a melody of eighths into halves of phrases) */ const rare = written ? 0 : Math.max(0, 1 - L.filter((l) => l >= 0.75).length / n / 0.25);
   return T.map((x, i) => { if (i === n - 1) return 0; const p = x.at, q = T[i + 1].at, bar = p && q && (q.mi !== p.mi || q.ni < p.ni) ? 1 : 0; /* the end of a part: the music jumps, or the score draws a double bar */ const part = p?.end && bar ? 3 : 0;
-    return W[0] * clamp(L[i], -1, 3) + W[1] * clamp(L[i] - L[i + 1], 0, 2.5) + W[2] * (i ? clamp(L[i] - L[i - 1], 0, 2.5) : 0) + W[3] * (x.rest > (written ? 0.22 * unit : 0.09) ? 1 : 0) + W[4] * Math.min(1, Math.abs(T[i + 1].c - x.c) / 700) + W[5] * bar + part + W[6]; });
+    return W[0] * clamp(L[i], -1, 3) + W[1] * clamp(L[i] - L[i + 1], 0, 2.5) + W[2] * (i ? clamp(L[i] - L[i - 1], 0, 2.5) : 0) + W[3] * (x.rest > (written ? 0.22 * unit : 0.09) ? 1 : 0) + W[4] * Math.min(1, Math.abs(T[i + 1].c - x.c) / 700) + W[5] * bar + part + W[6] + (L[i] >= 0.75 ? 1.6 * rare : 0); });
 }
 /** Where a passage begins that is heard elsewhere too, small differences allowed: how many notes agree from there on, less twice those that agreed just before. */
 export function returns(T: Tone[]): Float32Array {

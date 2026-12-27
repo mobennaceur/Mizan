@@ -7,7 +7,7 @@ import { type Assessment, type Extra, type Summary, type TempoPoint, astray } fr
 import { type Finding, keyOf } from './errors.ts';
 
 /** One row per note: [bar, level, time level, pitch level, length level, deviation ms, cents, early lift ms, flags, seconds, loudness in dB against the middle of the take].
-    flags: 1 not heard, 2 another pitch, 4 softened judgement, 16 not attempted. The last one, since version 4.12, is how fast the note died while it was held, in dB a second. Same layout as version 2, so old takes stay readable. */
+    flags: 1 not heard, 2 another pitch, 4 softened judgement, 8 fell silent before its time (since version 4 of the record), 16 not attempted. The last one, since version 4.12, is how fast the note died while it was held, in dB a second. Same layout as version 2, so old takes stay readable. */
 export type Row = [number, number, number, number | null, number | null, number | null, number | null, number | null, number, number | null, (number | null)?, (number | null)?];
 export interface TakeRec {
   id: string; ts: number; pid: string; title: string; text: string; plan: any; nm: number; bpm: number; bpmGiven: number; clicksFound: boolean; tuning: number; duration: number;
@@ -23,7 +23,7 @@ export const SKILLS: { key: keyof Parts; ar: string; hint: string }[] = [
 const rd = (v: number | null | undefined, k = 1) => (v == null ? null : Math.round(v * k) / k);
 export function compact(r: Assessment): { n: Row[]; heard: Record<string, string>; ho: Record<string, number> } {
   const heard: Record<string, string> = {}, ho: Record<string, number> = {};
-  const n = r.notes.map((o, i): Row => { if (o.wrong) { heard[i] = o.heard; ho[i] = o.heardOff; } return [o.mi, o.lc, o.lt, o.lp, o.lh, rd(o.dev), rd(o.rel), rd(o.lead), (o.miss ? 1 : 0) | (o.wrong ? 2 : 0) | (o.cap ? 4 : 0) | (o.unplayed ? 16 : 0), rd(o.t, 1000), rd(o.level, 10), o.fall ?? null]; });
+  const n = r.notes.map((o, i): Row => { if (o.wrong) { heard[i] = o.heard; ho[i] = o.heardOff; } return [o.mi, o.lc, o.lt, o.lp, o.lh, rd(o.dev), rd(o.rel), rd(o.lead), (o.miss ? 1 : 0) | (o.wrong ? 2 : 0) | (o.cap ? 4 : 0) | (o.cut ? 8 : 0) | (o.unplayed ? 16 : 0), rd(o.t, 1000), rd(o.level, 10), o.fall ?? null]; });
   return { n, heard, ho };
 }
 export function partsOf(s: Summary): Parts { return { acc: s.acc, pitch: s.pitch, timing: s.timing, hold: s.hold, done: s.done, steady: s.steady }; }
@@ -39,9 +39,15 @@ export function alien(t: TakeRec): { heard: number; agree: number } | null {
 export const partsOfTake = (r: TakeRec): Parts | null => r.sk || (r.n ? partsOfRows(r.n) : null);
 
 /** The result of a take, 0 to 100. The criteria of the evaluation (criteria.ts) put their weighted total here; without them it is the grade of the notes. */
-export const totals: { of: (t: TakeRec) => number | null } = { of: (t) => t.sm?.score ?? null };
+export const totals: { of: (t: TakeRec) => number | null; /** the weight of each criterion, told by criteria.ts */ w: Partial<Record<CritId, number>> } = { of: (t) => t.sm?.score ?? null, w: {} };
 const tot = (t: TakeRec): number => totals.of(t) ?? 0;
 export { tot as totalOf };
+/** Takes from before version 4 of the record did not hear a note that falls silent too early. What was measured otherwise then is not set against what is measured now. */
+export const CHANGED: CritId[] = ['moves', 'clean', 'other'];
+export const alike = (a: Pick<TakeRec, 'v'>, b: Pick<TakeRec, 'v'>): boolean => (a.v || 0) >= 4 === (b.v || 0) >= 4;
+/** The results of two takes on the same footing: the totals, or where they were measured in different ways the mean of the criteria that were measured alike. */
+export function onePair(a: TakeRec, b: TakeRec): [number, number] { if (alike(a, b) || !a.mk || !b.mk) return [tot(a), tot(b)]; let s = 0, x = 0, y = 0; for (const [id, w] of Object.entries(totals.w) as [CritId, number][]) { const p = a.mk.c[id], q = b.mk.c[id]; if (CHANGED.includes(id) || p == null || q == null) continue; s += w; x += w * p; y += w * q; } return s ? [Math.round(x / s), Math.round(y / s)] : [tot(a), tot(b)]; }
+const gain = (a: TakeRec, b: TakeRec): number => { const [x, y] = onePair(a, b); return y - x; };
 
 /* ---------- lines over time ---------- */
 export const DAY = 86400000;
@@ -101,12 +107,12 @@ export function compare(x: TakeRec, y: TakeRec): Compare {
   const [a, b] = x.ts <= y.ts ? [x, y] : [y, x], pa = partsOfTake(a), pb = partsOfTake(b), sa = barStats(a), sb = barStats(b), better: Compare['better'] = [], worse: Compare['worse'] = [], same: Compare['same'] = [], comparable = a.pid === b.pid && a.nm === b.nm;
   if (comparable) sb.forEach((q, mi) => { const p = sa.get(mi); if (!p) return; if (p.faulty && !q.faulty) better.push({ mi, cause: causeText(p) }); else if (!p.faulty && q.faulty) worse.push({ mi, cause: causeText(q) }); else if (p.faulty && q.faulty) same.push({ mi, cause: causeText(q) }); });
   const fa = a.fd || [], fb = b.fd || [], ka = new Set(fa.map(keyOf)), kb = new Set(fb.map(keyOf)), srt = (q: { mi: number; cause: string }[]) => q.sort((m, n) => m.mi - n.mi);
-  return { a, b, score: tot(b) - tot(a), bpm: b.bpm - a.bpm, skills: SKILLS.map((s) => { const u = (pa as any)?.[s.key] ?? null, v = (pb as any)?.[s.key] ?? null; return { key: s.key, ar: s.ar, a: u, b: v, d: u == null || v == null ? null : v - u }; }), better: srt(better), worse: srt(worse), same: srt(same), fixed: a.fd && b.fd ? fa.filter((f) => !kb.has(keyOf(f))) : [], again: fb.filter((f) => ka.has(keyOf(f))), fresh: a.fd && b.fd ? fb.filter((f) => !ka.has(keyOf(f))) : [], comparable };
+  return { a, b, score: gain(a, b), bpm: b.bpm - a.bpm, skills: SKILLS.map((s) => { const u = (pa as any)?.[s.key] ?? null, v = (pb as any)?.[s.key] ?? null; return { key: s.key, ar: s.ar, a: u, b: v, d: u == null || v == null ? null : v - u }; }), better: srt(better), worse: srt(worse), same: srt(same), fixed: a.fd && b.fd ? fa.filter((f) => !kb.has(keyOf(f))) : [], again: fb.filter((f) => ka.has(keyOf(f))), fresh: a.fd && b.fd ? fb.filter((f) => !ka.has(keyOf(f))) : [], comparable };
 }
 /** Place of a take in the history of its piece: against the first one, the one before, and the best. */
 export function standing(recs: TakeRec[], id: string) {
   const r = recs.find((q) => q.id === id); if (!r) return null; const mine = recs.filter((q) => q.pid === r.pid && !q.drill && q.sm && q.ts <= r.ts).sort((a, b) => a.ts - b.ts), i = mine.findIndex((q) => q.id === id); if (i < 0) return null; const prev = mine[i - 1] || null, first = mine[0], sc = tot(r);
-  return { n: i + 1, first: i === 0, vsFirst: i ? sc - tot(first) : null, vsPrev: prev ? sc - tot(prev) : null, best: i > 0 && sc > Math.max(...mine.slice(0, i).map(tot)), prev, start: first };
+  return { n: i + 1, first: i === 0, vsFirst: i ? gain(first, r) : null, vsPrev: prev ? gain(prev, r) : null, best: i > 0 && sc > Math.max(...mine.slice(0, i).map(tot)), prev, start: first };
 }
 export interface PieceLine { pid: string; title: string; n: number; last: number; best: number; top: number | null; ts: number; first: number }
 export function byPiece(recs: TakeRec[]): PieceLine[] {
@@ -115,8 +121,8 @@ export function byPiece(recs: TakeRec[]): PieceLine[] {
 }
 
 /* ---------- practice log ---------- */
-export type SessionKind = 'tuner' | 'metro' | 'rhythm' | 'play' | 'train' | 'drill' | 'maqam' | 'take' | 'coach';
-export const SESSION_AR: Record<SessionKind, string> = { tuner: 'دوزان', metro: 'مترونوم', rhythm: 'إيقاع', play: 'عزف مع المقطوعة', train: 'تكرار مقطع', maqam: 'تدريب مقام', drill: 'تمرين', take: 'تحليل تسجيل', coach: 'حديث مع المدرب' };
+export type SessionKind = 'tuner' | 'metro' | 'rhythm' | 'play' | 'train' | 'drill' | 'maqam' | 'take' | 'coach' | 'ear';
+export const SESSION_AR: Record<SessionKind, string> = { tuner: 'دوزان', metro: 'مترونوم', rhythm: 'إيقاع', play: 'عزف مع المقطوعة', train: 'تكرار مقطع', maqam: 'تدريب مقام', drill: 'تمرين', take: 'تحليل تسجيل', coach: 'حديث مع المدرب', ear: 'تدريب الأذن' };
 export interface Session { id: string; ts: number; sec: number; kind: SessionKind; label: string; pid?: string | null; bpm?: number | null; ref?: string | null; upd?: number }
 const dayOf = (ts: number) => { const d = new Date(ts); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 export function practice(ss: Session[], now = Date.now()) {

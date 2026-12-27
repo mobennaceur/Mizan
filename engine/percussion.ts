@@ -1,13 +1,14 @@
 /* Percussion instruments of the Arab world. Their strokes are recordings (engine/drumbank.ts); until those are there, or where one is missing, the stroke is worked out: modal membranes,
    jingles, metal, claps. Both give plain samples, so the same code feeds the app, the track for a locked screen and the tests. */
-import { type DrumBank, openBank, recorded } from './drumbank.ts';
+import { type DrumBank, TAKES, openBank, recorded } from './drumbank.ts';
 
-export type InstId = 'darbuka' | 'riqq' | 'daff' | 'tabl' | 'sagat' | 'bendir' | 'tar' | 'naqqarat' | 'guellal' | 'krakeb' | 'taarija' | 'claps';
+export type InstId = 'darbuka' | 'dohola' | 'riqq' | 'daff' | 'tabl' | 'sagat' | 'bendir' | 'tar' | 'naqqarat' | 'guellal' | 'krakeb' | 'taarija' | 'claps' | 'shaker';
 export interface Instrument { id: InstId; ar: string; strokes: string; pan: number; gain: number }
 /** strokes: which letters the instrument can sound. D low, T high, K/k/t lighter high strokes, S slap, J/j jingles, x closed metal, o open metal, X clap. */
 export const INSTRUMENTS: Instrument[] = [
   { id: 'darbuka', ar: 'دربوكة', strokes: 'DTKSkt', pan: 0, gain: 1 },
-  { id: 'riqq', ar: 'رق', strokes: 'DTKJjkt', pan: 0.35, gain: 0.72 },
+  { id: 'dohola', ar: 'دهلة', strokes: 'DTS', pan: -0.12, gain: 0.95 },
+  { id: 'riqq', ar: 'رق', strokes: 'DTKJjkt', pan: 0.35, gain: 0.9 },
   { id: 'daff', ar: 'دف', strokes: 'DTKkt', pan: -0.3, gain: 0.85 },
   { id: 'tabl', ar: 'طبل كبير', strokes: 'DTkt', pan: -0.15, gain: 0.95 },
   { id: 'sagat', ar: 'صاجات', strokes: 'ox', pan: 0.45, gain: 0.42 },
@@ -18,6 +19,7 @@ export const INSTRUMENTS: Instrument[] = [
   { id: 'krakeb', ar: 'قراقب', strokes: 'xo', pan: 0.4, gain: 0.5 },
   { id: 'taarija', ar: 'تعريجة', strokes: 'DTkt', pan: 0.25, gain: 0.7 },
   { id: 'claps', ar: 'كفّ', strokes: 'X', pan: -0.45, gain: 0.6 },
+  { id: 'shaker', ar: 'خشخيشة', strokes: 'x', pan: -0.38, gain: 0.7 },
 ];
 export const instById = (id: string) => INSTRUMENTS.find((i) => i.id === id)!;
 
@@ -77,6 +79,10 @@ const SPECS: Record<string, Spec> = {
   // taarija: small clay drum with a snare under the skin
   'taarija.D': { len: 0.26, modes: [[262, 1, 0.06], [415, 0.4, 0.04], [560, 0.25, 0.03]], glide: 0.12, glideTau: 0.015, noise: [{ fc: 1700, q: 0.9, amp: 0.4, tau: 0.004 }], buzz: { amp: 0.12, tau: 0.05, fc: 3000, f: 262 }, peak: 0.78 },
   'taarija.T': { len: 0.18, modes: [[690, 0.6, 0.026], [1090, 0.5, 0.022], [1720, 0.34, 0.016], [2500, 0.2, 0.011]], noise: [{ fc: 4200, q: 1, amp: 0.8, tau: 0.005 }], buzz: { amp: 0.3, tau: 0.035, fc: 3600, f: 340 }, peak: 0.75 },
+  'dohola.D': { len: 0.8, modes: [[74, 1, 0.24], [148, 0.26, 0.09], [212, 0.2, 0.07], [330, 0.12, 0.04]], glide: 0.3, glideTau: 0.025, noise: [{ fc: 700, q: 0.8, amp: 0.25, tau: 0.005 }], peak: 0.95 },
+  'dohola.T': { len: 0.24, modes: [[300, 0.4, 0.04], [520, 0.42, 0.036], [830, 0.36, 0.028], [1240, 0.24, 0.02]], noise: [{ fc: 2600, q: 1, amp: 0.8, tau: 0.007 }], peak: 0.7 },
+  'dohola.S': { len: 0.16, modes: [[180, 0.6, 0.024], [360, 0.35, 0.018], [640, 0.3, 0.013]], noise: [{ fc: 1500, q: 0.7, amp: 0.9, tau: 0.01 }], peak: 0.8 },
+  'shaker.x': { len: 0.12, noise: [{ fc: 9500, q: 1.1, amp: 0.8, tau: 0.022, at: 0.006 }, { fc: 7000, q: 1, amp: 0.3, tau: 0.03 }], peak: 0.4 },
   'claps.X': { len: 0.22, noise: [{ fc: 1250, q: 1.3, amp: 0.8, tau: 0.004 }, { fc: 1500, q: 1.2, amp: 0.7, tau: 0.004, at: 0.009 }, { fc: 1100, q: 1.2, amp: 0.75, tau: 0.005, at: 0.019 }, { fc: 1350, q: 0.9, amp: 1, tau: 0.022, at: 0.028 }], peak: 0.8 },
 };
 /** Lighter strokes reuse the nearest full one at a lower level. */
@@ -144,11 +150,13 @@ let bank: DrumBank | null = null;
 /** Hands over the file with the recorded strokes. */
 export const setDrums = (b: ArrayBuffer | null): void => { bank = b ? openBank(b) : null; };
 export const drumsReady = (): boolean => !!bank;
-/** Which recording serves a light stroke, and how much weaker it is: the soft ways of the full one. */
-const LIGHT: Record<string, [string, number][]> = { K: [['T', 0.67]], t: [['T', 0.71], ['K', 0.9]], k: [['K', 0.84], ['T', 0.5]], S: [['T', 1.05]], J: [['T', 0.8]], j: [['K', 0.6], ['T', 0.4]] };
-/** One stroke of one instrument, or null when the instrument has no such stroke. variant: 0 and 1 are strong strokes, 2 and 3 soft ones. */
+/** Which recordings serve a stroke that has none of its own, and how much weaker they are played: a light tak is a tak, softly struck. */
+const LIGHT: Record<string, [string, number][]> = { K: [['T', 0.8]], t: [['T', 1], ['K', 1]], k: [['K', 1], ['T', 0.85]], S: [['T', 1.05]], J: [['T', 0.8]], j: [['K', 0.7], ['T', 0.5]] };
+/** How many recordings a stroke can choose from. */
+export function takesOf(key: string, hard: boolean): number { const [i, s] = key.split('.'), t = TAKES[key] || (LIGHT[s] || []).map(([c]) => TAKES[i + '.' + c]).find(Boolean); return t ? Math.max(1, hard ? t[0] : t[1] || t[0]) : 2; }
+/** One stroke of one instrument, or null when the instrument has no such stroke. variant: which recording, a strong one below 16 and a soft one from there on. */
 export function renderStroke(inst: string, stroke: string, fs: number, variant = 0): Float32Array | null {
-  if (bank) { const y = recorded(bank, inst + '.' + stroke, variant, fs); if (y) return y; for (const [c, g] of LIGHT[stroke] || []) { const z = recorded(bank, inst + '.' + c, stroke === 'S' ? variant : 2 + (variant & 1), fs); if (z) { for (let i = 0; i < z.length; i++) z[i] *= g; return z; } } }
+  if (bank) { const y = recorded(bank, inst + '.' + stroke, variant, fs); if (y) return y; for (const [c, g] of LIGHT[stroke] || []) { const z = recorded(bank, inst + '.' + c, variant, fs); if (z) { if (g !== 1) for (let i = 0; i < z.length; i++) z[i] *= g; return z; } } }
   const r = resolve(inst, stroke);
   if (!r) return null;
   const y = renderSpec(SPECS[r.key], fs, (r.key.charCodeAt(0) * 7919 + r.key.charCodeAt(r.key.length - 1) * 131 + variant * 977) >>> 0);
@@ -156,9 +164,9 @@ export function renderStroke(inst: string, stroke: string, fs: number, variant =
   return y;
 }
 
-/** Several drums struck together peak far higher than they sound. This curve rounds those peaks, so the drums stay as loud to the ear
-    and never push the oud down in the common limiter. The live sound and the rendered tracks go through the same curve. */
-export const soft = (x: number): number => 0.9 * Math.tanh(x / 0.8);
+/** Where all drums meet. What a hand plays goes through untouched, with everything that stands between a strong stroke and a weak one; only the peak of several strong strokes together is rounded, so that it
+    never pushes the oud down in the common limiter. The live sound and the rendered tracks go through the same curve. */
+export const soft = (x: number): number => { const a = Math.abs(x), k = 0.62; return a <= k ? x : Math.sign(x) * (k + (0.98 - k) * Math.tanh((a - k) / (0.98 - k))); };
 
 /* ---------- metronome voices ---------- */
 export type ClickVoice = 'wood' | 'click' | 'bell' | 'riqq' | 'darbuka';

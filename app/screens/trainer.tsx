@@ -4,7 +4,7 @@ import { told } from '../faults.ts';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Bar, Btn, Empty, Head, Icon, Note, Sec, Seg, Stepper, Toggle, cx, useFrame } from '../ui/kit.tsx';
 import { type Cur, LEVEL, ScoreView } from '../ui/views.tsx';
-import { type Mode, type PieceRec, counted, courses, drills, logSession, pieceById, saveDrill, scoreOf, settings } from '../store.ts';
+import { type Mode, type PieceRec, counted, courses, drills, logSession, pieceById, saveDrill, scoreOf, settings, openCents } from '../store.ts';
 import { newId } from '../data/db.ts';
 import { factsOf, linesOf } from '../look.ts';
 import { Transport } from '../audio/transport.ts';
@@ -54,7 +54,7 @@ export function Trainer() {
     while (on()) {
       const o = O.current, click = o.mode !== 'rhythm', band = o.mode === 'rhythm' || o.mode === 'both' ? beat : null; T.set({ rhythm: band, by: beat ? under(piece, beat) : undefined, kit: beat ? kitFor(beat) : undefined, dress: settings.value.dress }); if (o.show && (n === R.length || (n - R.length) % 3 === 0)) { setStep('listen'); setSay('اسمع المقطع على سرعة ' + tempo); T.set({ bpm: tempo, oud: 1, click }); await T.play(0); await done(T, on); if (!on()) return; await wait(350); }
       setStep('mine'); setSay('دورك بعد العدّ، على سرعة ' + tempo); T.set({ bpm: tempo, oud: 0, click }); m.startRec(); const beats = piece.meter[0] * (4 / piece.meter[1]); await T.play(0); live.current = await Live.open(perf, { bpm: tempo, a4: settings.value.a4, mic: m }); if (o.mode === 'none') { await wait(beats * spb(tempo) * 1000 + 160); T.set({ click: false }); } await done(T, on); if (!on()) return; await wait(700); const f = await m.stopRec(); live.current = null; if (!on()) return;
-      setStep('measure'); setSay('يُقاس عزفك'); let res: Assessment; try { const p = await decodeFile(f as any); res = await work<Assessment>('assess', { pcm: p.pcm, sr: p.sr, text: cur.text, plan: { mode: 'full', strict: true }, bpm: tempo, click: null, a4: settings.value.a4, kor: settings.value.kor }); } catch (e: any) { setErr(told(e, 'لم يُسمع عزف واضح. قرّب الهاتف من العود.')); halt(); return; } if (!on()) return;
+      setStep('measure'); setSay('يُقاس عزفك'); let res: Assessment; try { const p = await decodeFile(f as any); res = await work<Assessment>('assess', { pcm: p.pcm, sr: p.sr, text: cur.text, plan: { mode: 'full', strict: true }, bpm: tempo, click: null, a4: settings.value.a4, kor: settings.value.kor, open: openCents() }); } catch (e: any) { setErr(told(e, 'لم يُسمع عزف واضح. قرّب الهاتف من العود.')); halt(); return; } if (!on()) return;
       const v = roundOf(cur, res, tempo), F = findings(res, courses.value, settings.value.a4)[0]; cur = { ...cur, status: cur.status === 'new' ? 'open' : cur.status, bpm: v.next, ...(cur.stages ? { stages: cur.stages.map((x, i) => (i === (cur.lvl || 1) - 1 ? { ...x, bpm: v.next } : x)) } : {}) }; await saveDrill(cur); setD(cur); n++; good = v.top ? good + 1 : 0; const at = tempo; setR((x) => [...x, { n, bpm: at, v, res, tip: F && !v.ok ? F.title + '. ' + (F.cause || '') : '' }].slice(-12)); setStep('say'); setSay(v.text); tempo = v.next; setBpm(tempo); if (good > 1) { halt(); setSay('مرتان نظيفتان على ' + cur.target + '. صوّره الآن وقيّم الفيديو ليدخل في تطورك.'); setReady(true); return; } if (!O.current.auto) { halt(); setSay(v.text); return; } await wait(v.ok ? 2200 : 4200); void len;
     }
   };
