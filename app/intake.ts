@@ -2,7 +2,7 @@
 import { signal } from '@preact/signals';
 import { type SourceRec, type PieceRec, addPiece, named, patchSource, pieceById, pieces, removeSource, savePiece, saveSource, scoreOf, sources } from './store.ts';
 import { mine, newId } from './data/db.ts';
-import { blobOf } from './data/vault.ts';
+import { type Page, blobOf } from './data/vault.ts';
 import { images, maxImageBytes, readSheet } from './ai/provider.ts';
 import { work } from './work.ts';
 import { told } from './faults.ts';
@@ -38,6 +38,14 @@ export async function pdfPages(f: Blob, onPage: (i: number, n: number) => void, 
   const n = Math.min(doc.numPages, max), pages: { blob: Blob; w: number; h: number }[] = []; for (let i = 1; i <= n; i++) { onPage(i, n); const p = await doc.getPage(i), v = p.getViewport({ scale: 1 }), vp = p.getViewport({ scale: Math.min(4, 2560 / Math.max(v.width, v.height)) }), c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height); const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); await p.render({ canvasContext: g, viewport: vp }).promise; pages.push(await pageOf(c)); letGo(c); p.cleanup?.(); } const total = doc.numPages; doc.destroy?.(); return { pages, total };
 }
 
+/** The pictures of a piece in the order of its music, each with the places of its notes; a picture without a staff, like the cover of a book, comes last. */
+export function leavesOf(pages: Page[] | null | undefined, maps: PageMap[]): { page: Page; m: PageMap | null }[] { if (!pages?.length) return []; const at = maps.map((m, i) => Math.min(m.page ?? i, pages.length - 1)); return [...maps.map((m, i) => ({ page: pages[at[i]], m: m as PageMap | null })), ...pages.flatMap((page, i) => (at.includes(i) ? [] : [{ page, m: null }]))]; }
+/** Pictures that were chosen in another order than the music has are put in its order, and stay so. */
+async function putInOrder(sid: string, r: PageReading): Promise<PageReading> {
+  const s = sources.value.find((x) => x.id === sid), n = s?.pages.length || 0, held = r.maps.map((m) => m.page ?? 0); if (n < 2 || held.every((p, i) => !i || p > held[i - 1])) return r;
+  const order: number[] = []; let next = 0; for (let i = 0; i < n; i++) order.push(held.includes(i) ? held[next++] : i); /* one without a staff keeps its place */ const to = (p: number) => order.indexOf(p), first = await blobOf(s!.pages[order[0]]), g = await bitmap(first), [w, h] = dims(g); (g as any).close?.(); await patchSource(sid, { pages: order.map((i) => s!.pages[i]), w, h, thumb: await thumbOf(first) });
+  return { ...r, maps: r.maps.map((m) => ({ ...m, page: to(m.page ?? 0) })), doubts: r.doubts.map((d) => (d.at ? { ...d, at: [to(d.at[0]), d.at[1], d.at[2]] as [number, number, number] } : d)) };
+}
 /** Which bars stand on which page, from the page marks Claude writes. */
 export function pageBars(text: string, pages: number): [number, number][] { const all = parse(text).piece.measures.length; if (pages < 2) return [[0, all - 1]]; const cut: number[] = [0]; for (let k = 2; k <= pages; k++) { const i = text.search(new RegExp('^\\s*//\\s*page\\s*' + k + '\\b', 'im')); if (i < 0) return []; cut.push(parse(text.slice(0, i)).piece.measures.length); } return cut.map((c, i) => [c, (cut[i + 1] ?? all) - 1] as [number, number]).filter(([a, b]) => b >= a); }
 /** Finds every note of the reading in the picture itself: the proof that the reading and the sheet agree. */
@@ -81,8 +89,8 @@ void ACC_OUT;
 export async function read(sid: string, how: 'phone' | 'claude' = 'phone'): Promise<void> {
   const s = sources.value.find((x) => x.id === sid); if (!s) return; if (!s.pages.length) { const f = given.get(sid); if (f) { say(sid, { stage: 'تجهيز الصفحات', p: 0.04, err: '' }); await prepare(sid, f).catch((e) => fail(sid, e)); } else await patchSource(sid, { status: 'error', err: 'لم تُفتح هذه الصورة قبل أن يُغلق ميزان. احذفها وأضفها من جديد.' }); return; } const stop = new AbortController(); say(sid, { stage: 'يقرأ ميزان النوتة على الهاتف', p: 0.16, err: '', bars: 0, stop }); await patchSource(sid, { status: 'reading', err: '' }); const name = s.name.replace(/\.[^.]+$/, ''), still = mine(), stopped = () => { still(); if (stop.signal.aborted) throw new DOMException('stopped', 'AbortError'); };
   try {
-    let own: PageReading | null = null, text = '', maps: PageMap[] = [], doubts: PieceRec['doubts'] = [], c: Checked | null = null; const P = await pagesOf(s); try { own = await phoneRead(P, /^(IMG|image|photo|screenshot|لقطة)/i.test(name) ? 'مقطوعة' : name, (p) => say(sid, { p: 0.18 + 0.4 * p }), stop.signal); } catch (e: any) { if (e?.name === 'AbortError' || how !== 'claude' || !images.value) throw e; } stopped();
-    if (own) { text = own.text; maps = own.maps; doubts = own.doubts; c = check(text, maps); } else if (how !== 'claude' || !images.value) throw new Error('لم أجد مدرجاً موسيقياً مطبوعاً في هذه الصورة. صوّر الصفحة كاملة ومستقيمة وبإضاءة جيدة.');
+    let own: PageReading | null = null, text = '', maps: PageMap[] = [], doubts: PieceRec['doubts'] = [], c: Checked | null = null; let P = await pagesOf(s); try { own = await phoneRead(P, /^(IMG|image|photo|screenshot|لقطة)/i.test(name) ? 'مقطوعة' : name, (p) => say(sid, { p: 0.18 + 0.4 * p }), stop.signal); } catch (e: any) { if (e?.name === 'AbortError' || how !== 'claude' || !images.value) throw e; } stopped();
+    if (own) { own = await putInOrder(sid, own); P = await pagesOf(sources.value.find((x) => x.id === sid) || s); text = own.text; maps = own.maps; doubts = own.doubts; c = check(text, maps); } else if (how !== 'claude' || !images.value) throw new Error('لم أجد مدرجاً موسيقياً مطبوعاً في هذه الصورة. صوّر الصفحة كاملة ومستقيمة وبإضاءة جيدة.');
     if (how === 'claude' && images.value) {
       const first = own && how !== 'claude' ? { first: text, problems: [...doubts!.map((d) => 'measure ' + (d.bar + 1) + ' was unclear to the program'), ...c!.problems].slice(0, 20) } : {}; say(sid, { stage: own && how !== 'claude' ? 'يراجع Claude المازورات غير الواضحة' : 'يقرأ Claude النوتة', p: 0.6, bars: 0 }); const onText = (t: string) => { const bars = (t.match(/\|/g) || []).length; say(sid, { bars: Math.max(0, bars - 1), p: Math.min(0.92, 0.6 + bars * 0.012) }); };
       try {

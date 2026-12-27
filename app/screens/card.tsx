@@ -15,7 +15,7 @@ import { Shapes, clickAr, clickSay } from '../ui/beats.tsx';
 import { unlock } from '../audio/core.ts';
 import { Cover } from './home.tsx';
 import { saveFile } from '../give.tsx';
-import type { PageMap } from '../intake.ts';
+import { type PageMap, leavesOf } from '../intake.ts';
 import { go, route } from '../nav.ts';
 import { LEVELS, PACE_AR, paceOf, signsIn } from '../../engine/look.ts';
 import { LEVEL_AR } from '../../engine/verdict.ts';
@@ -55,6 +55,6 @@ function StartTempo({ p, now, max }: { p: PieceRec; now: number; max: number }) 
 function Original({ p }: { p: PieceRec }) {
   const s = sources.value.find((x) => x.id === p.src), [k, setK] = useState(0), [z, setZ] = useState(1), maps: PageMap[] = Array.isArray(p.map) ? p.map : []; if (!s) return <Note>لم يُحفظ أصل لهذه المقطوعة.</Note>;
   const down = async () => { if (s.orig) { const b = await blobOf(s.orig); await saveFile(s.name, b, b.type || s.type); return; } for (let i = 0; i < s.pages.length; i++) { const b = await blobOf(s.pages[i]); await saveFile(fileName(p.title) + (s.pages.length > 1 ? ' ' + (i + 1) : '') + '.jpg', b, b.type || 'image/jpeg'); } };
-  return <div class="stack">{s.pages.length > 0 ? <><div class="cols"><span class="small dimt">{s.name}</span><span class="fix"><Tap n="zoom" label="تكبير" on={z > 1} onClick={() => setZ(z >= 2.4 ? 1 : z + 0.7)} /></span></div><PictureView page={s.pages[Math.min(k, s.pages.length - 1)]} map={maps[k]?.map || null} whole zoom={z} onSize={(q) => setZ(pictureBy(z, q))} />{s.pages.length > 1 && <Btn small kind="quiet" onClick={() => setK((k + 1) % s.pages.length)}>صفحة {k + 1} من {s.pages.length}</Btn>}</> : <Row lead={<Icon n="file" />} title={s.name} sub="ملف موسيقي، تُعرض نوتته في المشغّل" />}<Btn icon="down" onClick={down}>{s.orig ? 'نزّل الملف الأصلي' : 'نزّل الصورة'}</Btn></div>;
+  return <div class="stack">{s.pages.length > 0 ? <><div class="cols"><span class="small dimt">{s.name}</span><span class="fix"><Tap n="zoom" label="تكبير" on={z > 1} onClick={() => setZ(z >= 2.4 ? 1 : z + 0.7)} /></span></div><PictureView page={leavesOf(s.pages, maps)[Math.min(k, s.pages.length - 1)].page} map={leavesOf(s.pages, maps)[k]?.m?.map || null} whole zoom={z} onSize={(q) => setZ(pictureBy(z, q))} />{s.pages.length > 1 && <Btn small kind="quiet" onClick={() => setK((k + 1) % s.pages.length)}>صفحة {k + 1} من {s.pages.length}</Btn>}</> : <Row lead={<Icon n="file" />} title={s.name} sub="ملف موسيقي، تُعرض نوتته في المشغّل" />}<Btn icon="down" onClick={down}>{s.orig ? 'نزّل الملف الأصلي' : 'نزّل الصورة'}</Btn></div>;
 }
 export { Cover };
