@@ -8,7 +8,7 @@ import { LEAD } from '../../engine/oud.ts';
 import { type Stroke, bendAt, courseOf, keyOf as nameOf, soundOf } from '../../engine/voice.ts';
 import { roomOf } from '../../engine/room.ts';
 import { KEY_LEAD, PIANO_GAIN, keyFor } from '../../engine/piano.ts';
-import { LOUD } from '../../engine/drummer.ts';
+import { BESIDE, LOUD } from '../../engine/drummer.ts';
 import { fresh, openDrums } from './drums.ts';
 import { keyBuf, openKeys } from './piano.ts';
 
@@ -22,10 +22,10 @@ export function ac(): AudioContext {
   for (const k of ['oud', 'damp', 'piano', 'perc', 'click'] as const) { const g = c.createGain(); bus[k] = g; if (k !== 'perc') g.connect(dry); if (k === 'oud' || k === 'damp' || k === 'piano') g.connect(wet); }
   // the open strings of the oud answer to every stroke; they are heard with it, and in the room
   halo = c.createConvolver(); halo.normalize = false; ring = c.createGain(); bus.oud.connect(halo); halo.connect(ring); ring.connect(dry); ring.connect(wet);
-  // the drums meet in one soft curve before their volume: loud attacks are rounded there and do not push the oud down in the limiter
+  // the drums meet in one curve before their volume. A single stroke passes it as it was played; where several strong ones fall together their peak is rounded, and does not push the oud down in the limiter
   const ws = c.createWaveShaper(), cv = new Float32Array(2049); for (let i = 0; i < 2049; i++) cv[i] = soft((i / 1024 - 1) * 4); ws.curve = cv; bus.perc.gain.value = 1 / 4; drums = c.createGain(); bus.perc.connect(ws); ws.connect(drums); drums.connect(dry); drums.connect(wet); levels(); return c;
 }
-export function levels() { if (!ctx) return; const s = settings.value, t = ctx.currentTime; out.gain.setTargetAtTime(s.volume, t, 0.03); wet.gain.setTargetAtTime(s.room * 1.5, t, 0.05); drums.gain.setTargetAtTime(s.rhythmVol, t, 0.03); bus.click.gain.setTargetAtTime(s.clickVol, t, 0.03); bus.oud.gain.setTargetAtTime(1.45, t, 0.03); bus.damp.gain.setTargetAtTime(1.45, t, 0.03); bus.piano.gain.setTargetAtTime(1.45 * PIANO_GAIN, t, 0.03); answer(); }
+export function levels() { if (!ctx) return; const s = settings.value, t = ctx.currentTime; out.gain.setTargetAtTime(s.volume, t, 0.03); wet.gain.setTargetAtTime(s.room * 1.5, t, 0.05); drums.gain.setTargetAtTime(s.rhythmVol * BESIDE, t, 0.03); bus.click.gain.setTargetAtTime(s.clickVol, t, 0.03); bus.oud.gain.setTargetAtTime(1.45, t, 0.03); bus.damp.gain.setTargetAtTime(1.45, t, 0.03); bus.piano.gain.setTargetAtTime(1.45 * PIANO_GAIN, t, 0.03); answer(); }
 /** What the strings of the oud that is tuned and chosen now answer. It is made in the background, and made again when the tuning changes. */
 let tuned = '', still = false; function answer() { const open = openStrings(), kind = settings.value.oud, key = open.map((f) => f.toFixed(2)).join() + kind, c = ctx!; if (key === tuned) return; tuned = key; work<Float32Array>('answer', { open, fs: c.sampleRate, kind }).then((y) => { if (key !== tuned || c !== ctx || !y?.length) return; const b = c.createBuffer(1, y.length, c.sampleRate); b.getChannelData(0).set(y); halo.buffer = b; }).catch(() => { if (c === ctx) tuned = ''; }); }
 /** The hand is laid on the strings: nothing rings on after a stop. The next stroke lets them go. */

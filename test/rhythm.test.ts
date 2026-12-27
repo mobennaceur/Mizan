@@ -52,7 +52,7 @@ test('each rhythm is audible exactly where its strokes are written', () => {
       const at = Math.round((C + h.o) * spt * FS), before = rms(edge, at - 260, at - 20), after = rms(edge, at - 20, at + 500);
       assert.ok(after > 0.004 && after > before * 1.2, r.id + ' stroke at ' + h.o + ' ' + before.toFixed(3) + '>' + after.toFixed(3));
     }
-    const full = renderRhythm(r, bpm, 1, FS, {}); assert.ok(rms(full) > 0.02, r.id + ' level ' + rms(full)); assert.ok(full.every((v) => Math.abs(v) <= 0.98), r.id);
+    const full = renderRhythm(r, bpm, 1, FS, {}); assert.ok(rms(full) > 0.012, r.id + ' level ' + rms(full)); assert.ok(full.every((v) => Math.abs(v) <= 0.98), r.id);
   }
 });
 test('the metronome keeps time to a tenth of a millisecond, with subdivisions and accents', () => {

@@ -1,49 +1,21 @@
 /* How a cycle is played, not only written. A drummer keeps the written strokes where they are, for they are the name of the rhythm; between them he plays light ones that lead to the next strong
-   one, he does not play two cycles alike, and at the end of a phrase he turns it over with a fill. All of this is worked out from the number of the cycle alone, so the live sound, the track for a
-   locked screen and the tests play the same thing.
-   In the ways below a cycle is cut into equal parts and written from left to right: D dum, T tak, K ka, S slap; t and k are light strokes of the one hand and the other; q is a quick pair. */
+   one, he does not play two cycles alike, and at the end of a phrase he turns it over with a fill. Around him plays a section, and the whole grows from a bare variation to a full one (engine/takht.ts).
+   All of this is worked out from the number of the cycle alone, so the live sound, the track for a locked screen and the tests play the same thing. */
 import { type Performance, TPQ } from './score.ts';
-import { type InstId, instById, renderStroke, soft } from './percussion.ts';
+import { type InstId, instById, renderStroke, soft, takesOf } from './percussion.ts';
 import { type Iqa, type RenderOpt, baseId, cycleTicks, hitsOf, kitOf, partOf, slotTick, toQuarterBpm, widthOf } from './iqa.ts';
+import { BACK, type Frame, type Hit, type Part, TABLA, TURNS, type Var, chatter, frame, gourd, great, hands, jingles, metal, strong, under, varOf } from './takht.ts';
 
-/** 0: the written strokes and nothing else. 1: as it is played. 2: richly, for whoever knows the rhythm already. */
-export type Dress = 0 | 1 | 2;
-export const DRESS: { id: Dress; ar: string; sub: string }[] = [{ id: 0, ar: 'الهيكل', sub: 'الضربات المكتوبة وحدها، لتحفظ الإيقاع' }, { id: 1, ar: 'مزخرف', sub: 'كما يعزفه الطبّال: نقرات بين الضربات، وقفلة في آخر الجملة' }, { id: 2, ar: 'غني', sub: 'زخارف أكثر، وقفلات ووقفات، لمن يعرف الإيقاع' }];
-/** Where a cycle stands: its number since the start, its place in a phrase of so many cycles, and the number of the phrase. end: the last note of the piece begins so many ticks into it. */
-export interface Place { n: number; pos: number; len: number; ph: number; end?: number }
-/** One stroke. o: ticks from the beginning of the cycle. dt: seconds by which the hand is early or late. way: which recording. main: it belongs to the written cycle. */
-export interface Blow { o: number; dt: number; inst: InstId; s: string; v: number; way: 0 | 1 | 2 | 3; rate: number; main: boolean }
-
-interface Ways { /** the way it is mostly played comes first */ a: string[]; /** for a rich dress */ rich?: string[]; /** how unevenly the light pairs are played; 0.5 is even */ lilt?: number }
-export const WAYS: Record<string, Ways> = {
-  maqsum: { a: ['D.T.tkT.D.tkT.tk', 'D.T.t.T.D.t.T.tk', 'D.Tkt.T.D.tkT.tk', 'D.T.tkT.D.t.Tktk'], rich: ['DkT.tkTkD.tkTktk', 'D.TktkT.DktkT.tk', 'DkTktkTkD.tkTkqk'], lilt: 0.52 },
-  baladi: { a: ['D.D.tkT.D.tkT.tk', 'D.D.t.T.D.t.T.tk', 'D.Dkt.T.D.tkT.tk', 'D.D.tkT.D.t.Tktk'], rich: ['DkDktkT.D.tkTktk', 'D.DktkTkDktkT.tk', 'DkD.tkTkD.tkTkqk'], lilt: 0.53 },
-  masmudi_saghir: { a: ['D.D.tkT.D.tkT.tk', 'D.Dkt.T.D.tkTktk', 'D.D.tkT.D.t.T.tk'], rich: ['D.DktkT.DktkTktk', 'DkD.tkTkD.tkTkqk', 'D.DktqT.D.tqTktk'], lilt: 0.52 },
-  saidi: { a: ['D.T.tkD.D.tkT.tk', 'D.T.t.D.D.t.T.tk', 'D.Tkt.D.D.tkT.tk', 'D.T.tkD.D.t.Tktk'], rich: ['DkTktkD.DktkTktk', 'D.TktkDkD.tkT.tk', 'DkT.tkD.DktkTkqk'], lilt: 0.54 },
-  wahda: { a: ['D.t.tkT.t.tkT.t.', 'D..kt.T.t.tkT.tk', 'D...tkT.tkt.T.t.', 'D.tkt.T...tkT.tk'], rich: ['D.tktkT.tktkT.tk', 'D..ktkT.tktkTktk', 'D.tktqT.t.tqTktk'], lilt: 0.52 },
-  wahda_kabira: { a: ['D...tkT...tkT.tkD...tk..T...t.tk', 'D..kt.T...tkT...D...t.tkT...tk..', 'D...tkT...tkT.tkD.tk..tkT...t.tk'], rich: ['D.tktkT.tktkT.tkD.tktktkT.tk..tk', 'D..ktqT...tqT.tkD.tk..tkT.tktktk'], lilt: 0.52 },
-  sunbati: { a: ['D.kT.kT.D.tkT.tk', 'D..T.kT.D...T.tk', 'D.kT..T.D.tkT...'], rich: ['DtkTtkT.DktkT.tk', 'D.kTtkT.D.tkTktk'], lilt: 0.52 },
-  masmudi_kabir: { a: ['D...D.t.tkt.T...D...t.tkT.t.T.tk', 'D..kD...t.tkT...D...tk..T...T.tk', 'D...D.tkt.tkT...D.t.t.tkT.tkT.tk'], rich: ['D..kD.tkt.tkT.tkD.tkt.tkT.tkTktk', 'D.tkD.tktktkT...D.tktktkT.tkT.tk'], lilt: 0.52 },
-  mukhammas_arabi: { a: ['D...T.tkD...t.tkT...t.tkT...T.tk', 'D..kT...D.t.t.tkT...t...T.tkT.tk'], rich: ['D.tkT.tkD.tkt.tkT.tkt.tkT.tkTktk'], lilt: 0.52 },
-  chiftetelli: { a: ['D...tkT...tkT.tkD...D.tkT...t.tk', 'D..kt.T..kt.T...D..kD.tkT.......', 'D...tkT...tkT.tkD.tkD.tkT.tk....'], rich: ['D.tktkT.tktkT.tkD.tkD.tkT.tkt.tk', 'D..ktqT..ktqT.tkD..kD.tkT.tktktk'], lilt: 0.52 },
-  malfuf: { a: ['D.kT.kT.', 'D.kT.kTk', 'D.kTtkT.', 'D..T.kT.'], rich: ['DtkTtkTk', 'D.kTtkTk', 'DtkT.kTk'] }, laff: { a: ['D.kT.kTK', 'D..T..TK', 'D.kT..TK'], rich: ['DtkTtkTK'] },
-  ayyub: { a: ['D..KD.T.', 'D.tKD.T.', 'D..KD.Tk'], rich: ['D.tKDkTk', 'DktKD.Tk'], lilt: 0.53 }, fallahi: { a: ['DTKTD.Tk', 'DTKTDkT.', 'DTKTD.T.'], rich: ['DTKTDkTk'], lilt: 0.52 },
-  khaliji: { a: ['D..D..T.', 'D.kD..T.', 'D..D.kT.'], rich: ['D.kD.kTk', 'DtkD.kT.'], lilt: 0.54 }, karachi: { a: ['T.tkT.D.', 'T...T.D.', 'T.tkT.Dk'], rich: ['TktkTkDk'] }, fox: { a: ['D.T.D.T.', 'D.T.D.Tk', 'D.TkD.T.'], rich: ['DkT.DkTk', 'D.TkDkTk'] },
-  nawari: { a: ['T.D.tkT.D.tkT.tk', 'T.D...T.D.tkT.tk', 'T.Dkt.T.D...T.tk'], rich: ['TkDktkT.DktkTktk', 'T.DktkTkD.tkTktk'], lilt: 0.52 },
-  chobi: { a: ['D.D.tkD.T...T.tk', 'D.D...D.T.tkT.tk', 'D.Dkt.D.T...T.tk'], rich: ['DkDktkD.TktkTktk'], lilt: 0.52 }, bambi: { a: ['D...tkT...tkD.D.', 'D..kt.T.tk..D.Dk', 'D...tkT...t.D.D.'], rich: ['D.tktkT.tktkDkDk'], lilt: 0.52 },
-  sudasi: { a: ['D...T.D.D.tkT.D.D.tkT.tk', 'D.tkT.D.D...T.D.D...T.tk', 'D...T.D.D.tkT.D.D...T.tk'], rich: ['D.tkTkD.DktkTkD.DktkTktk'], lilt: 0.52 },
-  zaffa: { a: ['D.TKT.T.D.T.T.tk', 'D.TKT.T.D.T.T...', 'DkTKT.T.D.T.T.tk'], rich: ['DkTKTkT.DkTkT.tk', 'D.TKT.TkDkT.Tktk'], lilt: 0.52 },
-  waltz: { a: ['D...T.tkT.tk', 'D..kT...T.tk', 'D...T...T.tk'], rich: ['D.tkT.tkTktk', 'D..kTktkT.tk'] }, samai_darij: { a: ['D...T.K.T...', 'D..kT.K.T.tk', 'D...T.K.Tk..'], rich: ['D.tkT.K.Tktk', 'D..kTkK.T.tk'] },
-  samai_thaqil: { a: ['D...tkT...D.D.T...tk', 'D..kt.T.tkD.D.T.t.tk', 'D...tkT.tkD.D.T..k..'], rich: ['D.tktkT.tkD.DkT.tktk', 'D..ktqT.tkD.D.Tktktk'], lilt: 0.52 },
-  samai_aqsaq: { a: ['D...T.K.D...T...T.tk', 'D..kT.K.D...T.tkT.tk', 'D...T.K.D.tkT...T...'], rich: ['D.tkTkK.D.tkT.tkTktk'] }, jurjina: { a: ['D...T.T.tkD...T...tk', 'D..kT.T...D...T.t...', 'D...T.T...D.tkT...tk'], rich: ['D.tkT.TktkD.tkT.tktk'] },
-  yuruk: { a: ['D.T.T.D.T.tk', 'D.T.T.D.T...', 'D.TkT.D.T.tk'], rich: ['DkT.TkDkT.tk', 'D.TkTkD.Tktk'] }, sankin: { a: ['D...T.tkT...D...T.t.tk..', 'D..kT...T.tkD...T...t.tk'], rich: ['D.tkT.tkT.tkD.tkT.tkt.tk'] },
-  aqsaq: { a: ['D...T.tkD...T.T.T.', 'D..kT...D.t.T.T.Tk', 'D...T.t.D...T.T.T.'], rich: ['D.tkT.tkD.tkT.TkTk'] }, dawr_hindi: { a: ['D.T.T.D.tkT.tk', 'D.T.T.D...T.tk', 'D.TkT.D.t.T...'], rich: ['DkT.TkD.tkTktk', 'D.TkT.DktkT.tk'] },
-  nawakht: { a: ['D...t.tkT...D...t.tkT...T.tk', 'D.t.t...T.tkD...t...T.tkT.tk'], rich: ['D.tkt.tkT.tkD.tkt.tkT.tkTktk'], lilt: 0.52 }, thurayya: { a: ['D...T..kT.', 'D..kT...T.', 'D...T...T.'], rich: ['D.tkT.tkTk'] },
-  tn_fazzani: { a: ['D.TTD.T.', 'DkTTD.T.', 'D.TTD.Tk'], rich: ['DkTTDkTk', 'D.TTDkTk'] }, tn_barwal: { a: ['D.T.D.T.', 'D.TkD.T.', 'D.T.D.Tk'], rich: ['DkTkD.Tk'] }, tn_bounawara: { a: ['D.DT.DT.', 'DkDT.DT.', 'D.DTkDT.'], rich: ['DkDTkDTk'] },
-  dz_rai: { a: ['TD.kT.D.TD..T.D.', 'TD..T.D.TD.kT.Dk', 'TD.kT.D.TD.kT.D.'], rich: ['TDtkTkD.TDtkTkDk'], lilt: 0.52 }, dz_allaoui: { a: ['D.DT.DT.', 'DkDT.DT.', 'D.DT.DTk'], rich: ['DkDTkDTk'] }, dz_berwali: { a: ['T.K.T.K.D...', 'T.K.T.K.D.tk', 'T.KkT.K.D...'], rich: ['TkK.TkK.D.tk'] },
-  ma_chaabi: { a: ['T..kt.T.D.tk', 'T.....T.D...', 'T..kt.T.D...'], rich: ['T.tktkT.Dktk'] }, ma_gnawa: { a: ['T...D.T.D.t.', 'T.t.D.T.D...', 'T...D.TkD.t.'], rich: ['T.tkD.TkD.tk'] }, ma_quddam: { a: ['D...T.D...T.', 'D..kT.D...T.', 'D...T.D.t.T.'], rich: ['D.tkT.D.tkT.'] },
-};
-WAYS.tn_dkhul = { a: ['DD.TD.T.', 'DD.TD.Tk'], rich: ['DDkTDkTk'] }; WAYS.tn_mdawwar = WAYS.dz_khlas = { a: ['D...T.D...T.'], rich: ['D.tkT.D.tkT.'] }; WAYS.dz_khlas = { a: ['D...T.T...T.', 'D..kT.T...T.'], rich: ['D.tkT.T.tkT.'] };
+/** 0: the written strokes and nothing else. 1: as it is played, from a bare variation to a full one. 2: richly, for whoever knows the rhythm already. 11 to 14: one of the four variations, and it stays. */
+export type Dress = 0 | 1 | 2 | 11 | 12 | 13 | 14;
+export const isDress = (x: unknown): x is Dress => [0, 1, 2, 11, 12, 13, 14].includes(x as number);
+/** The variation that was chosen to stay, or nought. */
+export const fixed = (d?: Dress): 0 | Var => (d && d > 10 ? ((d - 10) as Var) : 0);
+export const DRESS: { id: 0 | 1 | 2; ar: string; sub: string }[] = [{ id: 0, ar: 'الهيكل', sub: 'الضربات المكتوبة وحدها، لتحفظ الإيقاع' }, { id: 1, ar: 'مزخرف', sub: 'يبدأ هادئاً ويكبر مع الجمل، وقفلة في آخر كل جملة' }, { id: 2, ar: 'غني', sub: 'أغنى التنويعات من البداية، لمن يعرف الإيقاع' }];
+/** Where a cycle stands: its number since the start, its place in a phrase of so many cycles, and the number of the phrase. end: the last note of the piece begins so many ticks into it. v, part: what the player has asked for himself. */
+export interface Place { n: number; pos: number; len: number; ph: number; end?: number; v?: Var; part?: Part }
+/** One stroke. o: ticks from the beginning of the cycle. dt: seconds by which the hand is early or late. way: which recording, a strong one below 16 and a soft one from there on. main: it belongs to the written cycle. */
+export interface Blow { o: number; dt: number; inst: InstId; s: string; v: number; way: number; rate: number; main: boolean }
 
 /* ---------- chance that is always the same ---------- */
 const mix = (...k: number[]): number => { let h = 0x811c9dc5; for (const x of k) { h = Math.imul(h ^ (x | 0), 0x01000193); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; } h = Math.imul(h ^ (h >>> 13), 0x297a2d39); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -57,84 +29,84 @@ export const placeOf = (r: Iqa, n: number): Place => { const len = phraseOf(r); 
 
 /** The strokes of one part of a cycle: letters on equal parts, from the written rhythm. */
 function bones(r: Iqa, inst: InstId, N: number): string[] { const out = Array(N).fill('.'), p = partOf(r, inst), reps = Math.max(1, Math.round(r.base.length / p.length)), u = cycleTicks(r) / N; for (let c = 0; c < reps; c++) for (let i = 0; i < p.length; i++) if (p[i] !== '.') { const x = Math.round(((c * p.length + i) * r.slot) / u); if (x < N) out[x] = p[i]; } return out; }
-const strong = (c: string) => c >= 'A' && c <= 'Z';
-/** Light strokes for a cycle that has no way of its own here: they lead to the next strong stroke, and leave the last one room to sound. */
-function invent(B: string[], ub: number, rich: boolean, k: number): string[] {
-  const N = B.length, out = B.slice(), M = B.map((c, i) => (c === '.' ? -1 : i)).filter((i) => i >= 0); if (!M.length) return out;
-  M.forEach((a, j) => { const b = j + 1 < M.length ? M[j + 1] : N + M[0], gap = b - a, go = mix(k, a, 11); if (gap < 3) { if (gap === 2 && rich && go < 0.4) out[(a + 1) % N] = 'k'; return; }
-    for (let x = a + 1; x < b; x++) { const left = b - x, i = x % N, on = x % 2 === 0, p = left <= 2 ? (gap >= 4 ? 0.82 : on ? 0 : 0.6) : x - a < 2 ? (rich ? 0.25 : 0) : on ? (x % ub === 0 ? 0.55 : 0.4) : rich ? 0.4 : 0.1; if ((left <= 2 ? go : mix(k, x, 5)) < p + (rich ? 0.12 : 0)) out[i] = on ? 't' : 'k'; } });
+/** Light strokes for a rhythm that has no hand of its own in the table: they lead to the next strong stroke, and leave the last one room to sound. v: how full the variation is. */
+function invent(B: string[], ub: number, v: Var, k: number): string[] {
+  const N = B.length, out = B.slice(), M = B.map((c, i) => (c === '.' ? -1 : i)).filter((i) => i >= 0), p = [0, 0.25, 0.8, 1, 1][v]; if (!M.length) return out;
+  M.forEach((a, j) => { const b = j + 1 < M.length ? M[j + 1] : N + M[0], gap = b - a, go = mix(k, a, 11); if (gap < 3) { if (gap === 2 && v >= 3 && go < (v === 4 ? 0.7 : 0.3)) out[(a + 1) % N] = 'k'; return; }
+    for (let x = a + 1; x < b; x++) { const left = b - x, i = x % N, on = x % 2 === 0, q = left <= 2 ? (gap >= 4 ? p : on ? 0 : p * 0.7) : x - a < 2 ? (v === 4 ? 0.5 : 0) : on ? (x % ub === 0 ? 0.6 : 0.45) * p * (v > 1 ? 1 : 0) : v >= 3 ? (v === 4 ? 0.75 : 0.4) : 0; if ((left <= 2 ? go : mix(k, x, 5)) < q) out[i] = on ? 't' : 'k'; } });
   return out;
 }
-/** Fills, by the number of parts they take. Every one of them leads to a strong first beat. */
-const TURNS: Record<number, string[]> = { 2: ['Tk', 'tk'], 3: ['Tkt', 'T.k', 'tkt'], 4: ['TkTk', 'T.TT', 'tkTk', 'TtkT', 'TkTT'], 6: ['TkTkTk', 'T.tkTk', 'TktTkt', 'T.T.TT', 'tktkTk'], 8: ['TkTktkTk', 'T.tkTkTk', 'T..T..Tk', 'tktkTkTk', 'TktTktTk', 'T.T.TkTT'] }, STOPS: Record<number, string> = { 2: 'S.', 3: 'S..', 4: 'S...', 6: 'S.....', 8: 'S.....tk' };
-
-const FORCE: Record<string, number> = { D: 0.94, T: 0.78, K: 0.74, S: 0.86, J: 0.66, j: 0.42, o: 0.8, x: 0.56, X: 0.8, t: 0.47, k: 0.41 }, LATE: Partial<Record<InstId, number>> = { riqq: 0.002, tar: 0.0015, daff: 0.001, sagat: 0.002, claps: 0.004, krakeb: 0.002, tabl: -0.0005 };
-
-/** Which way a cycle is played. A player builds: whoever comes in lets the rhythm be heard first; he keeps to one way through a phrase and answers it with another; and every fourth phrase is the fullest. */
-function wayOf(own: Ways, at: Place, odd: boolean, rich: boolean): string {
-  const a = own.a, R = own.rich || a, k = ((at.ph % 4) + 4) % 4, light = (w: string) => w.replace(/[^tkq]/g, '').length; if (!at.n && !rich) return a.reduce((x, w) => (light(w) < light(x) ? w : x));
-  const i = [0, 1, 0, 2][k] % a.length; if (rich) return odd ? R[(k + (at.ph >> 2)) % R.length] : at.pos % 2 || k === 3 ? R[(k + 1) % R.length] : a[i];
-  return !odd ? a[i] : k === 3 ? R[(at.ph >> 2) % R.length] : a[(i + 1 + (at.ph >> 1)) % a.length === i ? (i + 1) % a.length : (i + 1 + (at.ph >> 1)) % a.length];
+const LATE: Partial<Record<InstId, number>> = { riqq: 0.002, tar: 0.0015, daff: 0.001, sagat: 0.002, claps: 0.004, krakeb: 0.002, tabl: -0.0005, dohola: 0.0005, shaker: 0.001 };
+/** How strongly the first drum plays a letter. Between a written stroke and a light one lie ten decibels, as with a player whose rhythm is understood from across the room. */
+const FORCE: Record<string, number> = { D: 0.88, T: 0.76, K: 0.56, S: 0.84, F: 0.86, J: 0.6, j: 0.36, o: 0.7, x: 0.5, X: 0.76, t: 0.29, k: 0.24 };
+/** Fills are about one beat long in the bare variations and two in the full ones; in an uneven rhythm the last group. */
+function turnFrom(N: number, u: number, r: Iqa, v: Var, whole: boolean): number {
+  const C = N * u, uneven = r.beat === 24 && (C / 24) % 2 === 1, size = r.beat === 72 ? 72 : uneven ? (C >= 200 ? 72 : 48) : C <= 96 ? (v >= 3 || whole ? 72 : 48) : C < 144 ? 48 : v >= 3 || whole ? 96 : 48; let n = Math.round(size / u); while (n > 1 && !TURNS[n]) n--; return N - Math.max(1, Math.min(n, N - 1));
 }
 
 /** Everything that is struck in one cycle, in order. spt: seconds of a tick, for a slow cycle is dressed otherwise than a fast one. */
 export function blowsOf(r: Iqa, at: Place, opt: RenderOpt & { dress?: Dress; spt: number }): Blow[] {
-  const dress = r.audio ? 0 : opt.dress ?? 1, C = cycleTicks(r), id = idOf(baseId(r.id)), out: Blow[] = [], kit = opt.kit;
+  const dress = r.audio ? 0 : opt.dress ?? 1, C = cycleTicks(r), id = idOf(baseId(r.id)), out: Blow[] = [], kit = opt.kit, taken = new Map<string, number>(), own = !!at.v || (!!at.part && at.part !== 'go');
   const add = (inst: InstId, o: number, s: string, v: number, main: boolean, k: number) => {
-    const h = idOf(inst) ^ id, x = at.n * 64 + k, z = mix(h, x, 1) * 2 - 1, hard = v >= 0.55, first = main && o === 0; let way = (hard ? 0 : 2) + (Math.floor(mix(h, x >> 1, 2) * 2) ^ (x & 1)); if (inst === 'claps') way = Math.floor(mix(h, x, 4) * 4);
-    out.push({ o, inst, s, main, v: Math.max(0.02, Math.min(1.12, v * (1 + z * (main ? 0.08 : 0.24)))) * (kit?.[inst]?.vol ?? 1), way: way as Blow['way'], rate: 1 + 0.007 * (mix(h, x, 3) * 2 - 1), dt: (inst === r.lead ? 0 : LATE[inst] || 0) * (dress ? 1 : 0.5) + sway(h, at.n * 16 + k) * (first ? 0.003 : main ? 0.006 : 0.011) * (dress ? 1 : 0.6) });
+    const h = idOf(inst) ^ id, x = at.n * 64 + k, z = mix(h, x, 1) * 2 - 1, hard = v >= 0.5, first = main && o === 0, n = takesOf(inst + '.' + s, hard), key = inst + s + hard; let way = Math.floor(mix(h, x, 2) * n) % n; if (n > 1 && taken.get(key) === way) way = (way + 1) % n; taken.set(key, way);
+    out.push({ o, inst, s, main, v: Math.max(0.02, Math.min(1.12, v * (1 + z * (main ? 0.07 : 0.2)))) * (kit?.[inst]?.vol ?? 1), way: hard ? way : 16 + way, rate: 1 + 0.006 * (mix(h, x, 3) * 2 - 1), dt: (inst === r.lead ? 0 : LATE[inst] || 0) * (dress ? 1 : 0.5) + sway(h, at.n * 16 + k) * (first ? 0.003 : main ? 0.006 : 0.011) * (dress ? 1 : 0.6) });
   };
   if (at.end !== undefined && at.end < 0) return out; // the last note still rings, and nobody strikes any more
-  if (!dress) { hitsOf(r, { kit }).forEach((h, k) => add(h.inst, h.o, h.s, h.v / (kit?.[h.inst]?.vol ?? 1), true, k)); if (at.end === undefined) return out.sort((a, b) => a.o - b.o); }
+  if (!dress && !own) { hitsOf(r, { kit }).forEach((h, k) => add(h.inst, h.o, h.s, h.v / (kit?.[h.inst]?.vol ?? 1), true, k)); if (at.end === undefined) return out.sort((a, b) => a.o - b.o); }
 
-  const rich = dress === 2, turn = at.len > 1 && at.pos === at.len - 1 && at.end === undefined, wide = widthOf(r.id), own = WAYS[baseId(r.id)], unit0 = Math.min(12, r.slot / wide) * wide; let N = Math.round(C / unit0); if (N % r.base.length && !own) N = r.base.length * Math.max(1, Math.round(r.slot / 12));
-  const pick = (L: string[], k: number) => L[Math.floor(mix(id, at.ph, k) * L.length) % L.length], odd = at.len > 2 ? at.pos % 4 === 2 : at.ph % 2 === 1;
-  const lead = r.lead, B = bones(r, lead, N), way = own ? wayOf(own, at, odd, rich) : null;
-  let L: string[]; if (way) { const w = [...way], k = N / w.length; if (k >= 1 && Number.isInteger(k)) { L = Array(N).fill('.'); w.forEach((c, i) => { L[i * k] = c; }); } else { N = w.length; L = w; } } else L = invent(B, Math.max(2, Math.round(r.beat / (C / N))), rich, idOf(odd ? 'b' + at.ph : 'a' + (at.ph % 4)) ^ id);
-  const u = C / N, sec = u * opt.spt, ub = Math.max(1, Math.round(r.beat / u)), M = L.length === B.length ? B : bones(r, lead, N), from = turnFrom(N, u, r, at, rich), stop = turn && rich && at.ph % 4 === 3;
-  if (turn) { const n = N - from, T = stop ? STOPS[n] : pick(TURNS[n], 9); if (T) for (let i = 0; i < n; i++) { const m = M[from + i], c = T[i]; L[from + i] = m === 'D' ? 'D' : stop ? c : strong(m) ? 'T' : c; } }
+  const lead = r.lead, v = at.v ?? (fixed(dress) || varOf(at.ph, dress === 2)), part: Part = at.part ?? (at.len > 1 && at.pos === at.len - 1 && at.end === undefined ? 'fill' : 'go'), wide = widthOf(r.id), table = TABLA[baseId(r.id)], pick = (L: string[], k: number) => L[Math.floor(mix(id, at.ph, at.n, k) * L.length) % L.length];
+  const unit0 = Math.min(12, r.slot / wide) * wide; let N = Math.round(C / unit0); if (N % r.base.length && !table) N = r.base.length * Math.max(1, Math.round(r.slot / 12));
+  const ways = table?.[v - 1], turnOver = at.len > 2 ? at.pos % 4 === 2 || (at.pos % 2 === 1 && v >= 3) : (at.n & 1) === 1, way = ways ? ways[turnOver ? ways.length - 1 : 0] : null;
+  let L: string[]; if (way) { const k = N / way.length; if (k >= 1 && Number.isInteger(k)) { L = Array(N).fill('.'); [...way].forEach((c, i) => { L[i * k] = c; }); } else { N = way.length; L = [...way]; } } else L = invent(bones(r, lead, N), Math.max(2, Math.round(r.beat / (C / N))), v, idOf((turnOver ? 'b' : 'a') + (at.ph % 4)) ^ id);
+  const u = C / N, sec = u * opt.spt, ub = Math.max(1, Math.round(r.beat / u)), S = bones(r, lead, N), fills = part === 'fill' || part === 'end' || part === 'intro', from = fills ? turnFrom(N, u, r, v, at.part !== undefined) : N;
   // a light stroke that is itself written belongs to the rhythm
   const writ = new Set<number>(); [...r.base].forEach((c, i) => { const j = Math.round(slotTick(r, i) / u); if ((c === 't' || c === 'k') && j < N) { writ.add(j); if (L[j] === '.') L[j] = c; } });
-  const lilt = own?.lilt ?? 0.5, tick = (i: number, light: boolean): number => { const e = i % 2 === 1; if (r.swing && r.swing !== 0.5 && Math.abs(u - r.slot) < 1e-6) return slotTick(r, i); return i * u + (light && e && r.beat !== 72 ? (2 * lilt - 1) * u : 0); };
-  const near = (i: number) => strong(L[(i + 1) % N]) || strong(L[(i + 2) % N]), hand = lead === 'riqq' || lead === 'tar' ? { t: 'j', k: 'k' } : lead === 'tabl' || lead === 'taarija' || lead === 'naqqarat' ? { t: 't', k: 't' } : { t: 't', k: 'k' }, can = instById(lead).strokes;
-  // the first drum. The faster it goes the fewer light strokes there are; very slow, and the pair before a strong stroke is played quickly, just before it
-  L.forEach((c, i) => {
-    if (c === '.') return; const inTurn = turn && i >= from, rise = inTurn ? (i - from + 1) / (N - from) : 0;
-    if (strong(c)) { const m = M[i] !== '.', w = c === 'S' && !can.includes('S') ? 'T' : c === 'K' && !can.includes('K') ? 'T' : c, v = i === 0 && c === 'D' ? 1 : c === 'T' && inTurn ? 0.62 + 0.24 * rise : c === 'T' && i % (2 * ub) === ub ? 0.83 : FORCE[c] ?? 0.7; add(lead, tick(i, false), w, v * (0.96 + (0.05 * at.pos) / Math.max(1, at.len - 1)), m, i); return; }
-    if (writ.has(i)) { add(lead, tick(i, false), hand.t, FORCE.t * 1.1, true, i); return; }
-    if (sec * 2 < 0.1 || (i % 2 === 1 && sec < 0.07)) return; const up = inTurn ? 0.7 + 0.75 * rise : near(i) ? (strong(L[(i + 1) % N]) ? 1.18 : 0.98) : 0.86;
-    if (c === 'q') { if (sec > 0.105) { add(lead, i * u, hand.t, FORCE.t * up, false, i); add(lead, (i + 0.5) * u, hand.k, FORCE.k * up, false, i + 32); } else add(lead, tick(i, true), i % 2 ? hand.k : hand.t, FORCE.t * up, false, i); return; }
-    if (!inTurn && sec > 0.235 && strong(L[(i + 1) % N]) && L[i - 1] && !strong(L[i - 1]) && mix(id, at.ph, i, 21) < 0.6) { add(lead, i * u, hand.t, FORCE.t * 0.9, false, i); add(lead, (i + 0.5) * u, hand.k, FORCE.k * 1.15, false, i + 32); return; }
-    if (!inTurn && sec > 0.235 && strong(L[(i + 2) % N]) && !strong(L[(i + 1) % N]) && L[(i + 1) % N] !== '.' && mix(id, at.ph, i + 1, 21) < 0.6) return;
-    add(lead, tick(i, true), c === 'k' ? hand.k : hand.t, FORCE[c] * up, false, i);
-  });
-  // a roll through the last beat before a new phrase
-  if (turn && rich && !stop && sec > 0.1 && sec < 0.21 && mix(id, at.ph, 31) < 0.45) { const a = N - Math.min(4, N - from); for (let i = out.length - 1; i >= 0; i--) if (out[i].inst === lead && out[i].o >= a * u - 0.5 && !out[i].main) out.splice(i, 1); for (let i = 0; i < (N - a) * 2; i++) { const o = (a + i / 2) * u; if (!out.some((b) => b.inst === lead && Math.abs(b.o - o) < 1)) add(lead, o, i % 2 ? hand.k : hand.t, 0.24 + (0.42 * i) / ((N - a) * 2), false, 40 + i); } }
+  if (fills) { const n = N - from, T = TURNS[n], row = T && (v <= 2 && at.part === undefined ? T.slice(0, 3) : T), how = row ? pick(row, 9) : ''; for (let i = 0; i < n; i++) { const m = S[from + i], c = how[i] ?? '.'; L[from + i] = m === 'D' ? 'D' : strong(m) ? (strong(c) && c !== 'D' ? c : 'T') : c; } if (part === 'intro') for (let i = 0; i < from; i++) if (!strong(S[i])) L[i] = '.'; }
+  // the stop: everybody strikes once, then it is quiet, and one hand brings the rhythm back. In a long cycle only its last part stops
+  const stops = part === 'break', beats = Math.round(N / ub), stopAt = stops ? (beats > 5 ? N - (r.beat === 72 ? 2 : 4) * ub : 0) : N, back = stops ? Math.min(ub >= 4 ? ub : ub >= 3 ? ub : 2 * ub, N - 1) : 0, home = stops ? BACK[back] ?? BACK[4] : [], how = stops ? pick(home, 12) : '';
+  if (stops) for (let i = stopAt; i < N; i++) L[i] = i === stopAt ? 'D' : i >= N - how.length ? how[i - N + how.length] : '.';
+  const rise = (i: number) => Math.max(0, Math.min(1, (i - from + 1) / Math.max(1, N - from))), F: Frame = { N, ub, sec, S, v, from, part, rise, chance: (k) => mix(id, at.n, k, 77) };
+  const lilt = LILT[baseId(r.id)] ?? 0.5, tick = (i: number, light: boolean): number => { const e = i % 2 === 1; if (r.swing && r.swing !== 0.5 && Math.abs(u - r.slot) < 1e-6 && Number.isInteger(i)) return slotTick(r, i); return i * u + (light && e && r.beat !== 72 ? (2 * lilt - 1) * u : 0); };
+  const play = (inst: InstId, H: Hit[], can = instById(inst).strokes) => H.forEach((h) => { if (stops && h.i > stopAt) return; const s = can.includes(h.s) ? h.s : h.s === 'S' || h.s === 'K' || h.s === 'F' ? 'T' : h.s === 'J' ? (can.includes('j') ? 'j' : 'T') : h.s === 'k' ? (can.includes('K') ? 'K' : 'T') : h.s === 't' ? 'T' : h.s; if (!can.includes(s)) return; add(inst, tick(h.i, !h.main), s, h.v, !!h.main, Math.round(h.i * 2) % 64); });
 
-  // whoever plays with him keeps out of his way: the written part, a little lighter, and something of his own at the turn
-  for (const inst of kitOf(r, kit)) {
-    if (inst === lead) continue; const P0 = bones(r, inst, N), P = inst === 'darbuka' && !r.parts?.darbuka ? invent(P0, ub, rich, idOf((odd ? 'b' : 'a') + inst) ^ id) : P0, given = !!r.parts?.[inst], I = instById(inst).strokes, run = inst === 'riqq' || inst === 'tar';
-    for (let i = 0; i < N; i++) {
-      const c = P[i], o = tick(i, false), inTurn = turn && i >= from, rise = inTurn ? (i - from + 1) / (N - from) : 0, z = mix(id, idOf(inst), at.n, i); if (stop && i > from && i < N - 2) continue;
-      if (c === 't' || c === 'k') { if (sec * 2 >= 0.1 && (i % 2 === 0 || sec >= 0.07)) add(inst, tick(i, true), c, FORCE[c] * (0.8 + 0.4 * rise), false, i); continue; }
-      if (c !== '.' && c !== 'j') { let v = FORCE[c] ?? 0.6; if (inst === 'darbuka') v *= 0.9; if (inst === 'daff' || inst === 'bendir') v *= c === 'D' ? 0.92 : 0.74; else if (run) v *= c === 'D' ? 0.72 : 0.8; else if (inst === 'claps') { if (!inTurn && z < 0.06) continue; v *= 0.9; } else if (inst === 'sagat' || inst === 'krakeb') v *= i % ub === 0 ? 1 : 0.8; if (i === 0) v *= 1.06; add(inst, o, c, v, true, i); continue; }
-      if (run && sec * 2 >= 0.1) { const on = i % 2 === 0; if (inTurn && i === N - 2 && I.includes('J')) add(inst, o, 'J', 0.6, false, i); else if (on ? z > 0.06 : sec >= 0.095 && (rich || inTurn || (i % 4 === 3 && z < 0.55))) add(inst, tick(i, true), 'j', (on ? (i % ub === 0 ? 0.5 : 0.4) : 0.27) * (0.9 + 0.4 * rise), false, i); }
-      else if (inst === 'tabl' && I.includes('t') && i % 2 === 0 && !given && z < (rich ? 0.6 : 0.4) && sec >= 0.06) add(inst, o, 't', 0.3 + 0.3 * rise, false, i);
-      else if (inst === 'claps' && inTurn && ub > 1 && i % ub === ub / 2 && z < 0.7) add(inst, o, 'X', 0.55 + 0.2 * rise, false, i);
-      else if (inst === 'sagat' && sec >= 0.07 && i % 2 === 0 && (inTurn || rich ? z < 0.7 : z < 0.25)) add(inst, o, 'x', 0.4, false, i);
-      else if (inst === 'daff' && inTurn && i >= N - 2 && sec >= 0.08) add(inst, o, 'K', 0.45 + 0.1 * (i - N + 2), false, i);
-      else if ((inst === 'naqqarat' || inst === 'taarija') && sec >= 0.07 && i % 2 === 0 && z < (rich ? 0.5 : 0.28)) add(inst, o, 'T', 0.34 + 0.2 * rise, false, i);
+  // the first drum. The faster it goes the fewer light strokes there are; very slow, and the pair before a strong stroke is played quickly, just before it
+  const can = instById(lead).strokes, jing = lead === 'riqq' || lead === 'tar', hand = jing ? { t: 'j', k: 'k' } : { t: can.includes('t') ? 't' : 'T', k: can.includes('k') ? 'k' : can.includes('t') ? 't' : 'T' };
+  const breathes = jing && !stops && !writ.size; if (breathes) play(lead, jingles({ ...F, from: N, S: S }, true).filter((h) => h.i < from && (part !== 'intro' || h.main))); // the riqq has its own way between the strokes, up to the fill
+  L.forEach((c, i) => {
+    if (c === '.' || (breathes && i < from)) return; const inTurn = i >= from || (stops && i > stopAt), up = stops ? 0.7 : rise(i);
+    if (strong(c)) {
+      const m = S[i] !== '.', w = c === 'F' ? 'T' : c === 'S' && !can.includes('S') ? 'T' : c === 'K' && !can.includes('K') ? 'T' : c, x = i === 0 && c === 'D' ? 1 : c === 'T' && inTurn ? 0.5 + 0.36 * up : c === 'T' && i % (2 * ub) === ub ? 0.82 : FORCE[c] ?? 0.7; if (c === 'F' && sec > 0.07) add(lead, i * u - Math.min(0.45 * u, 0.034 / opt.spt), hand.k, 0.3, false, 63 - (i % 8)); add(lead, tick(i, false), w, x * (0.97 + (0.04 * at.pos) / Math.max(1, at.len - 1)), m, i % 64); return;
     }
+    if (writ.has(i)) { add(lead, tick(i, false), hand.t, 0.44, true, i % 64); return; }
+    if (sec * 2 < 0.1 || (i % 2 === 1 && sec < 0.07)) return; const near = strong(L[(i + 1) % N]), x = (inTurn ? 0.24 + 0.34 * up : FORCE[c === 'q' ? 't' : c]) * (inTurn ? 1 : (near ? 1.22 : 1) * [0, 0.86, 1, 1.05, 1.18][v]);
+    if (c === 'q') { if (sec > 0.105) { add(lead, i * u, hand.t, x, false, i % 64); add(lead, (i + 0.5) * u, hand.k, x * 1.1, false, (i + 32) % 64); } else add(lead, tick(i, true), i % 2 ? hand.k : hand.t, x * 1.1, false, i % 64); return; }
+    if (!inTurn && sec > 0.235 && near && L[i - 1] && !strong(L[i - 1]) && mix(id, at.ph, i, 21) < 0.6) { add(lead, i * u, hand.t, x, false, i % 64); add(lead, (i + 0.5) * u, hand.k, x * 1.15, false, (i + 32) % 64); return; }
+    if (!inTurn && sec > 0.235 && strong(L[(i + 2) % N]) && !near && L[(i + 1) % N] !== '.' && mix(id, at.ph, i + 1, 21) < 0.6) return;
+    add(lead, tick(i, true), c === 'k' ? hand.k : hand.t, x, false, i % 64);
+  });
+
+  // whoever plays with him has a part of his own, written or grown out of the rhythm, and keeps out of his way
+  for (const inst of kitOf(r, kit)) {
+    if (inst === lead) continue; const own = r.parts?.[inst] ? bones(r, inst, N) : null, P = own || S, G: Frame = { ...F, S: P.map((c) => (strong(c) ? c : '.')) };
+    if (part === 'intro' && inst !== 'riqq' && inst !== 'tar') G.S = G.S.map((c, i) => (i < from ? '.' : c));
+    if (inst === 'riqq' || inst === 'tar') play(inst, jingles(G, false)); else if (inst === 'dohola') play(inst, under(G)); else if (inst === 'daff' || inst === 'bendir') play(inst, frame(G)); else if (inst === 'tabl') play(inst, great(G, !!own)); else if (inst === 'sagat' || inst === 'krakeb') play(inst, metal(G, own || S.map((c) => (c === 'D' ? 'o' : strong(c) ? 'x' : '.'))));
+    else if (inst === 'claps') play(inst, hands(G, own || S.map((c) => (c === 'T' ? 'X' : '.')))); else if (inst === 'shaker') play(inst, gourd(G)); else if (inst === 'darbuka') play(inst, invent(G.S, ub, v, idOf((turnOver ? 'b' : 'a') + inst) ^ id).flatMap((c, i): Hit[] => (c === '.' || (!strong(c) && (sec * 2 < 0.1 || (i % 2 === 1 && sec < 0.07))) ? [] : [{ i, s: c, v: (FORCE[c] ?? 0.5) * (strong(c) ? 0.78 : 0.9) * (i >= from ? 0.9 + 0.3 * rise(i) : 1), main: strong(c) }]))); else play(inst, chatter(G));
   }
-  if (at.end !== undefined) { const e = at.end; for (let i = out.length - 1; i >= 0; i--) if (out[i].o > e - 1 || (!out[i].main && out[i].o > e - 1.5 * u)) out.splice(i, 1); for (const inst of kitOf(r, kit)) if (instById(inst).strokes.includes('D')) add(inst, e, 'D', inst === lead ? 1 : 0.8, true, 60); else if (inst === 'sagat') add(inst, e, 'o', 0.8, true, 60); } // the last note is struck together, and then it is quiet
-  return out.filter((b) => b.o < C - 1e-6 || b.o === at.end).sort((a, b) => a.o - b.o || (a.s === 'D' ? -1 : 1));
+  if (stops) for (const inst of kitOf(r, kit)) if (inst !== lead && instById(inst).strokes.includes('D') && !out.some((b) => b.inst === inst && Math.abs(b.o - stopAt * u) < 1)) add(inst, stopAt * u, 'D', 0.7, false, 62);
+  if (part === 'end') for (const inst of kitOf(r, kit)) close(inst, C); // the ending falls on the first beat after its cycle
+  if (at.end !== undefined) { const e = at.end; for (let i = out.length - 1; i >= 0; i--) if (out[i].o > e - 1 || (!out[i].main && out[i].o > e - 1.5 * u)) out.splice(i, 1); for (const inst of kitOf(r, kit)) close(inst, e); } // the last note is struck together, and then it is quiet
+  function close(inst: InstId, e: number) { if (instById(inst).strokes.includes('D')) add(inst, e, 'D', inst === lead ? 1 : 0.8, true, 60); else if (inst === 'sagat') add(inst, e, 'o', 0.7, true, 60); if (inst === 'riqq') add(inst, e, 'J', 0.6, false, 61); }
+  return out.filter((b) => b.o >= 0 && (b.o < C - 1e-6 || b.o === at.end || part === 'end')).sort((a, b) => a.o - b.o || (a.s === 'D' ? -1 : 1));
 }
-/** Where the fill begins: half of a short cycle, one or two beats of a longer one, the last group of an uneven one. */
-function turnFrom(N: number, u: number, r: Iqa, at: Place, rich: boolean): number {
-  const C = N * u, size = r.beat === 72 ? 72 : r.beat === 24 && C / 24 % 2 ? (C >= 200 ? 72 : 48) : C <= 96 ? 48 : C <= 192 && !rich && mix(idOf(r.id), at.ph, 13) < 0.5 ? 48 : C < 144 ? 48 : 96; let n = Math.round(size / u); while (n > 1 && !TURNS[n]) n--; return N - Math.max(1, Math.min(n, N - 1));
+/** How unevenly the light pairs are played; a half is even. */
+const LILT: Record<string, number> = { maqsum: 0.52, baladi: 0.53, masmudi_saghir: 0.52, saidi: 0.54, wahda: 0.52, wahda_kabira: 0.52, sunbati: 0.52, masmudi_kabir: 0.52, mukhammas_arabi: 0.52, chiftetelli: 0.52, ayyub: 0.53, fallahi: 0.52, khaliji: 0.54, nawari: 0.52, chobi: 0.52, bambi: 0.52, sudasi: 0.52, zaffa: 0.52, samai_thaqil: 0.52, nawakht: 0.52, dz_rai: 0.52 };
+/** Where the fill of a cycle begins, in ticks: until then a fill that is asked for can still be played in the same cycle. */
+export function fillAt(r: Iqa, v: Var): number { const C = cycleTicks(r), wide = widthOf(r.id), u0 = Math.min(12, r.slot / wide) * wide, w = TABLA[baseId(r.id)]?.[v - 1][0].length, n = Math.round(C / u0), N = w && (n % w || n < w) ? w : n; return (turnFrom(N, C / N, r, v, true) * C) / N; }
+/** Every sound that may be asked for: they are made before they are needed. all: the player may ask for any variation, for a stop and for an ending. */
+export function soundsOf(r: Iqa, opt: RenderOpt & { dress?: Dress; spt: number; all?: boolean }): [InstId, string, number][] {
+  const seen = new Map<string, [InstId, string, number]>(), look = (at: Place, o = opt) => { for (const b of blowsOf(r, at, o)) { const k = b.inst + b.s + b.way; if (!seen.has(k)) seen.set(k, [b.inst, b.s, b.way]); } }, one = fixed(opt.dress); for (let n = 0; n < (one ? 2 : 4) * phraseOf(r) && n < 24; n++) look(placeOf(r, n));
+  if (opt.all && opt.dress) for (const part of ['go', 'fill', 'break', 'intro', 'end'] as const) for (const v of [1, 2, 3, 4] as const) for (let n = 0; n < 3; n++) look({ ...placeOf(r, n), v, part }); return [...seen.values()];
 }
-/** Every sound that may be asked for: they are made before they are needed. */
-export function soundsOf(r: Iqa, opt: RenderOpt & { dress?: Dress; spt: number }): [InstId, string, number][] { const seen = new Map<string, [InstId, string, number]>(); for (let n = 0; n < 4 * phraseOf(r) && n < 24; n++) for (const b of blowsOf(r, placeOf(r, n), opt)) { const k = b.inst + b.s + b.way; if (!seen.has(k)) seen.set(k, [b.inst, b.s, b.way]); } return [...seen.values()]; }
 
 /** Where the cycles stand that go with a piece. A phrase of the melody is a phrase of the drummer: he turns when it ends. Where the phrases are long he turns as he does alone. start: the tick at which the rhythm began.
     closes: the piece comes to its end, and is not played round again. */
@@ -155,5 +127,5 @@ export function renderRhythm(r: Iqa, bpm: number, cycles: number, fs: number, op
   const vol = opt.vol ?? 0.6; for (let i = 0; i < y.length; i++) y[i] = soft(y[i] * LOUD) * vol;
   return y;
 }
-/** Recorded strokes have sharp peaks and little body: so much louder they enter the curve that all drums share. */
-export const LOUD = 1.5;
+/** So much louder the strokes enter the curve that all drums share: then only several strong ones together reach the bend of it. And so much louder they leave it, to stand beside the oud. */
+export const LOUD = 1.5, BESIDE = 1.45;

@@ -82,6 +82,8 @@ export interface Pluck {
   level: number;    // dB of the note body
   fresh: number;    // dB of the energy that was not there just before
   tone: number;     // 0..1, share of that new energy sitting on the partials of the best pitch: high for a string alone, low for a click or a drum
+  broad: number;    // 0..1, how well a pitch in the middle of the row would do: low for a string, whose partials fit few pitches, high for a skin or a cymbal
+  deep: number;     // 0..1, share of the first partial among the first ten: a big drum is nearly nothing else, a low string of an oud has most of its sound above it
   harm: number;     // 0..1, how many partials of the best pitch stand out as narrow peaks: a string has a ladder of them, a drum one or two. Holds when a drum falls on the same moment
 }
 export interface Hearing { plucks: Pluck[]; loCents: number; binCents: number; bins: number; dur: number; x8: Float32Array; energy: Float32Array; slope: Float32Array; noise: number; peakDb: number; clip: number; f0: Float64Array }
@@ -126,7 +128,7 @@ export async function listen(x16: Float32Array, loCents: number, hiCents: number
   h.noise = sorted[Math.floor(sorted.length * 0.05)] || -100; return h;
 }
 /** What is new in the sound just after t: evidence per pitch bin, the best pitch, and how much energy was added. known is a frequency whose own ladder of partials is wanted too. */
-export function probe(h: Hearing, t: number, room: number, known = 0): Pick<Pluck, 'sal' | 'top' | 'conf' | 'level' | 'fresh' | 'tone' | 'harm'> & { own: number } {
+export function probe(h: Hearing, t: number, room: number, known = 0): Pick<Pluck, 'sal' | 'top' | 'conf' | 'level' | 'fresh' | 'tone' | 'harm' | 'broad' | 'deep'> & { own: number } {
   const { bins, binCents, loCents, f0 } = h, NF = 8192, df = FS8 / NF, H = 8, L = Math.round(Math.max(0.085, Math.min(0.2, room - 0.03)) * FS8);
   const A = magnitude(h.x8, Math.round((t + 0.028) * FS8), L, NF, wA), B = magnitude(h.x8, Math.round((t - 0.012) * FS8) - L, L, NF, wB), d = new Float32Array(A.length);
   let e = 0, fr = 0; for (let k = 0; k < d.length; k++) { const v = A[k] - 0.8 * B[k]; d[k] = v > 0 ? Math.sqrt(v) : 0; if (k * df > 60 && k * df < 2000) { e += A[k] * A[k]; if (v > 0) fr += v * v; } }
@@ -135,12 +137,16 @@ export function probe(h: Hearing, t: number, room: number, known = 0): Pick<Pluc
     let a = 0; for (let q = 1; q <= H; q++) { const c = (q * f0[b]) / df; if (c > d.length - 4) break; const w = Math.max(1, Math.round(c * 0.0085)); let x = 0; for (let k = Math.round(c) - w; k <= Math.round(c) + w; k++) if (d[k] > x) x = d[k]; a += x / Math.sqrt(q); }
     s[b] = a; if (a > m) { m = a; mi = b; }
   }
+  /** share of the first partial among the first ten */
+  const first = (b: number) => { let all = 0, one = 0; for (let q = 1; q <= 10; q++) { const c = (q * f0[b]) / df; if (c > d.length - 6) break; const w = Math.max(2, Math.round(c * 0.0085)); let x = 0; for (let k = Math.round(c) - w; k <= Math.round(c) + w; k++) if (d[k] > x) x = d[k]; all += x ** 4; if (q === 1) one = x ** 4; } return all > 0 ? one / all : 0; }; let deep = m > 0 ? first(mi) : 0;
+  // a big drum and a string struck together: the string is looked for above the drum, and has its own ladder of partials there
+  if (loCents + mi * binCents < 4300 && deep > 0.45) { const top: number[] = []; for (let b = Math.ceil((4300 - loCents) / binCents); b < bins - 1; b++) if (s[b] >= s[b - 1] && s[b] > s[b + 1] && s[b] > 0.35 * m) top.push(b); top.sort((x, y) => s[y] - s[x]); const own = top.slice(0, 5).find((b) => ladder(d, A, f0[b] / df) >= 0.8); if (own !== undefined) { mi = own; m = s[own]; deep = first(own); } }
   let far = 0; for (let b = 0; b < bins; b++) { const c = Math.abs(b - mi) * binCents; if (c > 120 && Math.abs(c - 1200) > 60 && s[b] > far) far = s[b]; }
   let on = 0; { let last = -1; for (let q = 1; q * f0[mi] < 2000; q++) { const c = (q * f0[mi]) / df, w = Math.max(9, Math.round(c * 0.011)); for (let k = Math.max(last + 1, Math.round(c) - w); k <= Math.round(c) + w; k++) { on += d[k] ** 4; last = k; } } }
   const harm = Math.max(ladder(d, A, f0[mi] / df), f0[mi] > 200 ? ladder(d, A, f0[mi] / df / 2) : 0), hz = known ? ladder(d, A, known / df) : 0;
-  if (m > 0) for (let b = 0; b < bins; b++) s[b] /= m;
+  if (m > 0) for (let b = 0; b < bins; b++) s[b] /= m; const broad = m > 0 ? Float32Array.from(s).sort()[bins >> 1] : 1;
   let off = 0; if (mi > 0 && mi < bins - 1) { const p = s[mi - 1], q = s[mi], r = s[mi + 1], den = p - 2 * q + r; if (den < 0) off = (0.5 * (p - r)) / den; }
-  return { sal: s, top: loCents + (mi + off) * binCents, conf: m > 0 ? 1 - far / m : 0, level: db10(e / (L * L)), fresh: db10(fr / (L * L)), tone: fr > 0 ? Math.min(1, on / fr) : 0, harm, own: hz };
+  return { sal: s, top: loCents + (mi + off) * binCents, conf: m > 0 ? 1 - far / m : 0, level: db10(e / (L * L)), fresh: db10(fr / (L * L)), tone: fr > 0 ? Math.min(1, on / fr) : 0, harm, broad, deep, own: hz };
 }
 /** Share of the first partials whose new energy rises at least 10 dB out of the sound around them and lies within 30 dB of the strongest. d holds square roots of the new magnitudes, A the whole spectrum, c is the pitch in bins. */
 function ladder(d: Float32Array, A: ArrayLike<number>, c: number): number {
@@ -155,7 +161,7 @@ const wA: any = {}, wB: any = {};
 /** Evidence that a pluck carries a given pitch, 0..1. */
 export function evidence(h: Hearing, p: Pluck, cents: number, tol = 45): number {
   const a = Math.max(0, Math.ceil((cents - tol - h.loCents) / h.binCents)), b = Math.min(h.bins - 1, Math.floor((cents + tol - h.loCents) / h.binCents)); let m = 0;
-  for (let k = a; k <= b; k++) if (p.sal[k] > m) m = p.sal[k]; return m;
+  for (let k = a; k <= b; k++) if (p.sal[k] > m) m = p.sal[k]; return p.broad > 0.3 ? Math.max(0, m - (p.broad - 0.3)) : m; // where every pitch would do, none is shown
 }
 
 /** Precise deviation of a sustained note from the pitch fc (Hz), in cents, within +-span. */

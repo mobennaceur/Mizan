@@ -129,6 +129,10 @@ export const LIBRARY: Iqa[] = [
   R('ma_dakka', 'دقة مراكشية', 'morocco', [12, 8], 24, 'T.tT.DT.tT.D', [80, 190, 116], 'draft', 'تعاريج وقراقب وكفوف مراكش، تبدأ بطيئة ثم تتسارع', { genre: 'دقة', beat: 72, kit: ['taarija', 'bendir', 'krakeb', 'claps'], lead: 'taarija', parts: { bendir: 'D.....D.....', krakeb: 'o.xo.xo.xo.x', claps: '...X.....X..' } }),
 ];
 
+/* the big goblet drum stands beside the first one in the rhythms of the East, and a shaken gourd in the light ones of the song and the dance */
+for (const r of LIBRARY) if (r.lead === 'darbuka' && (r.region === 'mashriq' || r.region === 'muwashshah') && !r.kit.includes('dohola')) r.kit.push('dohola');
+for (const id of ['maqsum', 'malfuf', 'laff', 'fallahi', 'karachi', 'bambi', 'fox']) LIBRARY.find((r) => r.id === id)!.kit.push('shaker');
+
 /* ---------- lookups ---------- */
 let own: Iqa[] = [];
 export const setOwnRhythms = (list: Iqa[]) => { own = list; };
@@ -191,6 +195,8 @@ function derived(r: Iqa, inst: InstId): string {
   const b = r.base;
   if (inst === 'riqq' || inst === 'tar') return b.replace(/\./g, 'j').replace(/k/g, 'j');
   if (inst === 'tabl') { let last = -1; for (let i = 0; i < b.length; i++) if (b[i] === 'T') last = i; return b.split('').map((c, i) => (c === 'D' || i === last ? c : '.')).join(''); }
+  if (inst === 'dohola') return b.replace(/[Kkt]/g, '.');
+  if (inst === 'shaker') { const per = Math.max(1, Math.round(24 / r.slot)); return b.split('').map((_, i) => (i % per === 0 ? 'x' : '.')).join(''); }
   if (inst === 'sagat') return b.split('').map((c) => (c === 'D' ? 'o' : c === 'T' ? 'x' : '.')).join('');
   if (inst === 'krakeb') { const per = r.beat / r.slot; return b.split('').map((_, i) => (i % per === 0 ? 'o' : per === 3 ? (i % 3 === 2 ? 'x' : '.') : i % 2 === 1 ? '.' : 'x')).join(''); }
   if (inst === 'claps') { const per = Math.max(1, r.beat / r.slot); return b.split('').map((_, i) => (i % (2 * per) === per ? 'X' : '.')).join(''); }
@@ -204,6 +210,7 @@ export const kitOf = (r: Iqa, kit?: RenderOpt['kit']): InstId[] =>
 export function hitsOf(r: Iqa, opt: RenderOpt = {}): Hit[] {
   const out: Hit[] = [], C = cycleTicks(r);
   for (const inst of kitOf(r, opt.kit)) {
+    if ((inst === 'dohola' || inst === 'shaker') && !opt.kit?.[inst]?.on) continue; // they fill a rhythm; whoever wants to learn its strokes hears the drum that has them
     const p = partOf(r, inst), vol = opt.kit?.[inst]?.vol ?? 1, reps = Math.max(1, Math.round(r.base.length / p.length));
     let dums = 0;
     for (let rep = 0; rep < reps; rep++) for (let i = 0; i < p.length; i++) {
