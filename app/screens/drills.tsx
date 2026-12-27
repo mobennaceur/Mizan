@@ -20,7 +20,7 @@ import { kitFor } from './rhythms.tsx';
 import { analyse } from '../analyze.ts';
 import { gradeNow } from '../level.ts';
 import { Stopped } from '../work.ts';
-import { go, route } from '../nav.ts';
+import { go, route, sheetOf } from '../nav.ts';
 import { ruleOf } from '../../engine/criteria.ts';
 import { DRILL_AR, type Drill, type Verdict, atStage, judge, levelUp, masteryOf, minutesOf, needsMore, progressOf, record, stageDone } from '../../engine/drills.ts';
 import { parse, performance as perform, freqFromCents } from '../../engine/score.ts';
@@ -31,7 +31,7 @@ export const forWhat = (d: Drill): string => (d.crit ? ruleOf(d.crit).ar + (d.wa
 const stateOf = (d: Drill): string => { const left = needsMore(d); if (d.status === 'done') return d.met ? 'أُغلق: بلغ المعيار ' + d.met + ' في فيديو لاحق' : 'أُتقن على سرعة ' + d.target; if (d.stages) return 'المرحلة ' + (d.lvl || 1) + ' من ' + d.stages.length + ': ' + d.stages[(d.lvl || 1) - 1].ar; return left === 1 ? 'نجح مرة على ' + d.target + '. بقي فيديو ناجح واحد' : 'سرعته الآن ' + d.bpm + '، والهدف ' + d.target + '. نحو ' + minutesOf(d) + ' دقائق'; };
 /** The two kinds of exercises: the curriculum, which everybody walks through, and those that were written from the player's own mistakes. */
 export function Drills() {
-  const pid = route.value.q.pid || '', [tab, setTab] = useState<'way' | 'mine'>(pid || route.value.q.mine ? 'mine' : 'way'), n = remedies.value.filter((d) => d.status !== 'done').length;
+  const pid = route.value.q.pid || '', [tab, setTab] = sheetOf<'way' | 'mine'>(['way', 'mine'], pid ? 'mine' : 'way'), n = remedies.value.filter((d) => d.status !== 'done').length;
   return <><Head root title="التمارين" sub={tab === 'way' ? 'منهج واحد من أول ضربة إلى الانتقال بين المقامات' : pid ? pieceById(pid)?.title : 'من نتائج فيديوهاتك'} /><Track at="drills" /><div class="bandp"><Seg label="أي تمارين" value={tab} options={[{ id: 'way', ar: 'المنهج' }, { id: 'mine', ar: n ? 'من أخطائك ' + n : 'من أخطائك' }]} onChange={setTab} />{tab === 'way' && <InMaqam />}</div>{tab === 'way' ? <Curriculum /> : <Mine pid={pid} />}</>;
 }
 function Mine({ pid }: { pid: string }) {

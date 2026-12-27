@@ -9,11 +9,11 @@ export interface Place { id: string; ar: string; n: string; group: 'main' | 'tra
 export const PLACES: Place[] = [
   { id: 'home', ar: 'الرئيسية', n: 'home', group: 'main' }, { id: 'pieces', ar: 'المكتبة', n: 'note', group: 'main' }, { id: 'studio', ar: 'التقييم', n: 'video', group: 'main' }, { id: 'maqamat', ar: 'المقامات', n: 'maqam', group: 'main' }, { id: 'coach', ar: 'المدرب', n: 'coach', group: 'main' },
   { id: 'plan', ar: 'الخطة والأهداف', n: 'calendar', group: 'track' }, { id: 'drills', ar: 'التمارين', n: 'dumbbell', group: 'track' }, { id: 'progress', ar: 'التطور', n: 'chart', group: 'track' }, { id: 'sessions', ar: 'سجل التدريب', n: 'clock', group: 'track' },
-  { id: 'tuner', ar: 'الموالف', n: 'fork', group: 'tools' }, { id: 'metro', ar: 'المترونوم', n: 'metro', group: 'tools' }, { id: 'rhythms', ar: 'الإيقاعات', n: 'drum', group: 'tools' }, { id: 'oud', ar: 'فحص العود', n: 'oud', group: 'tools' },
+  { id: 'tuner', ar: 'الموالف', n: 'fork', group: 'tools' }, { id: 'metro', ar: 'المترونوم', n: 'metro', group: 'tools' }, { id: 'rhythms', ar: 'الإيقاعات', n: 'drum', group: 'tools' }, { id: 'oud', ar: 'عودي', n: 'oud', group: 'tools' },
 ];
 export const TABS = PLACES.filter((p) => p.group === 'main').map((p) => p.id);
 /** Which section a screen belongs to: it stays lit in the menu while the screen is open. */
-export const UNDER: Record<string, string> = { read: 'pieces', piece: 'pieces', train: 'pieces', card: 'pieces', record: 'studio', take: 'progress', compare: 'progress', drill: 'drills', trainer: 'drills', field: 'drills', quiz: 'drills', start: 'coach', rhythm: 'rhythms', makerhythm: 'rhythms', maqam: 'maqamat', mode: 'pieces', hear: 'studio', pick: 'progress', chat: 'coach', myoud: 'settings' };
+export const UNDER: Record<string, string> = { read: 'pieces', piece: 'pieces', train: 'pieces', card: 'pieces', record: 'studio', take: 'progress', compare: 'progress', drill: 'drills', trainer: 'drills', field: 'drills', quiz: 'drills', start: 'coach', rhythm: 'rhythms', makerhythm: 'rhythms', maqam: 'maqamat', mode: 'pieces', hear: 'studio', pick: 'progress', chat: 'coach', myoud: 'oud' };
 const DEPTH: Record<string, number> = { home: 0, pieces: 0, studio: 0, maqamat: 0, coach: 0, plan: 1, drills: 1, progress: 1, sessions: 1, tuner: 1, metro: 1, rhythms: 1, settings: 1, account: 1, files: 1, card: 1, maqam: 1, mode: 2, hear: 1, pick: 2, oud: 1, myoud: 2, take: 1, chat: 1, rhythm: 2, train: 2, piece: 3, read: 2, record: 2, field: 2, start: 2, drill: 3, quiz: 3, trainer: 4, compare: 2, makerhythm: 3 };
 export const route = signal<Route>(parse(typeof location === 'undefined' ? '' : location.hash)), motion = signal<'push' | 'pop' | 'fade'>('fade');
 
@@ -45,6 +45,11 @@ export function go(to: string, o: { replace?: boolean } = {}) {
   if (j >= 0 && page(cur) !== page(h)) { at = stack[j].n; stack = stack.slice(0, j); set(h); travel(at); name(); return; }
   if (o.replace) { set(h); name(); return; }
   stack.push({ h: cur, y: down(), n: at }); if (stack.length > MOST) stack.shift(); at++; set(h); const m = mark(); follow(() => history.pushState(m, '', h));
+}
+/** Which of its sheets a page shows. It stands in the address, so the way back and a reload find it again, and another page can lead straight to it. */
+export function sheetOf<T extends string>(ids: readonly T[], first: T): [T, (v: T) => void] {
+  const r = route.value, v = ids.includes(r.q.v as T) ? (r.q.v as T) : first;
+  return [v, (x) => { const q = new URLSearchParams(r.q); if (x === first) q.delete('v'); else q.set('v', x); const s = q.toString(); go(r.name + (r.id ? '/' + encodeURIComponent(r.id) : '') + (s ? '?' + s : ''), { replace: true }); }];
 }
 /** One step back: a sheet that is open closes; else the screen before this one, as it was left; else the one it belongs under. */
 export function back(fallback = 'home') { if (closes()) return; const p = stack.pop(); if (!p) { go(fallback, { replace: true }); return; } at = p.n; set(p.h, p.y); travel(at); name(); }

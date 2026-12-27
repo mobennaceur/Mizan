@@ -1,6 +1,7 @@
 /* The first page: what to do today, where the player stands, and the short way to everything else. */
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { go } from '../nav.ts';
+import { own } from '../own.ts';
 import { Bar, Btn, Card, Icon, Ring, Row, Tap, count, cx, minutes, toast, when } from '../ui/kit.tsx';
 import { LineChart, Mini, Peek, scoreColor } from '../ui/views.tsx';
 import type { Piece } from '../../engine/score.ts';
@@ -10,11 +11,10 @@ import { me } from '../data/accounts.ts';
 import { factsOf } from '../look.ts';
 import { unlock } from '../audio/core.ts';
 import { Trio, planAr } from './practice.tsx';
-import { again, archive, checkGoals, follow, freshPlan, levels, makePlan, proofs, shareOf } from '../plans.ts';
+import { archive, checkGoals, follow, freshPlan, makePlan, proofs, shareOf } from '../plans.ts';
 import { AIM_AR, type DayPlan } from '../../engine/plan.ts';
 import { GOAL_AR, ratio, reached } from '../../engine/goals.ts';
 import { practice, standing, totalOf } from '../../engine/progress.ts';
-import { maqamInfo } from '../../engine/maqam.ts';
 
 const STAY = 'mizan.inbrowser', stays = () => { try { return !!localStorage.getItem(STAY); } catch { return false; } };
 /** The steps of a day. A step is done when the archive shows it, so the mark is not a button. */
@@ -25,10 +25,13 @@ export function Home() {
   useEffect(() => { freshPlan(); const g = checkGoals()[0]; if (g) toast('بلغت هدفك: ' + g.title, 6000, { ar: 'أهدافك', go: () => go('plan') }); }, []);
   const u = me.value, h = new Date().getHours(), name = u?.name || settings.value.name, p = pieceById(curPiece.value) || pieces.value[0] || null, T = plan.value, real = counted.value.filter((t) => !t.drill), last = real[0] || null, R0 = T ? proofs(T) : [], left = T ? T.steps.filter((_, i) => !R0[i]?.done).length : 0, said = !p && !last ? 'مدرّب العود' : T && T.aim !== 'rest' ? (left ? 'بقي من برنامج اليوم ' + count(left, 'خطوة واحدة', 'خطوتان', 'خطوات', 'خطوة') : 'أنهيت برنامج اليوم') : 'مدرّب العود';
   return <><header class="head root hero"><div class="ttl"><h1>{(h >= 4 && h < 12 ? 'صباح الخير' : 'مساء الخير') + (name ? '، ' + name.split(' ')[0] : '')}</h1><p class="hi">{said}</p></div><div class="acts"><Tap n="gear" label="الإعدادات" onClick={() => go('settings')} />{u && <button type="button" class="ava" aria-label="حسابك" onClick={() => go('account')}>{[...u.name][0]}</button>}</div></header>
-    <nav class="quick tools" aria-label="الأدوات">{([['tuner', 'fork', 'الموالف'], ['metro', 'metro', 'المترونوم'], ['rhythms', 'drum', 'الإيقاعات'], ['hear', 'studio', 'تحليل تسجيل'], ['oud', 'oud', 'فحص العود'], ['progress', 'chart', 'التطور']] as const).map(([to, n, ar]) => <button type="button" onClick={() => go(to)}><span class="starb"><Icon n={n} s={25} /></span>{ar}</button>)}</nav>
+    <nav class="quick tools" aria-label="الأدوات">{([['tuner', 'fork', 'الموالف'], ['metro', 'metro', 'المترونوم'], ['rhythms', 'drum', 'الإيقاعات'], ['drills', 'dumbbell', 'التمارين'], ['hear', 'studio', 'تحليل تسجيل'], ['oud', 'oud', 'عودي']] as const).map(([to, n, ar]) => <button type="button" onClick={() => go(to)}><span class="starb"><Icon n={n} s={25} /></span>{ar}</button>)}</nav>
     <div class="deckg">{ask && !p && <Card cls="lift"><InstallCard onSkip={stay} /></Card>}{!p && !last ? <Begin /> : <><Today p={T} />{p && <Now id={p.id} />}</>}</div>
-    <div class="deckg">{last && <Level />}<Goals />{again.value.length > 0 && <Card title="يتكرر في عزفك" cls="w3"><div>{again.value.slice(0, 3).map((r) => <Row title={r.ar} sub={(r.pieces.length > 1 ? 'في ' + count(r.pieces.length, 'مقطوعة', 'مقطوعتين', 'مقطوعات', 'مقطوعة') : 'في ' + count(r.n, 'تقييم', 'تقييمين', 'تقييمات', 'تقييماً')) + '. ' + r.tip} onClick={() => go('coach')} end={<Icon n="fwd" s={18} />} />)}</div></Card>}{levels.value.length > 0 && <Card title="إتقانك للمقامات" cls="w3" side={<Btn small kind="quiet" onClick={() => go('maqamat')}>كلها</Btn>}><div>{levels.value.slice(0, 4).map((l) => <button type="button" class="skill" style={{ width: '100%', textAlign: 'start' }} onClick={() => go('maqam/' + l.id)}><span>{maqamInfo(l.id)?.ar}</span><span class="t"><i style={{ width: l.score + '%', background: scoreColor(l.score) }} /></span><b>{l.score}</b></button>)}</div></Card>}</div></>;
+    <div class="deckg">{last && <Level />}<Goals />{p && <OwnVoice />}</div></>;
 }
+/** The app's oud is worked out, not recorded. Whoever has an oud at hand can give it his own: said once, and put away with one touch. */
+const LATER = 'mizan.ownvoice';
+function OwnVoice() { const [gone, setGone] = useState(() => { try { return !!localStorage.getItem(LATER); } catch { return false; } }); if (own.value || gone) return null; return <Card title="أسمعنا صوت عودك" cls="w3"><p>صوت العود هنا محسوب. سجّل نغمات عودك مرة واحدة، فيعزف ميزان المقطوعات والتمارين بصوته الحقيقي.</p><div class="btns tight" style={{ marginTop: 'auto' }}><Btn icon="studio" onClick={() => go('myoud')}>سجّلها</Btn><Btn kind="quiet" onClick={() => { try { localStorage.setItem(LATER, '1'); } catch { /* only for this time */ } setGone(true); }}>لاحقاً</Btn></div></Card>; }
 function Today({ p }: { p: DayPlan | null }) {
   if (!p) return null; const v = shareOf(p), R = proofs(p), nx = p.steps.findIndex((_, i) => !R[i].done), rest = p.aim === 'rest' && v === 0, done = nx < 0;
   if (rest) return <Card title="اليوم راحة" cls="w4" side={<Btn small kind="quiet" onClick={() => go('plan')}>الخطة</Btn>}><p class="dimt">لا تدريب في خطتك اليوم. إن أردت العزف فعندك برنامج خفيف من {p.min} دقيقة.</p><div class="btns tight"><Btn icon="play" onClick={() => makePlan({ aim: 'light' })}>أعطني البرنامج الخفيف</Btn></div></Card>;
@@ -50,6 +53,6 @@ function Goals() {
 }
 /** Nothing here yet: the three things to do first, each one ticked by the archive itself. */
 function Begin() {
-  const S = [{ on: sessions.value.some((s) => s.kind === 'tuner'), n: 'fork', ar: 'وازن العود', sub: 'دقيقة واحدة مع الموالف', go: () => go('tuner') }, { on: pieces.value.length > 0, n: 'note', ar: 'أضف أول مقطوعة', sub: 'صورة نوتة، أو PDF، أو ملف موسيقي', go: () => go('pieces?add=1') }, { on: takes.value.length > 0, n: 'video', ar: 'سجّل أول تقييم', sub: 'فيديو لعزفك مع نوتة المقطوعة', go: () => go('studio') }], nx = S.findIndex((s) => !s.on);
+  const S = [{ on: sessions.value.some((s) => s.kind === 'tuner'), n: 'fork', ar: 'وازن العود', sub: 'دقيقة واحدة مع الموالف', go: () => go('tuner') }, { on: takes.value.length > 0, n: 'video', ar: 'اختبار البداية', sub: 'ورقة قصيرة تعزفها أمام الكاميرا، فيعرف المدرب مستواك', go: () => go('start') }, { on: pieces.value.length > 0, n: 'note', ar: 'أضف أول مقطوعة', sub: 'صورة نوتة، أو PDF، أو ملف موسيقي', go: () => go('pieces?add=1') }], nx = S.findIndex((s) => !s.on);
   return <Card cls="lift"><h2 style={{ fontSize: 'var(--t5)' }}>ثلاث خطوات لتبدأ</h2><p class="dimt">بعدها يكتب لك ميزان خطة أسبوعك وتمارينك من عزفك أنت.</p><div class="steps">{S.map((s, i) => <Row cls={cx(s.on && 'done', i === nx && 'now')} lead={<span class={cx('chk', s.on && 'on')}>{s.on ? <Icon n="check" s={17} w={2.4} /> : i + 1}</span>} title={s.ar} sub={s.sub} onClick={s.go} end={<Icon n="fwd" s={18} />} />)}</div><div class="btns tight"><Btn kind="main" icon={S[Math.max(0, nx)].n} onClick={S[Math.max(0, nx)].go}>{S[Math.max(0, nx)].ar}</Btn></div></Card>;
 }
