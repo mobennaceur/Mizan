@@ -1,0 +1,12 @@
+{
+  // The service of Mizan at Cloudflare. Everything it needs is in the free plan: no card, nothing that falls asleep.
+  "name": "mizan",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "vars": { "ORIGINS": "https://mobennaceur.github.io,capacitor://localhost" },
+  "durable_objects": { "bindings": [{ "name": "ACCOUNT", "class_name": "Account" }, { "name": "FILES", "class_name": "Files" }, { "name": "DESK", "class_name": "Desk" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Account", "Files", "Desk"] }]
+  // The key for Claude is a secret of the Worker, set by its owner in the dashboard: ANTHROPIC_API_KEY. Without it everything works but the coach and the reading of unclear sheets by Claude.
+}

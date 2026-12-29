@@ -1,0 +1,34 @@
+/* The way to the service that keeps the account for all devices. One address is built into the app; a player with a server of his own writes another in its place. */
+import { signal } from '@preact/signals';
+import type { Far } from './engine.ts';
+declare const __CLOUD__: string;
+const KEEP = 'mizan.service', built = typeof __CLOUD__ === 'undefined' ? '' : __CLOUD__;
+export const cleanUrl = (u: string) => { let s = u.trim().replace(/\/+$/, ''); if (s && !/^https?:\/\//.test(s)) s = 'https://' + s; return s; };
+const near = (u: string) => /^http:\/\/(localhost|127\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/.test(u);
+/** Empty: this app has no service, and every account lives on its device alone. */
+export const address = signal((() => { let a = ''; try { a = localStorage.getItem(KEEP) || ''; } catch { /* the built one */ } return a === 'off' ? '' : a || built; })()), ownAddress = () => address.value !== built;
+export function setAddress(u: string) { const s = cleanUrl(u); if (s && !/^https:\/\//.test(s) && !near(s)) throw new ServiceError('address', 'العنوان يجب أن يبدأ بـ https حماية لبياناتك.'); try { if (s && s !== built) localStorage.setItem(KEEP, s); else localStorage.removeItem(KEEP); } catch { /* this time only */ } address.value = s || built; }
+const SAY: Record<string, string> = { offline: 'لا اتصال بالإنترنت الآن، أو أن الخدمة لا تجيب.', bad_login: 'كلمة المرور غير صحيحة.', bad_code: 'رمز الاستعادة غير صحيح. راجع حروفه وأرقامه.', no_account: 'لا يوجد حساب بهذا الاسم. راجع كتابته، أو أنشئ حساباً جديداً.', taken: 'هذا الاسم مستعمل. إن كان حسابك فادخل به، وإلا فاختر اسماً آخر.', closed: 'التسجيل مغلق في هذه الخدمة.', invite: 'هذه الخدمة تطلب كلمة دعوة صحيحة لإنشاء حساب.', too_many: 'محاولات كثيرة. انتظر ربع ساعة ثم أعد.', too_large: 'الملف أكبر من الحد المسموح.', space: 'امتلأت مساحة حسابك.', signed_out: 'انتهى دخول هذا الجهاز. اكتب كلمة مرورك ليعود.', server: 'تعطلت الخدمة عند هذه الخطوة. تُعاد وحدها بعد قليل.' };
+export class ServiceError extends Error { code: string; status: number; constructor(code: string, msg?: string, status = 0) { super(msg || SAY[code] || 'ردّت الخدمة بخطأ (' + (status || code) + ').'); this.code = code; this.status = status; } }
+export const codeOf = (e: any): string => String(e?.code || '');
+export interface Pass { acct: string; token: string }
+export interface Ask { method?: string; json?: any; body?: any; type?: string; pass?: Pass | null; /** how long an answer may take, in milliseconds */ wait?: number; signal?: AbortSignal; url?: string }
+/** One question. An answer that does not come counts as no connection; everything else has a code. */
+export async function call(path: string, o: Ask = {}): Promise<Response> {
+  const base = o.url || address.value; if (!base) throw new ServiceError('none', 'لم تُضبط خدمة الحساب في هذه النسخة.'); const stop = new AbortController(), t = setTimeout(() => stop.abort(), o.wait || 30000), gone = () => stop.abort(); o.signal?.addEventListener('abort', gone);
+  try {
+    const r = await fetch(base + '/v2/' + path, { method: o.method || (o.json !== undefined || o.body !== undefined ? 'POST' : 'GET'), signal: stop.signal, cache: 'no-store', headers: { ...(o.pass ? { authorization: 'Bearer ' + o.pass.token, 'x-mizan': o.pass.acct } : {}), ...(o.json !== undefined ? { 'content-type': 'application/json' } : o.type ? { 'content-type': o.type } : {}) }, body: o.json !== undefined ? JSON.stringify(o.json) : o.body });
+    if (!r.ok) { const j: any = await r.json().catch(() => null); throw new ServiceError(j?.error || (r.status >= 500 ? 'server' : 'http_' + r.status), undefined, r.status); } return r;
+  } catch (e: any) { if (e instanceof ServiceError) throw e; if (o.signal?.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' }); throw new ServiceError('offline'); } finally { clearTimeout(t); o.signal?.removeEventListener('abort', gone); }
+}
+export const ask = async (path: string, o: Ask = {}): Promise<any> => (await call(path, o)).json();
+export const bytes = async (path: string, o: Ask = {}): Promise<Uint8Array> => { try { return new Uint8Array(await (await call(path, o)).arrayBuffer()); } catch (e: any) { throw e instanceof ServiceError || e?.name === 'AbortError' ? e : new ServiceError('offline'); } };
+/** Reads an answer as it is written. */
+export async function stream(path: string, o: Ask, onText?: (t: string) => void): Promise<string> { const r = await call(path, { wait: 240000, ...o }), rd = r.body!.getReader(), d = new TextDecoder(); let buf = '', all = ''; for (;;) { const { done, value } = await rd.read(); if (done) break; buf += d.decode(value, { stream: true }); let i; while ((i = buf.indexOf('\n\n')) >= 0) { const ev = buf.slice(0, i); buf = buf.slice(i + 2); const m = /^data: (.*)$/m.exec(ev); if (!m) continue; const j = JSON.parse(m[1]); if (j.error) throw new ServiceError(j.error); if (j.text) { all += j.text; onText?.(all); } } } return all; }
+/** The records and files of one account, for the engine. */
+export const farOf = (pass: () => Pass, url?: string): Far => {
+  const o = (x: Ask = {}): Ask => ({ ...x, pass: pass(), url }), none = async <T>(f: Promise<T>): Promise<T | null> => { try { return await f; } catch (e) { if (codeOf(e) === 'not_found') return null; throw e; } }, f = (id: string) => 'files/' + encodeURIComponent(id);
+  return { newer: (since) => bytes('recs?since=' + since, o({ wait: 90000 })), take: (y) => ask('recs', o({ body: y, type: 'application/octet-stream', wait: 90000 })), list: (since, deep) => ask('list?since=' + since + (deep ? '&deep=1' : ''), o({ wait: 90000 })), has: async (id) => { const h = await ask(f(id), o()); return h.n ? h : null; }, put: (id, k, of, size, b) => ask(f(id) + '/' + k + '?of=' + of + '&size=' + size, o({ method: 'PUT', body: b, type: 'application/octet-stream', wait: 180000 })), get: (id, k) => bytes(f(id) + '/' + k, o({ wait: 180000 })), drop: async (id) => { await none(call(f(id), o({ method: 'DELETE' }))); }, files: async () => (await ask('files', o())).files };
+};
+/** What the device is called in the list of devices. */
+export const deviceName = (): string => { const u = typeof navigator === 'undefined' ? '' : navigator.userAgent, own = (() => { try { return matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true; } catch { return false; } })(), k = /iPad/.test(u) || (/Macintosh/.test(u) && (navigator as any).maxTouchPoints > 1) ? 'iPad' : /iPhone/.test(u) ? 'iPhone' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : /Linux/.test(u) ? 'Linux' : 'جهاز', b = own ? 'التطبيق المثبت' : /Edg\//.test(u) ? 'Edge' : /Firefox/.test(u) ? 'Firefox' : /CriOS|Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : 'متصفح'; return k + '، ' + b; };

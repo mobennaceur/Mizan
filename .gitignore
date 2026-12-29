@@ -1,0 +1,10 @@
+node_modules
+/dist
+/build
+/data
+.env
+STATE.md
+*.log
+__pycache__
+/tools/oud3d/.work
+.wrangler/

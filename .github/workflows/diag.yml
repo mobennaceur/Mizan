@@ -1,28 +1,21 @@
-name: Trial of the picture check
+name: Trial before publishing
+# The built page of a version that is not published yet, tried on simulated iPhones and in Safari on a Mac
 on: { push: { branches: [diag] } }
-permissions: { contents: read }
+permissions: { contents: write }
 defaults: { run: { shell: bash } }
-concurrency: { group: diag-eyes, cancel-in-progress: true }
+concurrency: { group: diag-c, cancel-in-progress: true }
 jobs:
-  eyes:
-    strategy: { fail-fast: false, matrix: { os: [macos-15] } }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+  safari:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env: { MIZAN_BROWSER: webkit }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
-        with: { node-version: 24 }
-      - name: In Safari on this Mac
-        continue-on-error: true
-        run: |
-          sw_vers; system_profiler SPDisplaysDataType | head -12
-          (node eyes/serve.mjs eyes/site > /tmp/serve.log 2>&1 &); sleep 1
-          open -a Safari http://127.0.0.1:8137/eyes.html
-          for i in $(seq 1 30); do sleep 6; grep -q ' END' /tmp/say.txt 2>/dev/null && break; done; echo "=== SAFARI MAC"; cat /tmp/say.txt; mv /tmp/say.txt /tmp/say-mac.txt || true; osascript -e 'quit app "Safari"' || true
-      - name: On a simulated iPhone
-        run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_[0-9]*.app | grep -vi beta | sort -V | tail -1)"; xcodebuild -version
-          D=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; r=sorted([k for k in d if 'iOS' in k and any('iPhone' in x['name'] for x in d[k])], key=lambda k:[int(z) for z in k.split('iOS-')[1].split('-')])[-1]; x=[z for z in d[r] if 'iPhone' in z['name']]; x=[z for z in x if 'Pro Max' in z['name']] or x; print(x[0]['udid'], file=sys.stdout); print(r, x[0]['name'], file=sys.stderr)")
-          xcrun simctl boot $D; xcrun simctl bootstatus $D -b | tail -2; sleep 10
-          xcrun simctl openurl $D http://127.0.0.1:8137/eyes.html
-          for i in $(seq 1 90); do sleep 8; grep -q ' END' /tmp/say.txt 2>/dev/null && break; [ $i = 25 ] && [ ! -s /tmp/say.txt ] && xcrun simctl openurl $D http://127.0.0.1:8137/eyes.html; done; echo "=== IPHONE"; cat /tmp/say.txt
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.13' }
+      - run: npm ci && npm run build
+      - run: pip install imageio-ffmpeg && sudo mkdir -p /usr/local/bin && sudo ln -sf "$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg && ffmpeg -version | head -1
+      - run: pip install playwright numpy pillow opencv-python-headless && playwright install --with-deps webkit
+      - run: python test/e2e/accept.py naming pace pro signs photo asks pages devices joining

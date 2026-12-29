@@ -1,0 +1,8 @@
+{
+  "appId": "tn.mizan.oud",
+  "appName": "ميزان",
+  "webDir": "dist/ios",
+  "backgroundColor": "#22150D",
+  "ios": { "contentInset": "never", "scrollEnabled": true, "backgroundColor": "#22150D", "preferredContentMode": "mobile" },
+  "server": { "iosScheme": "capacitor" }
+}
