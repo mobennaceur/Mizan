@@ -39,7 +39,7 @@ export interface PieceRec { id: string; title: string; text: string; src?: strin
   /** what the player decided about the piece; each one stands above what the analysis proposes */ level?: number | null; maq?: string | null; /** the resting note set by hand, in cents above C */ mtau?: number | null; /** the ends of its phrases in quarter notes, as the player set them, and the length of the text they were set on */ cuts?: { of: number; e: number[] } | null; sub?: number | null; /** the note shape that says when the metronome clicks */ shape?: string | null; startBpm?: number | null; fav?: boolean; lists?: string[]; memo?: string;
   /** the analysis of the score, kept with the text it was made from */ look?: Look | null }
 export interface SourceRec { id: string; sig: string; name: string; size: number; type: string; kind: string; pages: Page[]; /** the file as it was given, when it is not a picture */ orig?: Page | null; thumb: string; w: number; h: number; pid: string | null; status: string; err: string; ts: number; upd?: number; cloud?: { pages: string[] } }
-export interface VideoRec { id: string; sig: string; name: string; size: number; type: string; duration: number; poster: string; ts: number; upd?: number; cloud?: { asset?: string; poster?: string } }
+export interface VideoRec { id: string; sig: string; name: string; size: number; type: string; duration: number; poster: string; ts: number; upd?: number; /** its copy in the account. up: it is on its way there */ cloud?: { at?: string; asset?: string; up?: string; n?: number; size?: number; poster?: string } }
 /** A recording examined for its maqam and its strokes, without a score. T: the held notes, each as start, length, cents above MIDI note 0, silence after it. */
 export interface HearRec { id: string; ts: number; upd?: number; title: string; vid: string | null; film: boolean; dur: number; pid?: string | null; T: number[][]; /** the strokes: moment, pitch in cents or -1, loudness; what the film showed at each: number, speed of the hand, how far it came back; a word about the film; the player's own word on a stroke */ H?: number[][]; G?: (number | null)[][]; hs?: string; fix?: Record<string, 'd' | 'u' | 'n'>; /** what the player set by hand about the maqam */ own?: { tau?: number; id?: string } | null; /** the ends of the phrases in seconds, where the player has divided the melody himself */ cuts?: number[] | null; sm: { ar: string; on: string; p: number; level: Level } }
 /** An instrument that is examined. Its pictures are kept as text inside the sealed record; the points are shares of the front picture. */
@@ -78,8 +78,10 @@ export const pieceById = (id: string | null | undefined) => pieces.value.find((p
 decided.of = (pid) => { const p = pieceById(pid); return p && (p.maq || p.mtau != null) ? { id: p.maq, tau: p.mtau } : null; };
 
 const applySettings = () => { const s = settings.value; pitchSettings.a4 = s.a4; if (pitchSettings.kor !== s.kor) { pitchSettings.kor = s.kor; cache.clear(); } };
-let saveT: any = 0;
-export function setSettings(p: Partial<Settings>, now = false) { settings.value = { ...settings.value, ...p }; applySettings(); clearTimeout(saveT); if ('theme' in p) paint(); const w = () => { db.put('kv', { id: 'settings', v: settings.value }).catch(() => {}); }; if (now) w(); else saveT = setTimeout(w, 500); }
+let saveT: any = 0, unsaved = false;
+export function setSettings(p: Partial<Settings>, now = false) { settings.value = { ...settings.value, ...p }; applySettings(); clearTimeout(saveT); if ('theme' in p) paint(); unsaved = true; if (now) void holdSettings(); else saveT = setTimeout(holdSettings, 500); }
+/** Writes what was changed a moment ago and is still on its way. */
+export async function holdSettings(): Promise<void> { if (!unsaved) return; unsaved = false; clearTimeout(saveT); await db.put('kv', { id: 'settings', v: settings.value }).catch(() => {}); }
 const THEME = 'mizan.theme', dark = () => { try { return matchMedia('(prefers-color-scheme: dark)').matches; } catch { return true; } };
 /** Puts the chosen theme on the page. The choice is also noted outside the account, so the entrance looks the same. */
 export function paint(first = false) { let t = settings.value.theme; try { if (first) t = (localStorage.getItem(THEME) as any) || 'auto'; else localStorage.setItem(THEME, t); } catch { /* private mode */ } const d = t === 'auto' ? (dark() ? 'night' : 'day') : t, h = document.documentElement; h.dataset.theme = d; document.querySelector('meta[name=theme-color]')?.setAttribute('content', '#0A2B33'); }
@@ -107,6 +109,11 @@ export async function reload(which: Store[] = ['pieces', 'psrc', 'vmeta', 'analy
   if (p) pieces.value = p.sort(by); if (q) sources.value = q.sort(by); if (v) videos.value = v.sort(by); if (a) takes.value = a.filter((t: any) => Array.isArray(t.n) && t.sm).sort(by); if (s) sessions.value = s.sort(by); if (d) drills.value = d.sort(by); if (r) { rhythms.value = r.sort(by); setOwnRhythms(rhythms.value); }
   if (k) { const g = (id: string) => k.find((x: any) => x.id === id)?.v; const st = g('settings'); if (st) { settings.value = { ...DEFAULTS, ...cleanSettings(st) }; applySettings(); } plan.value = g('plan') || null; week.value = g('week') || null; goals.value = Array.isArray(g('goals')) ? g('goals') : []; lists.value = Array.isArray(g('lists')) ? g('lists') : []; ear.value = Array.isArray(g('ear')) ? g('ear') : []; quiz.value = Array.isArray(g('quiz')) ? g('quiz').filter((q: any) => q && typeof q.unit === 'string' && q.n > 0) : []; chat.value = g('chat') || []; curPiece.value = g('cur') || null; }
 }
+/** One record as it now is in the archive, or null when it is gone: the screens follow at once. */
+export function show(s: Store, id: string, r: any | null) {
+  if (s === 'kv') { if (r) void reload(['kv']); return; } remote.came[s]?.(); const sig = ({ pieces, psrc: sources, vmeta: videos, analyses: takes, sessions, drills, rhythms, hears, ouds } as Partial<Record<Store, { value: any[] }>>)[s]; if (!sig) return; if (r && ((s === 'analyses' && !(Array.isArray(r.n) && r.sm)) || (s === 'hears' && !Array.isArray(r.T)))) return; if (r && s === 'ouds') r = { ...r, pics: r.pics || [] };
+  const rest = sig.value.filter((x) => x.id !== id); if (!r && rest.length === sig.value.length) return; sig.value = r ? [...rest, r].sort(by) : rest; if (s === 'rhythms') setOwnRhythms(rhythms.value); if (s === 'pieces' && !r && curPiece.value === id) curPiece.value = pieces.value[0]?.id || null;
+}
 /** Opens the archive of the person who has just signed in. */
 export async function boot() {
   const rest = () => new Promise((r) => setTimeout(r, 700)); if ((await db.init()) !== 'idb' && db.locked) { await rest(); if (!(await db.heal())) throw new Error('لم يفتح الجهاز مساحة الحفظ (' + db.reason + ').'); } // an account is never shown empty because its archive did not open
@@ -117,7 +124,7 @@ export async function boot() {
   paint(); ready.value = true; db.persist();
 }
 /** Nothing of one person stays on the screen or in memory for the next. */
-export function forget() { clearTimeout(saveT); ready.value = false; settings.value = DEFAULTS; applySettings(); cache.clear(); pieces.value = []; sources.value = []; videos.value = []; takes.value = []; drills.value = []; hears.value = []; ouds.value = []; sessions.value = []; rhythms.value = []; setOwnRhythms([]); plan.value = null; week.value = null; goals.value = []; lists.value = []; ear.value = []; quiz.value = []; chat.value = []; curPiece.value = null; remote.fetchFile = null; }
+export function forget() { clearTimeout(saveT); unsaved = false; ready.value = false; settings.value = DEFAULTS; applySettings(); cache.clear(); pieces.value = []; sources.value = []; videos.value = []; takes.value = []; drills.value = []; hears.value = []; ouds.value = []; sessions.value = []; rhythms.value = []; setOwnRhythms([]); plan.value = null; week.value = null; goals.value = []; lists.value = []; ear.value = []; quiz.value = []; chat.value = []; curPiece.value = null; remote.fetchFile = null; }
 
 /* ---------- changes ---------- */
 const swap = <T extends { id: string }>(a: T[], r: T): T[] => (a.some((x) => x.id === r.id) ? a.map((x) => (x.id === r.id ? r : x)) : [r, ...a]);
@@ -147,9 +154,15 @@ export async function saveVideo(file: Blob & { name?: string; lastModified?: num
 /** The still picture of a film. It stands in the place of the film until that opens: it has the same shape, so nothing on the page jumps under the finger. */
 export const stillOf = (vid?: string | null): string => (vid && videos.value.find((v) => v.id === vid)?.poster) || '';
 export async function removeVideo(id: string) { await db.del('vblob', id, true); await db.del('vmeta', id); videos.value = videos.value.filter((v) => v.id !== id); }
-export const remote = { fetchFile: null as null | ((id: string) => Promise<Blob>) };
-/** Video bytes: from the device, else once from the account or server when it holds a copy. */
-export async function videoBlob(id: string | null | undefined): Promise<Blob | null> { if (!id) return null; const r = await db.get('vblob', id); if (r?.blob) return blobOf(r.blob); const a = videos.value.find((v) => v.id === id)?.cloud?.asset; if (!a || !remote.fetchFile) return null; try { const b = await remote.fetchFile(a); db.put('vblob', { id, blob: b }, true).catch(() => {}); return b; } catch { return null; } }
+export const remote = { fetchFile: null as null | ((id: string, say?: (p: number) => void) => Promise<Blob>), /** what must be told when a record of such a kind has come from another device */ came: {} as Partial<Record<Store, () => void>> };
+/** The bytes of a film that lies on this device. */
+export async function filmHere(id: string | null | undefined): Promise<Blob | null> { if (!id) return null; const r = await db.get('vblob', id); return r?.blob ? blobOf(r.blob) : null; }
+/** The size of a film that is not on this device but in the account; 0 when it is not there either. */
+export const filmFar = (id: string | null | undefined): number => { const v = id ? videos.value.find((x) => x.id === id) : null; return v?.cloud?.asset && remote.fetchFile ? v.size || 1 : 0; };
+/** From the account to this device, where it stays. */
+export async function fetchFilm(id: string, say?: (p: number) => void): Promise<Blob> { const b = await remote.fetchFile!(videos.value.find((v) => v.id === id)!.cloud!.asset!, say); await db.put('vblob', { id, blob: b }, true).catch(() => {}); return b; }
+/** The film wherever it is. */
+export async function videoBlob(id: string | null | undefined): Promise<Blob | null> { const b = await filmHere(id); if (b || !filmFar(id)) return b; try { return await fetchFilm(id!); } catch { return null; } }
 export const saveDrill = (d: Drill) => saveAs('drills', drills, d);
 export async function removeDrill(id: string) { await db.del('drills', id); drills.value = drills.value.filter((d) => d.id !== id); }
 export async function saveRhythm(r: Iqa) { await db.put('rhythms', r as any); rhythms.value = swap(rhythms.value, { ...r }); setOwnRhythms(rhythms.value); }

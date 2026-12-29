@@ -1,6 +1,7 @@
 /* Locks. Every account has one random data key; the password and the recovery code each open a sealed copy of it.
    Records, pictures, sheets and sound are encrypted whole. A long film keeps its middle as it is and has its two ends encrypted: they hold
    its index and the settings of its picture, so it does not open without the key, and the phone can still play it without loading it all. */
+import { type WrapText, b64, unb64, url64 } from '../../shared/cloud.ts';
 const te = new TextEncoder(), td = new TextDecoder(), S = () => globalThis.crypto.subtle;
 export const ROUNDS = 600000, LONG = 16 * 1048576, END = 4 * 1048576;
 export interface Wrapped { salt: Uint8Array; iv: Uint8Array; ct: ArrayBuffer; n: number }
@@ -18,6 +19,13 @@ const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const newCode = () => { const b = rnd(25); return Array.from({ length: 5 }, (_, g) => Array.from({ length: 5 }, (_, i) => ABC[b[g * 5 + i] % 32]).join('')).join('-'); };
 /** The same code however it was typed: spaces, dashes and small letters do not matter. */
 export const cleanCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/* What the service is told instead of a name and a password. Each is worked out here, and neither can be turned back: the service cannot open anything with them. */
+const word = (s: string) => S().digest('SHA-256', te.encode(s)).then((b) => new Uint8Array(b));
+export const whoOf = async (login: string): Promise<string> => url64(await word('mizan/name/1:' + login));
+export async function proofOf(login: string, password: string): Promise<string> { const salt = (await word('mizan/proof/1:' + login)).subarray(0, 16), k = await S().importKey('raw', te.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']); return url64(new Uint8Array(await S().deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: salt as any, iterations: ROUNDS }, k, 256))); }
+export const codeProof = async (code: string): Promise<string> => url64(await word('mizan/code/1:' + cleanCode(code)));
+export const wrapText = (w: Wrapped): WrapText => ({ salt: b64(w.salt), iv: b64(w.iv), ct: b64(new Uint8Array(w.ct)), n: w.n }), wrapOf = (w: WrapText): Wrapped => ({ salt: unb64(w.salt), iv: unb64(w.iv), ct: unb64(w.ct).buffer as ArrayBuffer, n: w.n });
 
 const tied = (tag: string) => te.encode(tag);
 /** 12 bytes of nonce, then the sealed bytes. The tag ties them to their place, so one record cannot be passed off as another. */

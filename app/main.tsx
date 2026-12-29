@@ -1,7 +1,8 @@
 import { render } from 'preact';
 import { useEffect, useErrorBoundary, useState } from 'preact/hooks';
 import { effect } from '@preact/signals';
-import { failed, ready, settings } from './store.ts';
+import { failed, ready, removePiece, savePiece, settings } from './store.ts';
+import { cloud } from './data/cloud.ts';
 import { PLACES, TABS, UNDER, go, here, motion, route, startNav } from './nav.ts';
 import { fault, onFault, watch } from './faults.ts';
 import { Btn, Empty, Head, Icon, Overlay, cx, toast } from './ui/kit.tsx';
@@ -80,4 +81,4 @@ if ('serviceWorker' in navigator && (document.documentElement.dataset.app === 'p
   sw.register('sw.js').then((r) => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {});
 });
 const opened = async () => { for (let k = 0; k < 600 && gate.value === 'wait'; k++) await new Promise((r) => setTimeout(r, 50)); }; // while the account opens there is nothing to ask
-(globalThis as any).__mizan = { go, all: (s: any) => opened().then(() => db.all(s)), put: (s: any, r: any) => opened().then(() => db.put(s, r)), file: async (f: any) => (await import('./data/vault.ts')).blobOf(f), film: async (f: Blob) => new (await import('./vision/frames.ts')).Film(f) }; // for the tests: what the signed-in person can see anyway
+(globalThis as any).__mizan = { go, all: (s: any) => opened().then(() => db.all(s)), put: (s: any, r: any) => opened().then(() => db.put(s, r)), save: (p: any) => opened().then(() => savePiece(p)), drop: (id: string) => opened().then(() => removePiece(id)), cloud: () => cloud.value, file: async (f: any) => (await import('./data/vault.ts')).blobOf(f), film: async (f: Blob) => new (await import('./vision/frames.ts')).Film(f) }; // for the tests: what the signed-in person can see anyway

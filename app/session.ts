@@ -1,11 +1,12 @@
 /* From the entrance to the app and back: opening an archive, the work that starts behind it, and closing everything when a person leaves. */
 import { boot, failed, forget, paint } from './store.ts';
-import { db, PLAIN } from './data/db.ts';
+import { db, PLAIN, SYNCED } from './data/db.ts';
+import { travels } from './data/engine.ts';
 import { gate, resume, signOut } from './data/accounts.ts';
 import { inClaude, probeAi } from './ai/provider.ts';
-import { join, unjoin } from './data/sync.ts';
+import { join, sync, unjoin } from './data/sync.ts';
 import { probeDrive } from './data/backup.ts';
-import { checkServer, dropServer, loadServer } from './data/server.ts';
+import { closeCloud, cloud, flush, openCloud, syncNow } from './data/cloud.ts';
 import { fillMaps, lookAgain } from './intake.ts';
 import { freshNav, go } from './nav.ts';
 import { mend } from './analyze.ts';
@@ -20,11 +21,16 @@ async function told() {
 }
 /** Opens the archive that is now chosen, shows the app, then does what can wait. */
 export async function openApp() {
-  try { await boot(); db.onGone = () => location.reload(); gate.value = 'open'; await told().catch((e) => console.error(e)); await loadServer(); await probeAi(); await checkServer(); await probeAi(); probeDrive(); await join(); await fillMaps(); await db.tidy(); lookAgain(); } catch (e: any) { console.error(e); if (gate.value !== 'open') { failed.value = String(e?.message || e).slice(0, 160); gate.value = 'open'; } }
+  try { await boot(); db.onGone = () => location.reload(); gate.value = 'open'; await told().catch((e) => console.error(e)); if (db.locked) { if (cloud.value.on === 'none') await openCloud(); void syncNow(); } else await join(); await probeAi(); probeDrive(); await fillMaps(); await db.tidy(); lookAgain(); } catch (e: any) { console.error(e); if (gate.value !== 'open') { failed.value = String(e?.message || e).slice(0, 160); gate.value = 'open'; } }
 }
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!document.hidden) db.wake(); });
 export async function start() {
   paint(true); if (inClaude()) { db.use(PLAIN, null); return openApp(); } // inside Claude the viewer has already signed in, and the page has a place of its own there
   let ok = false; try { ok = await resume(); } catch (e) { console.error(e); gate.value = 'in'; } if (ok) await openApp();
 }
-export async function leave() { await unjoin(); dropServer(); await signOut(); forget(); freshNav(); gate.value = 'in'; }
+/** Everything the player has made goes: here, in his account, and on his other devices when they next ask. */
+export async function eraseAll() {
+  for (const s of SYNCED) for (const id of await db.ids(s)) if (s !== 'kv' || travels('kv', id)) await db.del(s, id); if (db.locked) await flush(60000); else { for (let i = 0; i < 60 && sync.value.pending; i++) await new Promise((r) => setTimeout(r, 500)); await unjoin(); }
+  await db.wipe(['cloud', 'ledger']); try { Object.keys(localStorage).filter((k) => k.startsWith('mizan.') && k !== 'mizan.service').forEach((k) => localStorage.removeItem(k)); } catch { /* none */ }
+}
+export async function leave() { await unjoin(); closeCloud(); await signOut(); forget(); freshNav(); gate.value = 'in'; }
