@@ -79,6 +79,12 @@ export const lengthOf = (n: Pick<ScoreNote, 'den' | 'dots' | 'tup'>): number => 
 /** Gives every note of a bar its whole number of ticks, so that the ends of groups fall exactly where they belong. */
 export function retick(notes: ScoreNote[]): number { let at = 0, done = 0; for (const n of notes) { at += lengthOf(n); const e = Math.round(at + 1e-6); n.ticks = Math.max(0, e - done); done = e; } return done; }
 
+/** Puts the notes from ni on together under the figure n (0: takes the group of that note apart). They must make exactly n values of one kind. Says whether it could be done. */
+export function gather(notes: ScoreNote[], ni: number, n: number, id: number): boolean {
+  const had = notes[ni].tup, was = notes.map((x) => x.tup); if (had) for (const x of notes) if (x.tup?.id === had.id) x.tup = null; if (!n) { retick(notes); return true; }
+  for (const unit of [1, 2, 4].map((k) => (4 * TPQ) / notes[ni].den / k)) { let sum = 0, k = ni; while (k < notes.length && !notes[k].tup && sum < n * unit - 0.01) sum += ticksOf(notes[k].den, notes[k].dots), k++; if (Math.abs(sum - n * unit) > 0.01 || k - ni < 2) continue; const m = timeOf(n); for (let i = ni; i < k; i++) notes[i].tup = { id, pos: i - ni, ...(n === 3 && m === 2 ? {} : { n, m }) }; retick(notes); return true; }
+  notes.forEach((x, i) => { x.tup = was[i]; }); return false;
+}
 export function parseKey(s: string): Record<string, Acc> {
   const key: Record<string, Acc> = {};
   for (const t of s.split(/[\s,]+/).filter(Boolean)) {

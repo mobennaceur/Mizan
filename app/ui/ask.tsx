@@ -13,9 +13,9 @@ import { type Fix, type Unsure, follow, mend, movePlaces, underClef } from '../.
 import { barBox } from '../../engine/sheetmap.ts';
 import { figPic, signPic, tonePic } from '../../engine/figures.ts';
 
-export const DEN_AR: Record<number, string> = { 1: 'روند', 2: 'بلانش', 4: 'نوار', 8: 'كروش', 16: 'دوبل كروش', 32: 'تريبل كروش' };
-export const lenAr = (den: number, dots = 0) => DEN_AR[den] + (dots ? ' ' + (den > 4 ? 'منقوطة' : 'منقوط') : '');
-const SIGN: Record<string, 'flat' | 'koron' | 'natural' | 'sori' | 'sharp'> = { '-2': 'flat', '-1': 'koron', '0': 'natural', '1': 'sori', '2': 'sharp' }, toneAr = (n: Pick<ScoreNote, 'step' | 'acc'>) => AR_STEP[n.step!] + (n.acc ? ' ' + AR_ACC[String(n.acc)] : '');
+export const DEN_AR: Record<number, string> = { 1: 'روند', 2: 'بلانش', 4: 'نوار', 8: 'كروش', 16: 'دوبل كروش', 32: 'تريبل كروش', 64: 'كوادروبل كروش', 128: 'كوينتوبل كروش' };
+export const lenAr = (den: number, dots = 0) => DEN_AR[den] + (dots ? ' ' + (den > 4 ? 'منقوطة' : 'منقوط') + (dots > 1 ? ' مرتين' : '') : '');
+const SIGN = { '-4': 'doubleFlat', '-3': 'flatAndHalf', '-2': 'flat', '-1': 'koron', '0': 'natural', '1': 'sori', '2': 'sharp', '3': 'sharpAndHalf', '4': 'doubleSharp' } as Record<string, 'flat' | 'koron' | 'natural' | 'sori' | 'sharp' | 'doubleFlat' | 'flatAndHalf' | 'sharpAndHalf' | 'doubleSharp'>, toneAr = (n: Pick<ScoreNote, 'step' | 'acc'>) => AR_STEP[n.step!] + (n.acc ? ' ' + AR_ACC[String(n.acc)] : '');
 /** The signs of a key in words. */
 export const keyAr = (k: Record<string, number>) => Object.entries(k).filter(([, a]) => a).map(([l, a]) => AR_STEP[l as 'C'] + ' ' + AR_ACC[String(a)]).join('، ') || 'بلا علامات';
 export const lenPic = (den: number, dots = 0, sp = 6) => figPic([{ at: 0, len: 192 / den, den, dots }], sp).svg;
@@ -44,9 +44,10 @@ function choicesOf(s: Piece, d: Unsure): Choice[] {
   const n = d.ni === undefined ? null : s.measures[d.bar]?.notes[d.ni], or = d.or || [], len = (x: Fix | ScoreNote) => lenAr(x.den!, x.dots); if (d.kind === 'word') return [{ fix: null, ar: 'لا شيء من هذا' }, ...or.map((f) => ({ fix: f, ar: f.word! }))];
   if (d.kind === 'ink') return [{ fix: null, ar: or.length ? 'ليست من المازورة' : 'لا ينقصها شيء' }, ...or.map((f) => ({ fix: f, ar: 'أضفها', sub: (f.kind === 'r' ? 'سكتة ' : toneAr(f as ScoreNote) + '، ') + len(f), pic: f.kind === 'r' ? signPic({ rest: f.den! }, 9).svg : tonePic(f.step!, f.oct!, 6.4, s.clef).svg }))];
   if (d.kind === 'sum' || !n) return [{ fix: null, ar: d.bar ? 'هي كذلك في الورقة' : 'نعم، هي مدخل' }];
+  if (d.kind === 'group') { const g = n.tup, name = (k: number) => (k === 3 ? 'ثلاثية' : 'مجموعة من ' + k); return [{ fix: null, ar: g ? name(g.n ?? 3) : 'بلا مجموعة', sub: g ? 'تُعزف في زمن ' + (g.m ?? 2) : undefined }, ...or.map((f): Choice => ({ fix: f, ar: f.group ? name(f.group[0]) : 'نوتات عادية', sub: f.group ? 'تُعزف في زمن ' + f.group[1] : 'لا رقم فوقها' }))]; }
   if (d.kind === 'link') { const now: Choice = n.tie ? { fix: null, ar: 'رباط زمني', sub: 'تُضرب مرة واحدة' } : { fix: null, ar: n.slur ? 'قوس أداء' : 'بلا قوس', sub: 'تُضرب النغمتان' }; return [now, ...or.map((f): Choice => ({ fix: f, ar: f.link === 'tie' ? 'رباط زمني' : f.link === 'slur' ? 'قوس أداء' : 'بلا قوس', sub: f.link === 'tie' ? 'تُضرب مرة واحدة' : 'تُضرب النغمتان' }))]; }
   const pic = (x: Partial<ScoreNote>, by: 'tone' | 'acc' | 'len') => (n.kind === 'r' ? signPic({ rest: x.den || n.den }, 9).svg : by === 'tone' ? tonePic(x.step!, x.oct!, 6.4, s.clef).svg : by === 'acc' ? signPic(SIGN[String(x.acc ?? 0)], 11).svg : lenPic(x.den!, x.dots, 7.6)), by = d.kind === 'pitch' || d.kind === 'note' ? 'tone' : d.kind === 'acc' ? 'acc' : 'len', say = (x: Partial<ScoreNote>) => (n.kind === 'r' ? 'سكتة ' + lenAr(x.den!, x.dots) : by === 'len' ? lenAr(x.den!, x.dots) : toneAr(x as ScoreNote));
-  return [{ fix: null, ar: say(n), pic: pic(n, by) }, ...or.map((f): Choice => (f.gone ? { fix: f, ar: n.kind === 'r' ? 'لا شيء هنا' : 'ليست نوتة' } : { fix: f, ar: say({ ...n, ...f }), pic: pic({ ...n, ...f }, by) }))];
+  return [{ fix: null, ar: say(n), pic: pic(n, by) }, ...or.map((f): Choice => (f.gone ? { fix: f, ar: n.kind === 'r' ? 'لا شيء هنا' : 'ليست نوتة' } : f.alone ? { fix: f, ar: 'وحدها', sub: 'بلا نغمات أخرى معها' } : { fix: f, ar: say({ ...n, ...f }), pic: pic({ ...n, ...f }, by) }))];
 }
 /** Writes an answer into the stored piece: its text, the doubts that are left, and the places of the notes on the picture. */
 export async function answer(p: PieceRec, d: Unsure, f: Fix | null): Promise<void> {

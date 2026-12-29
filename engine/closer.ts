@@ -27,7 +27,7 @@ export function closer(N: Net, I: Float32Array, W: number, z: { o: string; p: nu
 }
 
 /* ---------- loose figures ---------- */
-export interface Figure { k: 'num' | 'breath' | 'cut'; /** the number */ n: number; p: number; /** its middle: along the staff, and down from the highest line, in spaces */ u: number; v: number; w: number; h: number }
+export interface Figure { k: 'num' | 'breath' | 'cut'; /** the number */ n: number; p: number; /** its middle: along the staff, and down from the highest line, in spaces */ u: number; v: number; w: number; h: number; /** the empty space between it and the ink of the staff it was found from, in spaces */ gap?: number; /** its place on the page, in dots */ x?: number; y?: number }
 /** What the third network sees at a place: the chances of nothing, a number, a breath, a cut, and the number with its chance. */
 export function figureAt(N: Net, I: Float32Array, W: number, u: number, v: number): { kind: number[]; n: number; pn: number; tens: number[]; ones: number[] } { const r = seeFig(N, I, W, u * NS, (v + TOP) * NS), g = (n: string) => { const [p, k] = F0.get(n)!; return soft(r, p, k); }, tens = g('tens'), ones = g('ones'), t = tens.indexOf(Math.max(...tens)), o = ones.indexOf(Math.max(...ones)); return { kind: g('kind'), n: 10 * t + o, pn: tens[t] * ones[o], tens, ones }; }
 const INKED = 0.42;
@@ -45,22 +45,49 @@ export function figures(N: Net, I: Float32Array, W: number, b: Uint8Array, taken
   for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length && L[j].x0 - L[i].x1 < 0.6 * NS; j++) { const a = L[i], z = L[j], h = a.y1 - a.y0; if (z.x0 <= a.x0 || Math.abs(z.y0 - a.y0) > 0.3 * h || Math.abs(z.y1 - a.y1) > 0.3 * h) continue; C.push({ x0: a.x0, y0: Math.min(a.y0, z.y0), x1: z.x1, y1: Math.max(a.y1, z.y1), n: a.n + z.n }); }
   const S = C.flatMap((q) => { const u = (q.x0 + q.x1) / 2 / NS, v = (q.y0 + q.y1) / 2 / NS - TOP, w = (q.x1 - q.x0) / NS, h = (q.y1 - q.y0) / NS; if (w > 3.2 || taken(u, v)) return []; const f = figureAt(N, I, W, u, v), k = f.kind.indexOf(Math.max(...f.kind)); if (!k) return []; const p = f.kind[k] * (k === 1 ? f.pn : 1); return p > 0.35 ? [{ k: (['num', 'num', 'breath', 'cut'] as const)[k], n: k === 1 ? f.n : 0, p, u, v, w, h }] : []; });
   // of several boxes over one figure the surest stays; a number of two digits beats its own halves
-  S.sort((a, z) => (z.n > 9 ? 0.25 : 0) + z.p - (a.n > 9 ? 0.25 : 0) - a.p); for (const s of S) if (!out.some((q) => Math.abs(q.u - s.u) < Math.max(0.8, (q.w + s.w) / 2) && Math.abs(q.v - s.v) < 1)) out.push(s); return out.sort((a, z) => a.u - z.u);
+  S.sort((a, z) => (z.n > 9 ? 0.25 : 0) + z.p - (a.n > 9 ? 0.25 : 0) - a.p); for (const s of S) if (!out.some((q) => Math.abs(q.u - s.u) < Math.max(0.8, (q.w + s.w) / 2) && Math.abs(q.v - s.v) < 1)) out.push(s); for (const f of out) f.gap = gapOf(b, W, f); return out.sort((a, z) => a.u - z.u);
+}
+/** How far a loose sign over or under a staff stands from the next ink of that staff. */
+function gapOf(b: Uint8Array, W: number, f: Figure): number {
+  const d = f.v < 2 ? 1 : -1, y0 = Math.round((f.v + TOP + (d * f.h) / 2) * NS) + 2 * d; let g = 99; for (let x = Math.max(0, Math.round((f.u - 1.2) * NS)); x <= Math.min(W - 1, Math.round((f.u + 1.2) * NS)); x += 2) for (let y = y0; y >= 0 && y < NH && Math.abs(y - y0) < g; y += d) if (b[y * W + x]) { g = Math.abs(y - y0); break; } return g / NS;
+}
+/** Places where a head may stand that has the shape of a cross, which the first look does not know: two strokes of the size of a head that cross each other, with empty paper between their arms. In spaces; the surest first. */
+export function crosses(I: Float32Array, W: number): { u: number; v: number; q: number }[] {
+  const ink = (x: number, y: number) => { const X = Math.round(x), Y = Math.round(y); return X < 0 || Y < 0 || X >= W || Y >= NH ? 0 : Math.min(1, I[Y * W + X]); }, out: { u: number; v: number; q: number }[] = [], side = [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
+  for (let h = -10; h <= 18; h++) { const y = (h / 2 + TOP) * NS; for (let x = NS; x < W - NS; x++) { if (ink(x, y) < 0.4) continue; let arms = 1; for (const [a, b] of side) { let m = 0; for (const t of [0.35, 0.65, 0.88]) m += Math.max(ink(x + a * t * 5, y + b * t * 4.4), ink(x + a * t * 5.6, y + b * t * 4)); arms = Math.min(arms, m / 3); if (arms < 0.4) break; } if (arms < 0.4) continue;
+    const gaps = side.flatMap(([a, b]) => [ink(x + a * 5, y + b * 1.6), ink(x + a * 1.4, y + b * 4)]).sort((p, q) => p - q), gap = (gaps[0] + gaps[1] + gaps[2] + gaps[3] + gaps[4] + gaps[5]) / 6; if (arms - gap > 0.25) out.push({ u: x / NS, v: h / 2, q: arms - gap }); } }
+  out.sort((a, b) => b.q - a.q); const top: typeof out = []; for (const c of out) if (!top.some((t) => Math.abs(t.u - c.u) < 0.7 && Math.abs(t.v - c.v) < 0.8)) top.push(c); return top;
 }
 /** The thick bar in the middle of the staff that stands for many bars of rest: from where to where, in spaces. */
 export function restBars(I: Float32Array, W: number): { a: number; e: number }[] {
   const row = (v: number) => Math.round((TOP + v) * NS), on = (x: number, a: number, e: number) => { let s = 0; for (let y = a; y < e; y++) s += I[y * W + x] > INKED ? 1 : 0; return s / (e - a); }, out: { a: number; e: number }[] = []; let from = -1, miss = 0;
   for (let x = 0; x <= W; x++) { const ok = x < W && on(x, row(1.72), row(2.28)) > 0.9 && on(x, row(1.18), row(1.42)) < 0.35 && on(x, row(2.6), row(2.84)) < 0.35; if (ok) { if (from < 0) from = x; miss = 0; continue; } if (from >= 0 && ++miss > 2) { const e = x - miss; if (e - from > 2.6 * NS) out.push({ a: from / NS, e: e / NS }); from = -1; miss = 0; } } return out;
 }
-/** A row of dashes, or a thin line, that begins behind a figure: where it ends, in spaces, and how many pieces it has. */
-export function dashes(b: Uint8Array, W: number, u: number, v: number): { end: number; n: number } | null {
-  const P = pieces(b, W, NH).filter((q) => q.y1 - q.y0 <= 0.45 * NS && q.x1 - q.x0 >= 0.25 * NS || (q.x1 - q.x0 >= 0.4 * NS && q.y1 - q.y0 <= 1.8 * NS && q.n < 0.45 * (q.x1 - q.x0) * (q.y1 - q.y0) + 4)).filter((q) => q.x0 / NS > u).sort((a, z) => a.x0 - z.x0); let end = u, n = 0, y = v;
-  for (const q of P) { const a = q.x0 / NS, h = Math.min(Math.abs(q.y0 / NS - TOP - y), Math.abs(q.y1 / NS - TOP - y)); if (h > (n ? 0.35 : 0.75)) continue; if (a - end > (n ? 1.9 : 3.4)) break; if (!n || q.y1 - q.y0 <= 0.45 * NS) y = (q.y0 + Math.min(q.y1, q.y0 + 4)) / 2 / NS - TOP; end = q.x1 / NS; n++; } return n >= 2 || (n === 1 && end - u > 3) ? { end, n } : null;
+/** Ink enough for a thin line: on a small picture the dashes of an octave line are paler than half black. */
+const PALE = 0.24;
+/** A row of dashes, or a thin line, that begins behind a figure: where it ends, in spaces, how many pieces it has, and at which height it ends. */
+export function dashes(I: Float32Array, W: number, u: number, v: number): { end: number; n: number; y: number } | null {
+  const on = (x: number, y: number) => y >= 0 && y < NH && I[y * W + x] > PALE, thin = Math.round(0.45 * NS), D: [number, number][] = []; let row = Math.round((v + TOP) * NS), a = -1, last = -1, from = Math.round(u * NS), y = row;
+  /** the thin ink of one column near the row: its middle; -1 where there is none, -2 where something else stands in the way */
+  const at = (x: number, near: number) => { for (let d = 0; d <= near; d++) for (const s of d ? [d, -d] : [0]) { if (!on(x, row + s)) continue; let p = row + s, e = p; while (on(x, p - 1) && e - p <= thin) p--; while (on(x, e + 1) && e - p <= thin) e++; return e - p + 1 > thin ? -2 : (p + e) / 2; } return -1; };
+  for (let x = from; x < W; x++) { const c = at(x, Math.round((D.length > 1 ? 0.25 : 0.75) * NS)), gap = x - (last < 0 ? from : last); if (c >= 0) { if (a < 0) a = x; last = x; y = c; if (D.length > 1) row = Math.round(c); continue; } if (a >= 0 && (x - last > 1 || c === -2)) { D.push([a, last + 1]); if (D.length === 1) row = Math.round(y); a = -1; } if (a < 0 && gap > (D.length > 1 ? 1.9 : 3.4) * NS) break; }
+  if (a >= 0) D.push([a, last + 1]); while (D.length > 1 && D[0][0] - from < 1.2 * NS && D[1][0] - D[0][1] > 1.2 * NS) D.shift(); const n = D.length; if (!n) return null; const end = D[n - 1][1] / NS;
+  if (n < 5) return D.some((q) => q[1] - q[0] > 3 * NS) ? { end, n, y: y / NS - TOP } : null;
+  // the dashes are alike, and so are the steps from one to the next
+  const wd = D.slice(0, -1).map((q) => q[1] - q[0]).sort((p, q) => p - q), w0 = wd[wd.length >> 1]; if (w0 > 1.4 * NS || wd.filter((q) => q <= 2 * w0 + 1 && q >= w0 / 2 - 1).length < 0.7 * wd.length) return null;
+  const st = D.slice(1).map((q, i) => (q[0] + q[1] - D[i][0] - D[i][1]) / 2).sort((p, q) => p - q), mid = st[st.length >> 1]; return st.filter((q) => Math.abs(q - mid) < 0.35 * mid + 1).length >= 0.6 * st.length ? { end, n, y: y / NS - TOP } : null;
 }
-export interface Octave { a: number; e: number; oct: number; p: number }
+export interface Octave { a: number; e: number; oct: number; p: number; f: Figure; /** where the hook at its end points: down (1), up (-1), or none is seen (0) */ hook: number }
+/** The little hook at the end of such a line points to the staff the line belongs to. */
+function hookAt(I: Float32Array, W: number, u: number, v: number): number {
+  const y0 = Math.round((v + TOP) * NS); let up = 0, down = 0; for (let x = Math.max(0, Math.round((u - 0.35) * NS)); x <= Math.min(W - 1, Math.round((u + 0.6) * NS)); x++) for (const d of [1, -1]) { let n = 0, miss = 0; for (let k = 0; k < 1.6 * NS; k++) { const y = y0 + d * k; if (y < 0 || y >= NH) break; if (I[y * W + x] > PALE) { n = k; miss = 0; } else if (++miss > 2) break; } if (d > 0) down = Math.max(down, n); else up = Math.max(up, n); }
+  const D = (down - up) / NS; return Math.max(up, down) < 0.45 * NS || Math.abs(D) < 0.25 ? 0 : D > 0 ? 1 : -1;
+}
 /** Octave lines: an 8 or a 15 over or under the staff with its row of dashes. */
-export function octaves(b: Uint8Array, W: number, F: Figure[], used: Set<Figure>): Octave[] { const out: Octave[] = []; for (const f of F) { if (f.k !== 'num' || (f.n !== 8 && f.n !== 15) || f.p < 0.4 || (f.v > -0.8 && f.v < 4.8)) continue; const d = dashes(b, W, f.u + f.w / 2 - 0.1, f.v); if (!d) continue; used.add(f); out.push({ a: f.u - f.w / 2, e: d.end, oct: (f.n === 8 ? 1 : 2) * (f.v < 0 ? 1 : -1), p: f.p }); } return out; }
-/** Whether a straight line runs from one place to another, clear of ink beside it: a slide between two heads. In spaces. */
+export function octaves(I: Float32Array, W: number, F: Figure[], used: Set<Figure>): Octave[] { const out: Octave[] = []; for (const f of F) { if (f.k !== 'num' || (f.n !== 8 && f.n !== 15) || f.p < 0.4 || (f.v > -0.8 && f.v < 4.8)) continue; const d = dashes(I, W, f.u + f.w / 2 + 0.05, f.v); if (!d) continue; used.add(f); out.push({ a: f.u - f.w / 2, e: d.end, oct: (f.n === 8 ? 1 : 2) * (f.v < 0 ? 1 : -1), p: f.p, f, hook: hookAt(I, W, d.end, d.y) }); } return out; }
+/** How plainly a thin straight line runs from one place to another, clear of ink beside it: a slide between two heads. Where it crosses a line of the staff nothing can be told, and nothing is counted. In spaces. */
 export function lineBetween(I: Float32Array, W: number, u0: number, v0: number, u1: number, v1: number): number {
-  const n = Math.max(6, Math.round(Math.hypot(u1 - u0, v1 - v0) * 8)), at = (u: number, v: number) => { const x = Math.round(u * NS), y = Math.round((v + TOP) * NS); return x >= 0 && y >= 0 && x < W && y < NH ? I[y * W + x] : 0; }; let on = 0, m = 0; const L = Math.hypot(u1 - u0, v1 - v0) || 1, nx = -(v1 - v0) / L, ny = (u1 - u0) / L; for (let i = 0; i <= n; i++) { const t = i / n, u = u0 + (u1 - u0) * t, v = v0 + (v1 - v0) * t; m++; let hit = 0; for (let d = -0.28; d <= 0.281; d += 0.07) hit = Math.max(hit, at(u + nx * d, v + ny * d)); const side = Math.min(at(u + nx * 0.6, v + ny * 0.6), at(u - nx * 0.6, v - ny * 0.6)); if (hit > 0.35 && side < 0.35) on++; } return on / m;
+  const L = Math.hypot(u1 - u0, v1 - v0), n = Math.max(6, Math.round(L * 8)), nx = -(v1 - v0) / (L || 1), ny = (u1 - u0) / (L || 1), staff = (v: number) => v > -0.2 && v < 4.2 && Math.abs(v - Math.round(v)) < 0.17, ink = (u: number, v: number) => { const x = Math.round(u * NS), y = Math.round((v + TOP) * NS); return x >= 0 && y >= 0 && x < W && y < NH ? I[y * W + x] : 0; }; let on = 0, m = 0;
+  for (let i = 0; i <= n; i++) { const u = u0 + ((u1 - u0) * i) / n, v = v0 + ((v1 - v0) * i) / n; if (staff(v)) continue; m++; let hit = 0, thick = 0; for (let d = -0.6; d <= 0.601; d += 0.1) { const y = v + ny * d; if (staff(y)) continue; const q = ink(u + nx * d, y); if (Math.abs(d) < 0.25) hit = Math.max(hit, q); if (q > PALE) thick++; } if (hit > PALE && thick <= 4) on++; }
+  return m > 3 ? on / m : 0;
 }

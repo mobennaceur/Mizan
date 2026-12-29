@@ -94,4 +94,7 @@ if __name__ == '__main__': # the films the tests on Safari and on the iPhone use
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); fx = os.path.join(root, 'test/e2e/fixtures/'); w = os.path.join(tempfile.mkdtemp(), 'take.wav')
     I = json.loads(subprocess.check_output(['node', 'test/e2e/mktake.ts', w, fx + 'walk.txt', '90', json.dumps({'wrong': {'14': 2}, 'miss': [27], 'late': {'40': 0.16}, 'extra': [8], 'flat': {'33': -38}}), 'click'], cwd=root)); dirs = strokes_of(I['at'])
     player(fx + 'take.mov', [(t, d) for t, d in zip(I['at'], dirs) if t is not None], I['seconds'], w); json.dump({'at': I['at'], 'dirs': dirs}, open(fx + 'take.json', 'w'))
+    # the drawn player whose body is looked at: his late notes, and the ends of the ways of his hand
+    late = [9, 19, 33, 45, 54, 67]; w2 = w.replace('take.wav', 'sit.wav'); J = json.loads(subprocess.check_output(['node', 'test/e2e/mktake.ts', w2, fx + 'walk.txt', '90', json.dumps({'late': {str(i): 0.17 for i in late}}), 'click'], cwd=root)); at = J['at']
+    sitter(fx + 'sit.mov', [(t, d) for t, d in zip(at, strokes_of(at)) if t is not None], [(at[i], next(t for t in at[i + 1:] if t is not None)) for i in late], J['seconds'], w2)
     numbered(fx + 'numbers.mov', turn=90); numbered(fx + 'numbers-hevc.mov', codec=('-c:v', 'libx265', '-crf', '28', '-g', '30', '-tag:v', 'hvc1', '-x265-params', 'log-level=error'))
