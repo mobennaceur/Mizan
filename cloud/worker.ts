@@ -4,7 +4,7 @@ import { openAi } from './ai.ts';
 import { type House, type Names, serve } from './desk.ts';
 interface Stub { fetch(q: Request | string, o?: any): Promise<Response> }
 interface Space { idFromName(n: string): any; get(id: any): Stub }
-interface Env { ACCOUNT: Space; FILES: Space; DESK: Space; ORIGINS?: string; INVITE?: string; SIGNUP?: string; QUOTA_MB?: string; ASKS_PER_DAY?: string; ANTHROPIC_API_KEY?: string; ANTHROPIC_BASE_URL?: string; MODEL_READ?: string; MODEL_COACH?: string }
+interface Env { ACCOUNT: Space; FILES: Space; DESK: Space; ORIGINS?: string; INVITE?: string; SIGNUP?: string; QUOTA_MB?: string; ASKS_PER_DAY?: string; PER_IP?: string; ANTHROPIC_API_KEY?: string; ANTHROPIC_BASE_URL?: string; MODEL_READ?: string; MODEL_COACH?: string }
 interface State { storage: { sql: { exec(q: string, ...p: any[]): Iterable<any> & { toArray(): any[] } }; transactionSync<T>(f: () => T): T; deleteAll(): Promise<void> } }
 const sqlOf = (s: State): Sql => ({ all: (q, ...p) => s.storage.sql.exec(q, ...p).toArray(), each: (q, ...p) => s.storage.sql.exec(q, ...p), run: (q, ...p) => { s.storage.sql.exec(q, ...p); }, atomic: (f) => s.storage.transactionSync(f) }), num = (v: string | undefined, d: number) => (v && isFinite(+v) ? +v : d), at = 'https://in.side/';
 export class Account {
@@ -30,12 +30,12 @@ export class Files {
 }
 /** One of these stands behind every name; one more counts the accounts. */
 export class Desk {
-  private s: State; constructor(s: State) { this.s = s; }
+  private s: State; private env: Env; constructor(s: State, env: Env) { this.s = s; this.env = env; }
   async fetch(q: Request): Promise<Response> {
     const b = (await q.json()) as any, sql = this.s.storage.sql, there = sql.exec("SELECT name FROM sqlite_master WHERE name='kv'").toArray().length > 0, get = (k: string): string => (there ? sql.exec('SELECT v FROM kv WHERE k=?', k).toArray()[0]?.v || '' : ''), set = (k: string, v: string) => { sql.exec('CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL)'); sql.exec('INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', k, v); }, say = (v: any) => new Response(JSON.stringify(v), { headers: { 'content-type': 'application/json' } });
     if (b.op === 'find') return say(get('acct')); if (b.op === 'claim') { if (get('acct')) return say(false); set('acct', b.acct); return say(true); } if (b.op === 'free') { if (get('acct') === b.acct) await this.s.storage.deleteAll(); return say(true); }
     if (b.op === 'count') { set('n', String(Math.max(0, +get('n') + b.d))); return say(true); }
-    if (b.op === 'room') { const now = Date.now(), k = 'ip:' + b.ip, L: number[] = JSON.parse(get(k) || '[]').filter((t: number) => now - t < 86400000); if (L.length >= 6 || +get('n') >= 200) return say(false); set(k, JSON.stringify([...L, now])); return say(true); }
+    if (b.op === 'room') { const now = Date.now(), k = 'ip:' + b.ip, L: number[] = JSON.parse(get(k) || '[]').filter((t: number) => now - t < 86400000); if (L.length >= num(this.env.PER_IP, 6) || +get('n') >= 200) return say(false); set(k, JSON.stringify([...L, now])); return say(true); }
     return say(null);
   }
 }
