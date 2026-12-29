@@ -1,8 +1,0 @@
-# Caddy obtains and renews the https certificate by itself. The iPhone gives the microphone only to https pages.
-{$MIZAN_DOMAIN} {
-	request_body {
-		max_size 420MB
-	}
-	encode zstd gzip
-	reverse_proxy mizan:8080
-}

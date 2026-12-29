@@ -1,36 +1,28 @@
-name: Trial before publishing
-# The built page of a version that is not published yet, tried on simulated iPhones and in Safari on a Mac
+name: Trial of the picture check
 on: { push: { branches: [diag] } }
-permissions: { contents: write }
+permissions: { contents: read }
 defaults: { run: { shell: bash } }
-concurrency: { group: diag-c, cancel-in-progress: true }
+concurrency: { group: diag-eyes, cancel-in-progress: true }
 jobs:
-  safari:
-    runs-on: macos-15-intel
-    timeout-minutes: 60
-    env: { MIZAN_BROWSER: webkit }
+  eyes:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
-        with: { node-version: 24, cache: npm }
-      - uses: actions/setup-python@v7
-        with: { python-version: '3.13' }
-      - run: npm ci && npm run build
-      - run: pip install imageio-ffmpeg && sudo mkdir -p /usr/local/bin && sudo ln -sf "$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg && ffmpeg -version | head -1
-      - run: pip install playwright numpy pillow opencv-python-headless && playwright install --with-deps webkit
-      - run: |
-          cat > vis.py <<'PYEND'
-          import sys, json; sys.path.insert(0, 'test/e2e'); sys.argv = ['x']
-          import accept as A, kit; from kit import *
-          A.kit = kit; port = A.port(); A.start('node', 'tools/serve.mjs', 'dist/pwa', str(port)); kit.URL = f'http://127.0.0.1:{port}/'
-          import time; time.sleep(1); ph = Phone(claude=False); pg = ph.pg; pg.goto(kit.URL); pg.wait_for_timeout(1500)
-          print('UA', pg.evaluate('navigator.userAgent')); print('GL', json.dumps(pg.evaluate("""()=>{const o={};for(const k of ['webgl2','webgl']){const g=document.createElement('canvas').getContext(k);if(!g){o[k]=null;continue}const d=g.getExtension('WEBGL_debug_renderer_info');o[k]=[String(g.getParameter(d?d.UNMASKED_RENDERER_WEBGL:g.RENDERER)),String(g.getParameter(g.VERSION)),!!g.getExtension('EXT_color_buffer_float'),!!g.getExtension('EXT_color_buffer_half_float'),!!g.getExtension('OES_texture_float'),g.getSupportedExtensions().length]}o.off=typeof OffscreenCanvas;try{o.offgl=!!new OffscreenCanvas(8,8).getContext('webgl2')}catch(e){o.offgl=String(e)}o.simd=WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11]));return o}""")), flush=True)
-          GO = """async([file,name,opt])=>{const out=[],t0=performance.now(),say=(s)=>out.push(Math.round(performance.now()-t0)+' '+String(s).slice(0,400));for(const k of ['log','warn','error','info']){const f=console[k];console[k]=(...a)=>{say(k+': '+a.map(x=>x&&x.stack||String(x)).join(' '));f.apply(console,a)}}addEventListener('error',e=>say('ERR '+e.message+' '+(e.filename||'')+':'+e.lineno));addEventListener('unhandledrejection',e=>say('REJ '+(e.reason&&e.reason.stack||e.reason)));const base=new URL('vision/',document.baseURI).href,s=document.createElement('script');s.src=base+file;document.head.append(s);await new Promise((r,b)=>{s.onload=r;s.onerror=()=>b(new Error('script'))}).catch(e=>say(e));const C=globalThis[name];say(name+' '+typeof C);if(!C)return out;const cap=(p,ms)=>Promise.race([p,new Promise((_,b)=>setTimeout(()=>b(new Error('silent for '+ms)),ms))]);let got=0,h;try{h=new C({locateFile:f=>{say('asks for '+f);return base+(/\\.(data|tflite|binarypb)$/.test(f)?f+'.wasm':f)}});h.setOptions(opt);h.onResults(r=>{got++});await cap(h.initialize(),90000);say('initialized')}catch(e){say('init failed: '+(e&&e.stack||e));return out}const c=document.createElement('canvas');c.width=640;c.height=480;const g=c.getContext('2d');g.fillStyle='#caa';g.fillRect(0,0,640,480);for(let i=0;i<4;i++){g.fillStyle=['#fff','#000','#a00','#0a0'][i];g.fillRect(100+60*i,100,40,200);try{await cap(h.send({image:c}),60000);say('sent '+i+' results '+got)}catch(e){say('send failed: '+(e&&e.stack||e));break}}try{await h.close()}catch(e){say('close '+e)}return out}"""
-          for f, n, o in (('hands.js', 'Hands', dict(maxNumHands=2, modelComplexity=0, minDetectionConfidence=.45, minTrackingConfidence=.45, selfieMode=False)), ('pose.js', 'Pose', dict(modelComplexity=0, smoothLandmarks=False, enableSegmentation=False, minDetectionConfidence=.5, minTrackingConfidence=.5, selfieMode=False))):
-              try: print(n, *pg.evaluate(GO, [f, n, o]), sep='\n   ', flush=True)
-              except Exception as e: print(n, 'EXCEPTION', str(e)[:600], flush=True)
-          print('errors', ph.errs[:6]); import os; os._exit(0)
-          PYEND
-          python vis.py
+        with: { node-version: 24 }
+      - name: In Safari on this Mac
         continue-on-error: true
-      - run: python test/e2e/accept.py naming devices
+        run: |
+          sw_vers; system_profiler SPDisplaysDataType | head -12
+          (node eyes/serve.mjs eyes/site > /tmp/serve.log 2>&1 &); sleep 1
+          open -a Safari http://127.0.0.1:8137/eyes.html
+          for i in $(seq 1 30); do sleep 6; grep -q ' END' /tmp/say.txt 2>/dev/null && break; done; echo "=== SAFARI MAC"; cat /tmp/say.txt; mv /tmp/say.txt /tmp/say-mac.txt || true; osascript -e 'quit app "Safari"' || true
+      - name: On a simulated iPhone
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_[0-9]*.app | grep -vi beta | sort -V | tail -1)"; xcodebuild -version
+          D=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; r=sorted([k for k in d if 'iOS' in k and any('iPhone' in x['name'] for x in d[k])], key=lambda k:[int(z) for z in k.split('iOS-')[1].split('-')])[-1]; x=[z for z in d[r] if 'iPhone' in z['name']]; x=[z for z in x if 'Pro Max' in z['name']] or x; print(x[0]['udid'], file=sys.stdout); print(r, x[0]['name'], file=sys.stderr)")
+          xcrun simctl boot $D; xcrun simctl bootstatus $D -b | tail -2; sleep 10
+          xcrun simctl openurl $D http://127.0.0.1:8137/eyes.html
+          for i in $(seq 1 90); do sleep 8; grep -q ' END' /tmp/say.txt 2>/dev/null && break; [ $i = 25 ] && [ ! -s /tmp/say.txt ] && xcrun simctl openurl $D http://127.0.0.1:8137/eyes.html; done; echo "=== IPHONE"; cat /tmp/say.txt
