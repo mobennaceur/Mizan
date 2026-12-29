@@ -57,41 +57,41 @@ const since = (S: string[], i: number): number => { for (let k = 1; k <= S.lengt
 
 /** The riqq, and the tar of the Maghreb. Between two strong strokes it breathes: the part after a strong one is hardly touched, then the fingers grow towards the next. lead: it carries the rhythm itself. */
 export function jingles(F: Frame, lead: boolean): Hit[] {
-  const { N, S, v, sec, ub } = F, out: Hit[] = [], slow = sec * 2 >= 0.1; if (v === 1 && !lead && F.part === 'go' && sec * 2 < 0.13) { S.forEach((c, i) => { if (strong(c)) out.push({ i, s: c === 'D' ? 'D' : c === 'T' ? 'T' : 'K', v: c === 'D' ? 0.42 : 0.46, main: true }); }); return out; }
+  const { N, S, v, ub } = F, out: Hit[] = [];
   for (let i = 0; i < N; i++) {
     const c = S[i], on = i % 2 === 0, fill = i >= F.from; if (strong(c)) { out.push({ i, s: c === 'S' || c === 'F' ? 'T' : c, v: lead ? (c === 'D' ? (i ? 0.86 : 0.95) : c === 'T' ? 0.8 : 0.6) : c === 'D' ? (i ? 0.52 : 0.6) : c === 'T' ? 0.62 : 0.42, main: true }); continue; }
-    if (fill && slow) { if (on || sec >= 0.075) out.push({ i, s: 'J', v: 0.2 + 0.55 * F.rise(i) }); continue; } if (!on && (sec < 0.08 || v === 1)) continue; if (on && !slow) continue;
+    if (fill) { out.push({ i, s: 'J', v: 0.2 + 0.55 * F.rise(i) }); continue; } if (!on && v === 1) continue;
     const a = since(S, i), b = ahead(S, i); let x = v === 1 ? (i % ub === 0 ? 0.3 : 0.24) : a === 1 ? 0.13 : a % 2 === 0 ? 0.34 : 0.5; if (b === 1 && a > 2) x += 0.07; if (v === 2) x *= 0.82; if (v === 4) x *= 1.08; if (!lead) x *= 0.86;
-    if (v === 4 && b === 1 && a >= 4 && sec >= 0.1) { out.push({ i, s: 'j', v: x * 0.8 }, { i: i + 0.5, s: lead ? 'k' : 'j', v: x }); continue; }
+    if (v === 4 && b === 1 && a >= 4) { out.push({ i, s: 'j', v: x * 0.8 }, { i: i + 0.5, s: lead ? 'k' : 'j', v: x }); continue; }
     out.push({ i, s: lead ? (a % 2 ? 'k' : 't') : x > 0.4 ? 'J' : 'j', v: x });
   }
   return out;
 }
 /** The big goblet drum: it doubles the deep strokes from the second variation on, answers the high ones with a stopped stroke, and pushes into the next cycle. */
 export function under(F: Frame): Hit[] {
-  const { N, S, v, sec } = F, out: Hit[] = []; if (v === 1 && F.part === 'go') return out; let n = 0;
-  for (let i = 0; i < N && i < F.from; i++) { if (S[i] === 'D') out.push({ i, s: 'D', v: n++ ? 0.72 : 0.92, main: true }); else if ((S[i] === 'T' || S[i] === 'S') && v >= 2) out.push({ i, s: v >= 4 ? 'S' : 'T', v: v === 2 ? 0.2 : 0.28, main: true }); else if (v >= 3 && sec * 2 > 0.13 && S[i] === '.' && since(S, i) === 3 && ahead(S, i) >= 2 && S[(i - 3 + N) % N] === 'D') out.push({ i, s: 'D', v: v === 4 ? 0.44 : 0.34 }); }
-  if (F.from < N) { out.push({ i: F.from, s: 'D', v: 0.74, main: S[F.from] === 'D' }); const k = N - F.from; if (k >= 6 && F.chance(41) < 0.6) out.push({ i: N - 2, s: 'D', v: 0.6 }); for (let i = F.from + 1; i < N - 2; i++) if (S[i] === 'D') out.push({ i, s: 'D', v: 0.8, main: true }); } else if (v >= 3 && sec * 2 > 0.12 && S[N - 1] === '.' && (S[N - 2] === '.' || v === 4)) out.push({ i: S[N - 2] === '.' ? N - 2 : N - 1, s: 'D', v: 0.36 });
+  const { N, S, v } = F, out: Hit[] = []; if (v === 1 && F.part === 'go') return out; let n = 0;
+  for (let i = 0; i < N && i < F.from; i++) { if (S[i] === 'D') out.push({ i, s: 'D', v: n++ ? 0.72 : 0.92, main: true }); else if ((S[i] === 'T' || S[i] === 'S') && v >= 2) out.push({ i, s: v >= 4 ? 'S' : 'T', v: v === 2 ? 0.2 : 0.28, main: true }); else if (v >= 3 && S[i] === '.' && since(S, i) === 3 && ahead(S, i) >= 2 && S[(i - 3 + N) % N] === 'D') out.push({ i, s: 'D', v: v === 4 ? 0.44 : 0.34 }); }
+  if (F.from < N) { out.push({ i: F.from, s: 'D', v: 0.74, main: S[F.from] === 'D' }); const k = N - F.from; if (k >= 6 && F.chance(41) < 0.6) out.push({ i: N - 2, s: 'D', v: 0.6 }); for (let i = F.from + 1; i < N - 2; i++) if (S[i] === 'D') out.push({ i, s: 'D', v: 0.8, main: true }); } else if (v >= 3 && S[N - 1] === '.' && (S[N - 2] === '.' || v === 4)) out.push({ i: S[N - 2] === '.' ? N - 2 : N - 1, s: 'D', v: 0.36 });
   return out;
 }
 /** The frame drum: deep strokes that ring, high ones laid beside them, and in the fuller variations a brush on the weak half of the beat. */
 export function frame(F: Frame): Hit[] {
-  const { N, S, v, sec, ub } = F, out: Hit[] = []; let d = 0; for (let i = 0; i < N; i++) { const c = S[i], fill = i >= F.from; if (c === 'D') { if (v === 1 && d++ && F.part === 'go') continue; out.push({ i, s: 'D', v: i ? 0.5 : 0.66, main: true }); } else if (strong(c)) out.push({ i, s: 'T', v: v === 1 ? 0.28 : 0.4, main: true }); else if (fill && i >= N - 3 && i % 2 === 0 && sec >= 0.06) out.push({ i, s: 'T', v: 0.3 + 0.25 * F.rise(i) }); else if (v >= 3 && ub >= 2 && i % ub === ub / 2 && sec * 2 >= 0.12) out.push({ i, s: 'K', v: 0.24 }); }
+  const { N, S, v, ub } = F, out: Hit[] = []; let d = 0; for (let i = 0; i < N; i++) { const c = S[i], fill = i >= F.from; if (c === 'D') { if (v === 1 && d++ && F.part === 'go') continue; out.push({ i, s: 'D', v: i ? 0.5 : 0.66, main: true }); } else if (strong(c)) out.push({ i, s: 'T', v: v === 1 ? 0.28 : 0.4, main: true }); else if (fill && i >= N - 3 && i % 2 === 0) out.push({ i, s: 'T', v: 0.3 + 0.25 * F.rise(i) }); else if (v >= 3 && ub >= 2 && i % ub === ub / 2) out.push({ i, s: 'K', v: 0.24 }); }
   return out;
 }
 /** The heavy drum of weddings and of the dabke: deep strokes with the stick, and the thin one running on the other side. */
 export function great(F: Frame, own: boolean): Hit[] {
-  const { N, S, v, sec } = F, out: Hit[] = []; for (let i = 0; i < N; i++) { const c = S[i], fill = i >= F.from; if (c === 'D') out.push({ i, s: 'D', v: i ? 0.76 : 0.92, main: true }); else if (strong(c)) { if (v > 1 || own) out.push({ i, s: 'T', v: 0.46, main: true }); } else if (i % 2 === 0 && sec * 2 >= 0.1 && (fill || (v >= 3 && !own && F.chance(60 + i) < (v === 4 ? 0.85 : 0.6)))) out.push({ i, s: 't', v: fill ? 0.24 + 0.4 * F.rise(i) : 0.2 }); }
+  const { N, S, v } = F, out: Hit[] = []; for (let i = 0; i < N; i++) { const c = S[i], fill = i >= F.from; if (c === 'D') out.push({ i, s: 'D', v: i ? 0.76 : 0.92, main: true }); else if (strong(c)) { if (v > 1 || own) out.push({ i, s: 'T', v: 0.46, main: true }); } else if (i % 2 === 0 && (fill || (v >= 3 && !own && F.chance(60 + i) < (v === 4 ? 0.85 : 0.6)))) out.push({ i, s: 't', v: fill ? 0.24 + 0.4 * F.rise(i) : 0.2 }); }
   return out;
 }
 /** Finger cymbals and the iron clappers: their own written part, lighter on the weak places, and a little more when it is full. */
-export function metal(F: Frame, given: string[]): Hit[] { const { N, v, ub, sec } = F, out: Hit[] = []; if (v === 1 && F.part === 'go') return given.flatMap((c, i) => (c === 'o' ? [{ i, s: 'o', v: 0.5, main: true }] : [])); for (let i = 0; i < N; i++) { const c = given[i]; if (c !== '.') out.push({ i, s: c, v: (c === 'o' ? 0.7 : 0.48) * (i % ub === 0 ? 1 : 0.8), main: true }); else if (i % 2 === 0 && sec * 2 >= 0.1 && (i >= F.from || v >= 3) && F.chance(80 + i) < (i >= F.from ? 0.8 : 0.45)) out.push({ i, s: 'x', v: 0.3 }); } return out; }
+export function metal(F: Frame, given: string[]): Hit[] { const { N, v, ub } = F, out: Hit[] = []; if (v === 1 && F.part === 'go') return given.flatMap((c, i) => (c === 'o' ? [{ i, s: 'o', v: 0.5, main: true }] : [])); for (let i = 0; i < N; i++) { const c = given[i]; if (c !== '.') out.push({ i, s: c, v: (c === 'o' ? 0.7 : 0.48) * (i % ub === 0 ? 1 : 0.8), main: true }); else if (i % 2 === 0 && (i >= F.from || v >= 3) && F.chance(80 + i) < (i >= F.from ? 0.8 : 0.45)) out.push({ i, s: 'x', v: 0.3 }); } return out; }
 /** Hands: where they are written, from the second variation on; in a fill they clap the weak halves. */
 export function hands(F: Frame, given: string[]): Hit[] { const { N, v, ub } = F, out: Hit[] = []; for (let i = 0; i < N; i++) { if (given[i] === 'X') { if (v > 1 || F.part !== 'go') out.push({ i, s: 'X', v: v === 2 ? 0.6 : 0.76, main: true }); } else if (i >= F.from && ub >= 2 && i % ub === ub / 2 && F.chance(90 + i) < 0.7) out.push({ i, s: 'X', v: 0.46 + 0.25 * F.rise(i) }); } return out; }
 /** Small drums that chatter beside the first one: the pair of kettledrums, the clay drums. */
-export function chatter(F: Frame): Hit[] { const { N, S, v, sec, ub } = F, out: Hit[] = []; for (let i = 0; i < N; i++) { const c = S[i]; if (strong(c)) out.push({ i, s: c === 'D' ? 'D' : 'T', v: c === 'D' ? 0.6 : 0.46, main: true }); else if (i % 2 === 0 && sec * 2 >= 0.1 && (v >= 3 || i >= F.from || (v === 2 && i % ub !== 0))) out.push({ i, s: 'T', v: i >= F.from ? 0.24 + 0.32 * F.rise(i) : 0.2 }); } return out; }
+export function chatter(F: Frame): Hit[] { const { N, S, v, ub } = F, out: Hit[] = []; for (let i = 0; i < N; i++) { const c = S[i]; if (strong(c)) out.push({ i, s: c === 'D' ? 'D' : 'T', v: c === 'D' ? 0.6 : 0.46, main: true }); else if (i % 2 === 0 && (v >= 3 || i >= F.from || (v === 2 && i % ub !== 0))) out.push({ i, s: 'T', v: i >= F.from ? 0.24 + 0.32 * F.rise(i) : 0.2 }); } return out; }
 /** A shaken gourd: every eighth, and the sixteenths between when there is time for them. */
-export function gourd(F: Frame): Hit[] { const { N, v, sec, ub } = F, out: Hit[] = []; for (let i = 0; i < N; i++) { const on = i % 2 === 0; if (on ? sec * 2 < 0.09 : sec < 0.085 || v === 1) continue; out.push({ i, s: 'x', v: (i % ub === 0 ? 0.5 : on ? 0.66 : 0.3) * (i >= F.from ? 1 + 0.4 * F.rise(i) : 1) }); } return out; }
+export function gourd(F: Frame): Hit[] { const { N, v, ub } = F, out: Hit[] = []; for (let i = 0; i < N; i++) { const on = i % 2 === 0; if (!on && v === 1) continue; out.push({ i, s: 'x', v: (i % ub === 0 ? 0.5 : on ? 0.66 : 0.3) * (i >= F.from ? 1 + 0.4 * F.rise(i) : 1) }); } return out; }
 
 /** Fills of the first drum, by the number of parts they take. Every one of them leads to a strong first beat. The bare variations take the first three of a row, which only turn the corner; whoever asks for a fill gets one of the others. */
 export const TURNS: Record<number, string[]> = { 2: ['Tk', 'tk', 'TT'], 3: ['T.k', 'Tkt', 'tkT', 'TkT'], 4: ['T.tk', 'tkTk', 'T.TT', 'TkTk', 'TkTT', 'qkTk'], 6: ['T..Tkt', 'T.tkTk', 'T.T.TT', 'TkTkTk', 'TktTkt', 'TktkTT', 'qkTkTT'], 8: ['T...tkTk', 'T.tkT.tk', 'T..T..Tk', 'TkTkTkTk', 'DkTkDkTk', 'TktTktTk', 'tktkTkTT', 'T.qkT.qq', 'TktkTTkk', 'qktkTkTT'], 12: ['T.tkT.tkTkTk', 'T..T..T..Tkt', 'D.TkD.TkT.tk', 'TktTktTktTkT', 'DkTkDkTkTkTT', 'TktkTktkTkTT'] };

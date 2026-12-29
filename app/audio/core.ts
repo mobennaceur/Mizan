@@ -8,7 +8,7 @@ import { LEAD } from '../../engine/oud.ts';
 import { type Stroke, bendAt, courseOf, keyOf as nameOf, soundOf } from '../../engine/voice.ts';
 import { roomOf } from '../../engine/room.ts';
 import { KEY_LEAD, PIANO_GAIN, keyFor } from '../../engine/piano.ts';
-import { BESIDE, LOUD } from '../../engine/drummer.ts';
+import { BESIDE, type Blow, LOUD } from '../../engine/drummer.ts';
 import { fresh, openDrums } from './drums.ts';
 import { keyBuf, openKeys } from './piano.ts';
 
@@ -100,6 +100,11 @@ export function pluck(freq: number, o: Plucked = {}) {
 export async function inTurn(freqs: number[], gap: number, o: Plucked = {}): Promise<{ at: number[]; stop: () => void }> { const c = await unlock(), q = { dur: gap + 0.12, ...o }; await Promise.race([prepare(freqs.map((f) => needOf(single(f, q)))), new Promise((r) => setTimeout(r, 1200))]); const t0 = c.currentTime + 0.08, cut = freqs.map((f, i) => pluck(f, { ...q, t: t0 + i * gap })); return { at: freqs.map((_, i) => t0 + i * gap), stop: () => cut.forEach((x) => x()) }; }
 /** The same for notes that each have a moment and a length of their own, in seconds from the first. */
 export async function atTimes(L: { f: number; at: number; d: number }[], gain = 0.8): Promise<{ at: number; stop: () => void }> { const c = await unlock(); await Promise.race([prepare(L.map((x) => needOf(single(x.f, { dur: x.d, gain })))), new Promise((r) => setTimeout(r, 1500))]); const t0 = c.currentTime + 0.08, cut = L.map((x) => pluck(x.f, { t: t0 + x.at, dur: x.d, gain })); return { at: t0, stop: () => cut.forEach((x) => x()) }; }
+/** A stroke of a drum as the drummer has set it: at its moment, as strong as it is meant, and stopped when the same skin is struck again. spt: seconds of a tick. */
+export function struck(b: Blow, t: number, spt: number): { src: AudioBufferSourceNode; g: GainNode; end: number } | null {
+  const I = instById(b.inst), v = start(strokeBuf(b.inst, b.s, b.way), t, b.v * I.gain * LOUD, bus.perc, I.pan * 0.6); if (!v) return null; v.src.playbackRate.value = b.rate; if (b.cut === undefined || b.cut * spt > 1.5) return { ...v, end: t + 1.6 };
+  const at = t + b.cut * spt, rel = b.rel ?? 0.02, end = at + rel * 7; try { v.g.gain.setTargetAtTime(0, at, rel); v.src.stop(end + 0.01); } catch { /* ended */ } return { ...v, end };
+}
 export function stroke(inst: InstId, s: string, t?: number, v = 1, variant = 0) { const I = instById(inst); start(strokeBuf(inst, s, variant), t ?? ac().currentTime, v * I.gain * LOUD, bus.perc, I.pan * 0.6); }
 /** How long after it is sent a sound is heard: what the phone says, and what the player has added for headphones that do not say it. */
 export const latency = () => (ctx ? ((ctx as any).outputLatency || ctx.baseLatency || 0.02) + settings.value.lag / 1000 : 0);
