@@ -1,18 +1,18 @@
 /* Shared helpers of the importers: from timed notes to bars of the score model. */
-import { TPQ, type Acc, type Measure, type Meter, type Piece, type ScoreNote, type Step, barTicksOf, soundsAt } from '../score.ts';
+import { TPQ, type Acc, type Mark, type Measure, type Meter, type Piece, type ScoreNote, type Step, barTicksOf, lengthOf, soundsAt } from '../score.ts';
 
 export interface RawNote { tick: number; dur: number; step?: Step; acc?: Acc; oct?: number; rest?: boolean; tie?: boolean; pick?: 'd' | 'u' | null }
 export interface ImportInfo { kind: 'musicxml' | 'midi' | 'abc' | 'text'; parts: { id: string; name: string; notes: number }[]; part: string; notes: string[] }
 export interface ImportResult { piece: Piece; info: ImportInfo }
 
 const VALUES: [number, number, number][] = [ // ticks, den, dots
-  [288, 1, 1], [192, 1, 0], [168, 2, 2], [144, 2, 1], [96, 2, 0], [84, 4, 2], [72, 4, 1], [48, 4, 0], [36, 8, 1], [24, 8, 0], [18, 16, 1], [12, 16, 0], [6, 32, 0]];
+  [288, 1, 1], [192, 1, 0], [168, 2, 2], [144, 2, 1], [96, 2, 0], [84, 4, 2], [72, 4, 1], [48, 4, 0], [36, 8, 1], [24, 8, 0], [18, 16, 1], [12, 16, 0], [9, 32, 1], [6, 32, 0], [3, 64, 0]];
 const TRIP: Record<number, number> = { 64: 2, 32: 4, 16: 8, 8: 16, 4: 32 };
 /** Written values that add up to a length. Lengths of the triplet grid come back marked. */
 export function values(ticks: number): { ticks: number; den: number; dots: number; trip?: boolean }[] {
   if (TRIP[ticks]) return [{ ticks, den: TRIP[ticks], dots: 0, trip: true }];
   const out: { ticks: number; den: number; dots: number }[] = []; let left = ticks;
-  while (left >= 6) { const v = VALUES.find((q) => q[0] <= left)!; out.push({ ticks: v[0], den: v[1], dots: v[2] }); left -= v[0]; }
+  const least = ticks % 3 === 0 && ticks % 2 ? 3 : 6; while (left >= least) { const v = VALUES.find((q) => q[0] <= left)!; out.push({ ticks: v[0], den: v[1], dots: v[2] }); left -= v[0]; }
   return out;
 }
 export const newMeasure = (meter: Meter): Measure => ({ notes: [], ticks: 0, rs: false, re: false, fin: false, dbl: false, annot: [], warn: null, meter });
@@ -30,10 +30,22 @@ export function groupTriplets(notes: (ScoreNote & { trip?: boolean })[]): void {
   }
 }
 
+/** Marks on one note that are drawn together: a line and a dot, an accent and a dot, an accent and a line. */
+export const withMark = (a: Mark | undefined, b: Mark | undefined): Mark | undefined => { if (!a || !b || a === b) return b || a; const s = [a, b].sort().join(); return ({ 'st,te': 'ts', 'ac,st': 'as', 'ac,te': 'at' } as Record<string, Mark>)[s] || (a === 'fe' ? a : b); };
+/** Groups of any number: notes that carry their ratio (tr: so many in the time of so many) are put together until the group is full; end closes one that the file closes itself. */
+export function groupTuplets(notes: (ScoreNote & { tr?: [number, number]; end?: boolean })[]): void {
+  const val = (n: ScoreNote) => (4 * TPQ) / n.den; let i = 0;
+  while (i < notes.length) {
+    const r = notes[i].tr; if (!r) { delete notes[i].end; i++; continue; } let j = i, sum = 0, least = Infinity, dots = false; const id = ++tupId;
+    while (j < notes.length && notes[j].tr && notes[j].tr![0] === r[0] && notes[j].tr![1] === r[1]) { const n = notes[j++]; sum += lengthOf({ den: n.den, dots: n.dots }); least = Math.min(least, val(n)); dots ||= n.dots > 0; if (n.end || Math.abs(sum - r[0] * val(notes[i])) < 0.01 || (!dots && Math.abs(sum - r[0] * least) < 0.01)) break; }
+    for (let k = i; k < j; k++) { notes[k].tup = { id, pos: k - i, ...(r[0] === 3 && r[1] === 2 ? {} : { n: r[0], m: r[1] }) }; delete notes[k].tr; delete notes[k].end; } i = j;
+  }
+}
+
 /** Lays notes with absolute ticks into bars, adding rests and ties where a note crosses a bar line. */
 export function toMeasures(raw: RawNote[], meters: { tick: number; meter: Meter }[], total: number): Measure[] {
   const ms: Measure[] = []; let t = 0, mi = 0;
-  const notes = raw.filter((n) => n.dur >= 4).sort((a, b) => a.tick - b.tick);
+  const notes = raw.filter((n) => n.dur >= 3).sort((a, b) => a.tick - b.tick);
   let k = 0; let carry: RawNote | null = null;
   while (t < total || carry || k < notes.length) {
     while (mi + 1 < meters.length && meters[mi + 1].tick <= t) mi++;
