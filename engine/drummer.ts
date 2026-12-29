@@ -129,11 +129,11 @@ export function placesFor(r: Iqa, perf: Performance, phr: { from: number }[], st
 }
 
 /** Renders whole cycles to one channel. The track for a locked screen, and the tests, are made with it. exact: the written strokes at their very moments. */
-export function renderRhythm(r: Iqa, bpm: number, cycles: number, fs: number, opt: RenderOpt & { dress?: Dress; exact?: boolean; tail?: boolean; vol?: number; places?: (n: number) => Place } = {}): Float32Array {
-  const spt = 60 / toQuarterBpm(r, bpm) / TPQ, C = cycleTicks(r), total = Math.round(C * cycles * spt * fs), y = new Float32Array(total + (opt.tail ? fs : 0)), cache = new Map<string, Float32Array | null>(), dress = opt.exact ? 0 : opt.dress;
+export function renderRhythm(r: Iqa, bpm: number, cycles: number, fs: number, opt: RenderOpt & { dress?: Dress; exact?: boolean; tail?: boolean; vol?: number; places?: (n: number) => Place; /** when a tick of the track is heard, in seconds, where the tempo is not even; and how long the track is */ when?: (k: number) => number; sec?: number } = {}): Float32Array {
+  const spt = 60 / toQuarterBpm(r, bpm) / TPQ, C = cycleTicks(r), total = Math.round((opt.sec ?? C * cycles * spt) * fs), y = new Float32Array(total + (opt.tail ? fs : 0)), cache = new Map<string, Float32Array | null>(), dress = opt.exact ? 0 : opt.dress;
   for (let c = 0; c < cycles; c++) for (const b of blowsOf(r, (opt.places || ((n) => placeOf(r, n)))(c), { kit: opt.kit, dress, spt })) {
     const way = opt.exact ? 0 : b.way, key = b.inst + b.s + way; if (!cache.has(key)) cache.set(key, renderStroke(b.inst, b.s, fs, way)); const s = cache.get(key); if (!s) continue;
-    lay(y, s, Math.max(0, Math.round((c * C + b.o) * spt * fs + (opt.exact ? 0 : b.dt * fs))), b.v * instById(b.inst).gain, opt.exact ? { rate: 1 } : b, spt, fs, !opt.tail);
+    lay(y, s, Math.max(0, Math.round((opt.when ? opt.when(c * C + b.o) : (c * C + b.o) * spt) * fs + (opt.exact ? 0 : b.dt * fs))), b.v * instById(b.inst).gain, opt.exact ? { rate: 1 } : b, spt, fs, !opt.tail);
   }
   const vol = opt.vol ?? 0.6; for (let i = 0; i < y.length; i++) y[i] = soft(y[i] * LOUD) * vol;
   return y;

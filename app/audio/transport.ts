@@ -1,6 +1,6 @@
 /* Plays a score, a rhythm cycle and a click on one clock counted in ticks, so tempo, pattern and mix can change while it runs. */
 import { signal } from '@preact/signals';
-import { type Meter, type Performance, TPQ, barHolding, barTicksOf } from '../../engine/score.ts';
+import { type Meter, type Performance, TPQ, barHolding, barTicksOf } from '../../engine/score.ts'; import { speedAt } from '../../engine/pace.ts';
 import { type Click, type ClickId, type ShapeId, clicksOf, noteClicks, pickup, shapeOf, unitOf } from '../../engine/pulse.ts';
 import { type Iqa, type KitSetting, cycleTicks } from '../../engine/iqa.ts';
 import { type Blow, type Dress, LOUD, type Place, blowsOf, fillAt, fixed, placeOf, placesFor, soundsOf } from '../../engine/drummer.ts';
@@ -77,7 +77,7 @@ export class Transport implements Beside {
   private turns: number[] = []; private turnsOf: Performance | null = null;
   private barStart(k: number) { const p = this.s.perf; return p ? barHolding(p, k).from : k; }
   private barAt(k: number): [number, number] { const p = this.s.perf; if (!p) return [0, 0]; const b = barHolding(p, k); return [b.i, b.from]; }
-  private spt(k: number) { const f = this.s.factor && this.s.perf && k >= 0 ? this.s.factor(this.s.perf.order[this.barAt(k)[0]] ?? 0) : 1; return 60 / (this.s.bpm * Math.max(0.2, f)) / TPQ; }
+  private spt(k: number) { const f = (this.s.factor && this.s.perf && k >= 0 ? this.s.factor(this.s.perf.order[this.barAt(k)[0]] ?? 0) : 1) * (k >= 0 ? speedAt(this.s.perf?.pace, k) : 1); return 60 / (this.s.bpm * Math.max(0.2, f)) / TPQ; }
   seek(k: number) { this.tick = Math.max(0, k); this.bar = -1; this.ei = this.s.perf ? this.s.perf.events.findIndex((e) => e.tick >= this.tick) : 0; if (this.ei < 0) this.ei = this.s.perf!.events.length; this.r0 = this.barStart(this.tick); this.b0 = this.barAt(this.tick)[0]; if (this.playing.value) { this.pre = 0; this.hush(); this.rehearse(); this.t = ac().currentTime + 0.06; this.marks = []; } else if (!this.alone.value) this.marks = [{ t: 0, tick: this.tick, spt: 0 }]; }
   /** The meter of the bar where the music starts, and what a short first bar leaves out of it. */
   private head(k = this.tick): { m: Meter; bar: number; gone: number; limp: boolean } { const p = this.s.perf, i = this.barAt(k)[0], m = (p ? p.meters[i] : this.s.beats || this.s.rhythm?.meter || [4, 4]) as Meter; return { m, bar: barTicksOf(m), gone: this.short(i), limp: this.limp(m) }; }
