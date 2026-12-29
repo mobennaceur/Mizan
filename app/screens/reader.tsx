@@ -33,7 +33,7 @@ export function Reader() {
   // the note in hand stays in the open part of the page, above the keys
   // the address names a note: also when only the note changes, and the page stays
   useEffect(() => { if (q0.m && (sel?.mi !== +q0.m - 1 || sel.ni !== Math.max(0, +(q0.n || 1) - 1))) setSel({ mi: +q0.m - 1, ni: Math.max(0, +(q0.n || 1) - 1) }); }, [q0.m, q0.n]);
-  useEffect(() => { if (!sel || view === 'text') return; const t = setTimeout(() => { const r = document.querySelector('.score .cur, .pic .cur')?.getBoundingClientRect(); if (r && r.height) bringIn(r.top, r.bottom, null); }, 60); return () => clearTimeout(t); }, [sel?.mi, sel?.ni, view]);
+  useEffect(() => { if (!sel || view === 'text') return; let n = 0, late = false; const f = () => { const r = document.querySelector('.score .cur, .pic .cur')?.getBoundingClientRect(); if (r && r.height) { bringIn(r.top, r.bottom, null); if (!late) { late = true; t = setTimeout(f, 420); /* the keys below slide in meanwhile, and may cover it */ } } else if (++n < 15) t = setTimeout(f, 90); /* the sheet is not drawn yet */ }; let t = setTimeout(f, 60); return () => clearTimeout(t); }, [sel?.mi, sel?.ni, view]);
   if (!rec || !p || !c) return <><Head title="قارئ النوتة" to="pieces" /><Empty title="هذه المقطوعة غير موجودة" act={<Btn onClick={() => go('pieces', { replace: true })}>مقطوعاتي</Btn>} /></>;
   const piece = p.piece, m = sel ? piece.measures[sel.mi] : null, n = m && sel ? m.notes[sel.ni] : null;
   const last = () => pieceById(rec.id) || rec; // a sheet stays open over several changes: each one starts from the newest text
