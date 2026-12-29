@@ -43,7 +43,7 @@ async function kick() {
 function leave(why = '') { P = null; queue.clear(); db.onPut = null; db.onDel = null; remote.fetchFile = null; put({ state: 'none', where: '', why, pending: 0 }); }
 const files = (s: Store, r: any): string[] => (s === 'psrc' ? r?.cloud?.pages || [] : s === 'vmeta' ? [r?.cloud?.asset, r?.cloud?.poster].filter(Boolean) : []);
 const urlOf = (b: Blob) => new Promise<string>((ok, bad) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = bad; f.readAsDataURL(b); });
-async function thumb(b: Blob): Promise<string> { try { const m = await createImageBitmap(b), w = Math.min(260, m.width), h = Math.round((m.height * w) / m.width), c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(m, 0, 0, w, h); return c.toDataURL('image/jpeg', 0.6); } catch { return ''; } }
+async function thumb(b: Blob): Promise<string> { try { const m = await createImageBitmap(b), w = Math.min(260, m.width), h = Math.round((m.height * w) / m.width), c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true })!; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(m, 0, 0, w, h); return c.toDataURL('image/jpeg', 0.6); } catch { return ''; } }
 
 /** Makes both sides equal: the newer copy of each item wins, and what was deleted stays deleted. */
 async function level(p: Place): Promise<number> {

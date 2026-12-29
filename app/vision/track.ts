@@ -21,7 +21,7 @@ export async function trackHands(film: Blob, all: number[], less: (max: number) 
   const sure = async (f: () => Promise<void>) => { for (;;) { try { if (!h) await start(); return await f(); } catch (e) { if (!spare--) throw e; await end(); for (let k = 0; k < 12; k++) { await new Promise((r) => setTimeout(r, 700)); if (draws()) break; } } } };
   const v = new Film(film);
   try {
-    if (!(await v.open())) throw new Error('film'); const k = Math.min(1, 640 / Math.max(v.w, v.h)), c = document.createElement('canvas'); c.width = Math.round(v.w * k); c.height = Math.round(v.h * k); const g = c.getContext('2d')!, frames: HandFrame[] = []; await sure(async () => {}); const cost: number[] = [], t0 = performance.now(); let times = all, slow = 0, vague = 0, age = born;
+    if (!(await v.open())) throw new Error('film'); const k = Math.min(1, 640 / Math.max(v.w, v.h)), c = document.createElement('canvas'); c.width = Math.round(v.w * k); c.height = Math.round(v.h * k); const g = c.getContext('2d', { willReadFrequently: true })!, frames: HandFrame[] = []; await sure(async () => {}); const cost: number[] = [], t0 = performance.now(); let times = all, slow = 0, vague = 0, age = born;
     /** A tracker whose graphics part is gone sees no hands and does not say so. The pictures at the end without hands are therefore not believed, and looked at again. */
     const blind = () => { while (frames.length && !frames[frames.length - 1].hands.length) frames.pop(); };
     for (let i = 0; i < times.length && !stop.on && !stop.off?.aborted; i++) {

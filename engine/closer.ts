@@ -10,16 +10,15 @@ const offs = (G: [string, number][]) => { const m = new Map<string, [number, num
 const soft = (a: Float32Array, at: number, n: number): number[] => { const v = Array.from(a.subarray(at, at + n)), m = Math.max(...v), e = v.map((x) => Math.exp(x - m)), s = e.reduce((x, y) => x + y, 0); return e.map((x) => x / s); };
 /** What the second look tells about one note beside its value and its sign. */
 export interface Near { /** chance of nothing, a head, a small head, a rest */ o: number[]; slashes: number; ps: number; head: '' | 'xh' | 'dh'; ph: number; go: number; gi: number; broken: number; marks: Record<'st' | 'te' | 'ac' | 'ma' | 'sm' | 'hm', number> }
-/** How much the first and the second look count for every kind, and what is added to it: fitted on staves that neither of them had seen. */
-const all = (n: number, v: number) => Array<number>(n).fill(v);
-export const TRUST: Record<string, [number[], number[], number[]]> = { nd: [all(8, 0.5), all(8, 1), all(8, 0)], na: [all(10, 0.4), all(10, 1), all(10, 0)], nt: [all(3, 0.5), all(3, 1), all(3, 0)], rd: [all(8, 1), all(8, 0.5), all(8, 0)] };
+/** How much the first and the second look count where both know the kinds: found on staves that neither had seen. Weights of their own for every kind gained nothing there. */
+export const TRUST = { nd: [0.5, 1], na: [0.4, 1], nt: [0.5, 1], rd: [1, 0.5] } as Record<string, [number, number]>;
 
 /** The first look laid out wide: a kind it does not know gets a small part of the one it would have been taken for. */
 export function widen(a: Float32Array): Float32Array {
   const o = new Float32Array(LEN); for (const [n, c] of ATT) { const [p] = A0.get(n)!, [q, k] = A1.get(n)!; o.set(a.subarray(p, p + c), q); if (k === c) continue; if (n === 'na') { o[q + 8] = Math.max(o[q + 2], o[q + 4], o[q + 7]) - 2.5; o[q + 9] = Math.max(o[q + 1], o[q + 5], o[q + 6]) - 2.5; } else { o[q + 6] = o[q + 5] - 1; o[q + 7] = o[q + 5] - 2.5; } } return o;
 }
 /** Both looks weighed into one. */
-function weigh2(a: Float32Array, b: Float32Array, name: string, from: string) { const [q, c] = A1.get(name)!, [p, k] = N0.get(from)!, x = soft(a, q, c), y = soft(b, p, k), [wa, wb, w0] = TRUST[name]; for (let i = 0; i < c; i++) a[q + i] = wa[i] * Math.log(Math.max(1e-5, x[i])) + wb[i] * Math.log(Math.max(1e-5, y[i] ?? 1e-5)) + w0[i]; }
+function weigh2(a: Float32Array, b: Float32Array, name: string, from: string) { const [q, c] = A1.get(name)!, [p, k] = N0.get(from)!, x = soft(a, q, c), y = soft(b, p, k), [wa, wb] = TRUST[name]; for (let i = 0; i < c; i++) a[q + i] = wa * Math.log(Math.max(1e-6, x[i])) + wb * Math.log(Math.max(1e-6, y[i] ?? 1e-6)); }
 /** Looks at a note or a rest from near and puts what it sees into its properties. */
 export function closer(N: Net, I: Float32Array, W: number, z: { o: string; p: number; u: number; pos: number; a: Float32Array; near?: Near }): void {
   const b = seeNote(N, I, W, z.u * NS, (TOP + 4 - z.pos / 2) * NS), of = (n: string) => { const [p, k] = N0.get(n)!; return soft(b, p, k); }, o = of('o');
@@ -27,6 +26,19 @@ export function closer(N: Net, I: Float32Array, W: number, z: { o: string; p: nu
   const s = of('s'), h = of('h'), is = s.indexOf(Math.max(...s)), ih = h.indexOf(Math.max(...h)), yes = (n: string) => of(n)[1]; z.near = { o, slashes: is, ps: s[is], head: (['', 'xh', 'dh'] as const)[ih], ph: h[ih], go: yes('go'), gi: yes('gi'), broken: yes('ap'), marks: { st: yes('st'), te: yes('te'), ac: yes('ac'), ma: yes('ma'), sm: yes('sm'), hm: yes('hm') } };
 }
 
+const MARK6 = ['st', 'te', 'ac', 'ma', 'sm', 'hm'] as const, OWN4 = ['st', 'te', 'ac', 'ma'] as const;
+/** For every mark: what the six answers of the second look count for it, then what the first look put beside the note, and a constant. */
+const MARKS: number[][] = [
+  [1.03, 0.09, 0.03, 0.24, 0.2, 0.22, 1.91, -0.08, 0.1, -0.39, 3.15],
+  [0.1, 1.07, 0.03, 0.13, 0.2, 0.13, -0.07, 2.44, -0.03, 0.26, 2.47],
+  [0.05, 0.08, 0.97, 0.2, 0.13, 0.15, -0.36, -0.23, 2.23, -0.09, 1.24],
+  [0.2, -0.35, -0.41, 1.06, -0.03, 0.22, -0.92, -0.01, 0, 2.26, -3.73],
+  [0.13, 0.03, -0.12, 0.23, 1.02, 0.1, -0.51, -0.1, -0.08, -0.1, 0.51],
+  [0.04, 0.05, 0.13, -0.13, -0.01, 1.06, -0.05, -0.21, -0.72, -0.01, -0.73]];
+/** The chance of every mark at one note. own: the chance that the first look gave to a mark which stands at this note. */
+export function marksAt(m: Near['marks'], own: (k: 'st' | 'te' | 'ac' | 'ma') => number): Record<(typeof MARK6)[number], number> {
+  const lg = (p: number) => Math.max(-6, Math.min(6, Math.log(Math.max(1e-4, p) / Math.max(1e-4, 1 - p)))), x = [...MARK6.map((k) => lg(m[k])), ...OWN4.map(own), 1]; return Object.fromEntries(MARK6.map((k, i) => [k, 1 / (1 + Math.exp(-MARKS[i].reduce((s, w, j) => s + w * x[j], 0)))])) as Record<(typeof MARK6)[number], number>;
+}
 /** A head that stands clear of the staff has a short line under it, or through it. The 8 of an octave line and other print have none. u, v: its middle along the staff and down from the highest line, in spaces. */
 export function ledger(I: Float32Array, W: number, u: number, v: number): boolean {
   if (v > -0.8 && v < 4.8) return true; const y = Math.round((TOP + (v < 2 ? -1 : 5)) * NS), side = (a: number, b: number) => { let top = 0; for (let d = -2; d <= 2; d++) { let s = 0, n = 0; for (let x = Math.round((u + a) * NS); x <= Math.round((u + b) * NS); x++) { if (x < 0 || x >= W || y + d < 0 || y + d >= NH) continue; s += I[(y + d) * W + x]; n++; } if (n) top = Math.max(top, s / n); } return top; };
@@ -39,9 +51,9 @@ export interface Figure { k: 'num' | 'breath' | 'cut'; /** the number */ n: numb
 export function figureAt(N: Net, I: Float32Array, W: number, u: number, v: number): { kind: number[]; n: number; pn: number; tens: number[]; ones: number[] } { const r = seeFig(N, I, W, u * NS, (v + TOP) * NS), g = (n: string) => { const [p, k] = F0.get(n)!; return soft(r, p, k); }, tens = g('tens'), ones = g('ones'), t = tens.indexOf(Math.max(...tens)), o = ones.indexOf(Math.max(...ones)); return { kind: g('kind'), n: 10 * t + o, pn: tens[t] * ones[o], tens, ones }; }
 const INKED = 0.42;
 /** The staff without its lines: a thin run of ink on the place of a line goes, what is thicker or crosses it stays. */
-export function bare(I: Float32Array, W: number): Uint8Array {
+export function bare(I: Float32Array, W: number, /** how many spaces lower than usual the strip begins */ lift = 0): Uint8Array {
   const b = new Uint8Array(W * NH); for (let i = 0; i < b.length; i++) b[i] = I[i] > INKED ? 1 : 0; const thin = Math.round(0.36 * NS);
-  for (let l = 0; l < 5; l++) { const c = Math.round((TOP + l) * NS); for (let x = 0; x < W; x++) { let y = -1; for (const d of [0, -1, 1, -2, 2]) if (b[(c + d) * W + x]) { y = c + d; break; } if (y < 0) continue; let a = y, e = y; while (a > 0 && b[(a - 1) * W + x]) a--; while (e < NH - 1 && b[(e + 1) * W + x]) e++; if (e - a + 1 <= thin) for (let q = a; q <= e; q++) b[q * W + x] = 0; } }
+  for (let l = 0; l < 5; l++) { const c = Math.round((TOP + l - lift) * NS); if (c < 3 || c > NH - 4) continue; for (let x = 0; x < W; x++) { let y = -1; for (const d of [0, -1, 1, -2, 2]) if (b[(c + d) * W + x]) { y = c + d; break; } if (y < 0) continue; let a = y, e = y; while (a > 0 && b[(a - 1) * W + x]) a--; while (e < NH - 1 && b[(e + 1) * W + x]) e++; if (e - a + 1 <= thin) for (let q = a; q <= e; q++) b[q * W + x] = 0; } }
   return b;
 }
 interface Loose { x0: number; y0: number; x1: number; y1: number; n: number }
@@ -91,7 +103,7 @@ function hookAt(I: Float32Array, W: number, u: number, v: number): number {
   const D = (down - up) / NS; return Math.max(up, down) < 0.45 * NS || Math.abs(D) < 0.25 ? 0 : D > 0 ? 1 : -1;
 }
 /** Octave lines: an 8 or a 15 over or under the staff with its row of dashes. */
-export function octaves(I: Float32Array, W: number, F: Figure[], used: Set<Figure>): Octave[] { const out: Octave[] = []; for (const f of F) { if (f.k !== 'num' || (f.n !== 8 && f.n !== 15) || f.p < 0.4 || (f.v > -0.8 && f.v < 4.8)) continue; const d = dashes(I, W, f.u + f.w / 2 + 0.05, f.v); if (!d) continue; used.add(f); out.push({ a: f.u - f.w / 2, e: d.end, oct: (f.n === 8 ? 1 : 2) * (f.v < 0 ? 1 : -1), p: f.p, f, hook: hookAt(I, W, d.end, d.y) }); } return out; }
+export function octaves(I: Float32Array, W: number, F: Figure[], used: Set<Figure>, lift = 0): Octave[] { const out: Octave[] = []; for (const f of F) { const v = f.v + lift; if (f.k !== 'num' || (f.n !== 8 && f.n !== 15) || f.p < 0.4 || (v > -0.8 && v < 4.8)) continue; const d = dashes(I, W, f.u + f.w / 2 + 0.05, f.v); if (!d) continue; used.add(f); out.push({ a: f.u - f.w / 2, e: d.end, oct: (f.n === 8 ? 1 : 2) * (v < 0 ? 1 : -1), p: f.p, f, hook: hookAt(I, W, d.end, d.y) }); } return out; }
 /** How plainly a thin straight line runs from one place to another, clear of ink beside it: a slide between two heads. Where it crosses a line of the staff nothing can be told, and nothing is counted. In spaces. */
 export function lineBetween(I: Float32Array, W: number, u0: number, v0: number, u1: number, v1: number): number {
   const L = Math.hypot(u1 - u0, v1 - v0), n = Math.max(6, Math.round(L * 8)), nx = -(v1 - v0) / (L || 1), ny = (u1 - u0) / (L || 1), staff = (v: number) => v > -0.2 && v < 4.2 && Math.abs(v - Math.round(v)) < 0.17, ink = (u: number, v: number) => { const x = Math.round(u * NS), y = Math.round((v + TOP) * NS); return x >= 0 && y >= 0 && x < W && y < NH ? I[y * W + x] : 0; }; let on = 0, m = 0;

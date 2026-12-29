@@ -22,8 +22,8 @@ export class Film {
   get w() { return this.v.videoWidth; } get h() { return this.v.videoHeight; } get duration() { return isFinite(this.v?.duration) ? this.v.duration : 0; }
   /** Goes to a moment. False when the phone does not get there. */
   async at(t: number, ms = 2500): Promise<boolean> { for (let k = 0; ; k++) { const s = this.ev('seeked', ms); this.shown = -9; this.v.currentTime = Math.max(0, Math.min(t, (this.duration || t) - 0.05)); if (await s) return true; if (k > 1 || !(await this.open())) return false; } }
-  /** A few dots of the picture on show, to tell one picture from the next. */
-  private sign(): string { const q = this.tiny.getContext('2d')!; q.drawImage(this.v, 0, 0, 32, 18); const d = q.getImageData(0, 0, 32, 18).data; let s = ''; for (let i = 0; i < d.length; i += 12) s += String.fromCharCode(d[i] + 1, d[i + 1] + 1); return s; }
+  /** A few dots of the picture on show, to tell one picture from the next. The sheet is one that is read often: another kind is kept by the graphics part of the machine, and some Safari cannot read it back at all. */
+  private sign(): string { const q = this.tiny.getContext('2d', { willReadFrequently: true })!; q.drawImage(this.v, 0, 0, 32, 18); const d = q.getImageData(0, 0, 32, 18).data; let s = ''; for (let i = 0; i < d.length; i += 12) s += String.fromCharCode(d[i] + 1, d[i + 1] + 1); return s; }
   /** Draws the moment. The picture counts once the phone names its moment; when it is still the last picture then, the new one is given a tenth of a second to arrive. After opening, a film player is ahead of its own pictures: the first ones count only when they no longer change. Where the phone names nothing, a picture equal to the last one is not believed at once: the new one may still be on its way, and a slow phone
       is asked for the moment a second time. False when it is not certain that the picture belongs to the moment. */
   async draw(g: CanvasRenderingContext2D, w: number, h: number): Promise<boolean> {
