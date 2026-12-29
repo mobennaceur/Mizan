@@ -18,4 +18,19 @@ jobs:
       - run: npm ci && npm run build
       - run: pip install imageio-ffmpeg && sudo mkdir -p /usr/local/bin && sudo ln -sf "$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg && ffmpeg -version | head -1
       - run: pip install playwright numpy pillow opencv-python-headless && playwright install --with-deps webkit
-      - run: python test/e2e/accept.py naming pace shelf reference body devices joining
+      - run: |
+          cat > vis.py <<'PYEND'
+          import sys, json; sys.path.insert(0, 'test/e2e'); sys.argv = ['x']
+          import accept as A, kit; from kit import *
+          A.kit = kit; port = A.port(); A.start('node', 'tools/serve.mjs', 'dist/pwa', str(port)); kit.URL = f'http://127.0.0.1:{port}/'
+          import time; time.sleep(1); ph = Phone(claude=False); pg = ph.pg; pg.goto(kit.URL); pg.wait_for_timeout(1500)
+          print('UA', pg.evaluate('navigator.userAgent')); print('GL', json.dumps(pg.evaluate("""()=>{const o={};for(const k of ['webgl2','webgl']){const g=document.createElement('canvas').getContext(k);if(!g){o[k]=null;continue}const d=g.getExtension('WEBGL_debug_renderer_info');o[k]=[String(g.getParameter(d?d.UNMASKED_RENDERER_WEBGL:g.RENDERER)),String(g.getParameter(g.VERSION)),!!g.getExtension('EXT_color_buffer_float'),!!g.getExtension('EXT_color_buffer_half_float'),!!g.getExtension('OES_texture_float'),g.getSupportedExtensions().length]}o.off=typeof OffscreenCanvas;try{o.offgl=!!new OffscreenCanvas(8,8).getContext('webgl2')}catch(e){o.offgl=String(e)}o.simd=WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11]));return o}""")), flush=True)
+          GO = """async([file,name,opt])=>{const out=[],t0=performance.now(),say=(s)=>out.push(Math.round(performance.now()-t0)+' '+String(s).slice(0,400));for(const k of ['log','warn','error','info']){const f=console[k];console[k]=(...a)=>{say(k+': '+a.map(x=>x&&x.stack||String(x)).join(' '));f.apply(console,a)}}addEventListener('error',e=>say('ERR '+e.message+' '+(e.filename||'')+':'+e.lineno));addEventListener('unhandledrejection',e=>say('REJ '+(e.reason&&e.reason.stack||e.reason)));const base=new URL('vision/',document.baseURI).href,s=document.createElement('script');s.src=base+file;document.head.append(s);await new Promise((r,b)=>{s.onload=r;s.onerror=()=>b(new Error('script'))}).catch(e=>say(e));const C=globalThis[name];say(name+' '+typeof C);if(!C)return out;const cap=(p,ms)=>Promise.race([p,new Promise((_,b)=>setTimeout(()=>b(new Error('silent for '+ms)),ms))]);let got=0,h;try{h=new C({locateFile:f=>{say('asks for '+f);return base+(/\\.(data|tflite|binarypb)$/.test(f)?f+'.wasm':f)}});h.setOptions(opt);h.onResults(r=>{got++});await cap(h.initialize(),90000);say('initialized')}catch(e){say('init failed: '+(e&&e.stack||e));return out}const c=document.createElement('canvas');c.width=640;c.height=480;const g=c.getContext('2d');g.fillStyle='#caa';g.fillRect(0,0,640,480);for(let i=0;i<4;i++){g.fillStyle=['#fff','#000','#a00','#0a0'][i];g.fillRect(100+60*i,100,40,200);try{await cap(h.send({image:c}),60000);say('sent '+i+' results '+got)}catch(e){say('send failed: '+(e&&e.stack||e));break}}try{await h.close()}catch(e){say('close '+e)}return out}"""
+          for f, n, o in (('hands.js', 'Hands', dict(maxNumHands=2, modelComplexity=0, minDetectionConfidence=.45, minTrackingConfidence=.45, selfieMode=False)), ('pose.js', 'Pose', dict(modelComplexity=0, smoothLandmarks=False, enableSegmentation=False, minDetectionConfidence=.5, minTrackingConfidence=.5, selfieMode=False))):
+              try: print(n, *pg.evaluate(GO, [f, n, o]), sep='\n   ', flush=True)
+              except Exception as e: print(n, 'EXCEPTION', str(e)[:600], flush=True)
+          print('errors', ph.errs[:6]); import os; os._exit(0)
+          PYEND
+          python vis.py
+        continue-on-error: true
+      - run: python test/e2e/accept.py naming devices

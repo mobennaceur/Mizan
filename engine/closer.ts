@@ -10,20 +10,27 @@ const offs = (G: [string, number][]) => { const m = new Map<string, [number, num
 const soft = (a: Float32Array, at: number, n: number): number[] => { const v = Array.from(a.subarray(at, at + n)), m = Math.max(...v), e = v.map((x) => Math.exp(x - m)), s = e.reduce((x, y) => x + y, 0); return e.map((x) => x / s); };
 /** What the second look tells about one note beside its value and its sign. */
 export interface Near { /** chance of nothing, a head, a small head, a rest */ o: number[]; slashes: number; ps: number; head: '' | 'xh' | 'dh'; ph: number; go: number; gi: number; broken: number; marks: Record<'st' | 'te' | 'ac' | 'ma' | 'sm' | 'hm', number> }
-/** How much each look counts where both know the kinds: found on sheets that neither had seen. */
-export const TRUST = { nd: [0.5, 1], na: [0.4, 1], nt: [0.5, 1], rd: [1, 0.5], rt: [1, 0.5] } as Record<string, [number, number]>;
+/** How much the first and the second look count for every kind, and what is added to it: fitted on staves that neither of them had seen. */
+const all = (n: number, v: number) => Array<number>(n).fill(v);
+export const TRUST: Record<string, [number[], number[], number[]]> = { nd: [all(8, 0.5), all(8, 1), all(8, 0)], na: [all(10, 0.4), all(10, 1), all(10, 0)], nt: [all(3, 0.5), all(3, 1), all(3, 0)], rd: [all(8, 1), all(8, 0.5), all(8, 0)] };
 
 /** The first look laid out wide: a kind it does not know gets a small part of the one it would have been taken for. */
 export function widen(a: Float32Array): Float32Array {
   const o = new Float32Array(LEN); for (const [n, c] of ATT) { const [p] = A0.get(n)!, [q, k] = A1.get(n)!; o.set(a.subarray(p, p + c), q); if (k === c) continue; if (n === 'na') { o[q + 8] = Math.max(o[q + 2], o[q + 4], o[q + 7]) - 2.5; o[q + 9] = Math.max(o[q + 1], o[q + 5], o[q + 6]) - 2.5; } else { o[q + 6] = o[q + 5] - 1; o[q + 7] = o[q + 5] - 2.5; } } return o;
 }
 /** Both looks weighed into one. */
-function weigh2(a: Float32Array, b: Float32Array, name: string, from: string) { const [q, c] = A1.get(name)!, [p, k] = N0.get(from)!, x = soft(a, q, c), y = soft(b, p, k), [wa, wb] = TRUST[name]; for (let i = 0; i < c; i++) a[q + i] = wa * Math.log(Math.max(1e-6, x[i])) + wb * Math.log(Math.max(1e-6, y[i] ?? 1e-6)); }
+function weigh2(a: Float32Array, b: Float32Array, name: string, from: string) { const [q, c] = A1.get(name)!, [p, k] = N0.get(from)!, x = soft(a, q, c), y = soft(b, p, k), [wa, wb, w0] = TRUST[name]; for (let i = 0; i < c; i++) a[q + i] = wa[i] * Math.log(Math.max(1e-5, x[i])) + wb[i] * Math.log(Math.max(1e-5, y[i] ?? 1e-5)) + w0[i]; }
 /** Looks at a note or a rest from near and puts what it sees into its properties. */
 export function closer(N: Net, I: Float32Array, W: number, z: { o: string; p: number; u: number; pos: number; a: Float32Array; near?: Near }): void {
   const b = seeNote(N, I, W, z.u * NS, (TOP + 4 - z.pos / 2) * NS), of = (n: string) => { const [p, k] = N0.get(n)!; return soft(b, p, k); }, o = of('o');
   if (z.o === 'n') { weigh2(z.a, b, 'nd', 'd'); weigh2(z.a, b, 'na', 'a'); weigh2(z.a, b, 'nt', 't'); } else { weigh2(z.a, b, 'rd', 'd'); }
   const s = of('s'), h = of('h'), is = s.indexOf(Math.max(...s)), ih = h.indexOf(Math.max(...h)), yes = (n: string) => of(n)[1]; z.near = { o, slashes: is, ps: s[is], head: (['', 'xh', 'dh'] as const)[ih], ph: h[ih], go: yes('go'), gi: yes('gi'), broken: yes('ap'), marks: { st: yes('st'), te: yes('te'), ac: yes('ac'), ma: yes('ma'), sm: yes('sm'), hm: yes('hm') } };
+}
+
+/** A head that stands clear of the staff has a short line under it, or through it. The 8 of an octave line and other print have none. u, v: its middle along the staff and down from the highest line, in spaces. */
+export function ledger(I: Float32Array, W: number, u: number, v: number): boolean {
+  if (v > -0.8 && v < 4.8) return true; const y = Math.round((TOP + (v < 2 ? -1 : 5)) * NS), side = (a: number, b: number) => { let top = 0; for (let d = -2; d <= 2; d++) { let s = 0, n = 0; for (let x = Math.round((u + a) * NS); x <= Math.round((u + b) * NS); x++) { if (x < 0 || x >= W || y + d < 0 || y + d >= NH) continue; s += I[(y + d) * W + x]; n++; } if (n) top = Math.max(top, s / n); } return top; };
+  return Math.max(side(0.7, 0.88), side(-0.88, -0.7)) > 0.28;
 }
 
 /* ---------- loose figures ---------- */

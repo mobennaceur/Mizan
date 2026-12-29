@@ -28,7 +28,10 @@ class Phone:
         s.pg.on('pageerror',lambda e: s.errs.append(str(e)[:500])); s.pg.on('console',lambda m: (s.errs if m.type=='error' and not any(x in m.text for x in ('WebGL: context lost','active WebGL contexts','loseContext')) else s.said).append('C '+m.text[:300]+(' @ '+(m.location.get('url') or '')[:90]+' on '+s.pg.url.split('#')[-1][:40] if m.type=='error' else '')) if m.type in ('error','warning') else None); return s.pg
     def rename(s,title):
         """Gives the piece on show another name, by hand."""
-        b=s.pg.locator('.naming'); s.pg.remove_locator_handler(b); s.pg.get_by_role('button',name='خيارات المقطوعة').click(); s.pg.get_by_role('button',name='الاسم والملحن').click(); b.locator('input').first.fill(title); b.get_by_role('button',name='احفظ المقطوعة').click(); b.wait_for(state='hidden'); s.pg.wait_for_timeout(300)
+        b=s.pg.locator('.naming'); s.pg.remove_locator_handler(b)
+        try: b.wait_for(timeout=1500) # a slow device asks for the name a moment after the page is there
+        except Exception: s.pg.get_by_role('button',name='خيارات المقطوعة').click(); s.pg.get_by_role('button',name='الاسم والملحن').click()
+        b.locator('input').first.fill(title); b.get_by_role('button',name='احفظ المقطوعة').click(); b.wait_for(state='hidden'); s.pg.wait_for_timeout(300)
         if not s.naming: s.pg.add_locator_handler(b,s.agree)
     def agree(s,box=None):
         """Agrees to the name that was found for a piece, or gives one where none was."""
