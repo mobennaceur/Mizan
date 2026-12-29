@@ -9,7 +9,7 @@ export const WIDE: [string, number][] = ATT.map(([n, c]) => [n, n === 'na' ? 10 
 const offs = (G: [string, number][]) => { const m = new Map<string, [number, number]>(); let q = 0; for (const [n, c] of G) { m.set(n, [q, c]); q += c; } return m; }, A0 = offs(ATT), A1 = offs(WIDE), N0 = offs(NEAR), F0 = offs(FIGS), LEN = WIDE.reduce((a, q) => a + q[1], 0);
 const soft = (a: Float32Array, at: number, n: number): number[] => { const v = Array.from(a.subarray(at, at + n)), m = Math.max(...v), e = v.map((x) => Math.exp(x - m)), s = e.reduce((x, y) => x + y, 0); return e.map((x) => x / s); };
 /** What the second look tells about one note beside its value and its sign. */
-export interface Near { /** chance of nothing, a head, a small head, a rest */ o: number[]; slashes: number; ps: number; head: '' | 'xh' | 'dh'; ph: number; go: number; gi: number; broken: number; marks: Record<'st' | 'te' | 'ac' | 'ma' | 'sm' | 'hm', number> }
+export interface Near { /** chance of nothing, a head, a small head, a rest */ o: number[]; slashes: number; ps: number; head: '' | 'xh' | 'dh'; ph: number; go: number; gi: number; broken: number; marks: Record<'st' | 'te' | 'ac' | 'ma' | 'sm' | 'hm', number>; /** it stands under a tempo mark */ under?: boolean }
 /** How much the first and the second look count where both know the kinds: found on staves that neither had seen. Weights of their own for every kind gained nothing there. */
 export const TRUST = { nd: [0.5, 1], na: [0.4, 1], nt: [0.5, 1], rd: [1, 0.5] } as Record<string, [number, number]>;
 
@@ -41,8 +41,9 @@ export function marksAt(m: Near['marks'], own: (k: 'st' | 'te' | 'ac' | 'ma') =>
 }
 /** A head that stands clear of the staff has a short line under it, or through it. The 8 of an octave line and other print have none. u, v: its middle along the staff and down from the highest line, in spaces. */
 export function ledger(I: Float32Array, W: number, u: number, v: number): boolean {
-  if (v > -0.8 && v < 4.8) return true; const y = Math.round((TOP + (v < 2 ? -1 : 5)) * NS), side = (a: number, b: number) => { let top = 0; for (let d = -2; d <= 2; d++) { let s = 0, n = 0; for (let x = Math.round((u + a) * NS); x <= Math.round((u + b) * NS); x++) { if (x < 0 || x >= W || y + d < 0 || y + d >= NH) continue; s += I[(y + d) * W + x]; n++; } if (n) top = Math.max(top, s / n); } return top; };
-  return Math.max(side(0.7, 0.88), side(-0.88, -0.7)) > 0.28;
+  if (v > -0.8 && v < 4.8) return true; const side = (y: number, a: number, b: number) => { let top = 0; for (let d = -2; d <= 2; d++) { let s = 0, n = 0; for (let x = Math.round((u + a) * NS); x <= Math.round((u + b) * NS); x++) { if (x < 0 || x >= W || y + d < 0 || y + d >= NH) continue; s += I[(y + d) * W + x]; n++; } if (n) top = Math.max(top, s / n); } return top; };
+  // one for every space it stands away; of three or more a faint one may be missing
+  const n = Math.max(1, Math.floor((v < 2 ? -v : v - 4) + 0.3)); let k = 0; for (let l = 1; l <= n; l++) { const y = Math.round((TOP + (v < 2 ? -l : 4 + l)) * NS); if (Math.max(side(y, 0.7, 0.88), side(y, -0.88, -0.7)) > 0.28) k++; } return k >= n - (n > 2 ? 1 : 0);
 }
 
 /* ---------- loose figures ---------- */
@@ -93,25 +94,29 @@ export function restBars(I: Float32Array, W: number): { a: number; e: number }[]
 /** Ink enough for a thin line: on a small picture the dashes of an octave line are paler than half black. */
 const PALE = 0.24;
 /** A row of dashes, or a thin line, that begins behind a figure: where it ends, in spaces, how many pieces it has, and at which height it ends. */
-export function dashes(I: Float32Array, W: number, u: number, v: number): { end: number; n: number; y: number } | null {
-  const on = (x: number, y: number) => y >= 0 && y < NH && I[y * W + x] > PALE, thin = Math.round(0.45 * NS), D: [number, number][] = []; let row = Math.round((v + TOP) * NS), a = -1, last = -1, from = Math.round(u * NS), y = row;
+export function dashes(I: Float32Array, W: number, u: number, v: number): { end: number; n: number; y: number; /** so few that only a hook at their end makes them a line */ few?: boolean } | null {
+  const on = (x: number, y: number) => y >= 0 && y < NH && I[y * W + x] > PALE, thin = Math.round(0.45 * NS), D: [number, number][] = []; let row = Math.round((v + TOP) * NS), a = -1, last = -1, from = Math.round(u * NS), y = row; { /* what is left of the figure itself is no dash */ const own = (x: number) => { for (let d = -Math.round(0.7 * NS); d <= 0.7 * NS; d++) if (on(x, row + d)) return true; return false; }, x0 = from; while (from < W && from - x0 < 0.5 * NS && own(from)) from++; if (from - x0 >= 0.5 * NS) from = x0; }
   /** the thin ink of one column near the row: its middle; -1 where there is none, -2 where something else stands in the way */
   const at = (x: number, near: number) => { for (let d = 0; d <= near; d++) for (const s of d ? [d, -d] : [0]) { if (!on(x, row + s)) continue; let p = row + s, e = p; while (on(x, p - 1) && e - p <= thin) p--; while (on(x, e + 1) && e - p <= thin) e++; return e - p + 1 > thin ? -2 : (p + e) / 2; } return -1; };
   for (let x = from; x < W; x++) { const c = at(x, Math.round((D.length > 1 ? 0.25 : 0.75) * NS)), gap = x - (last < 0 ? from : last); if (c >= 0) { if (a < 0) a = x; last = x; y = c; if (D.length > 1) row = Math.round(c); continue; } if (a >= 0 && (x - last > 1 || c === -2)) { D.push([a, last + 1]); if (D.length === 1) row = Math.round(y); a = -1; } if (a < 0 && gap > (D.length > 1 ? 1.9 : 3.4) * NS) break; }
   if (a >= 0) D.push([a, last + 1]); while (D.length > 1 && D[0][0] - from < 1.2 * NS && D[1][0] - D[0][1] > 1.2 * NS) D.shift(); const n = D.length; if (!n) return null; const end = D[n - 1][1] / NS;
-  if (n < 5) return D.some((q) => q[1] - q[0] > 3 * NS) ? { end, n, y: y / NS - TOP } : null;
+  if (n < 5) return { end, n, y: y / NS - TOP, few: !D.some((q) => q[1] - q[0] > 3 * NS) };
   // the dashes are alike, and so are the steps from one to the next
   const wd = D.slice(0, -1).map((q) => q[1] - q[0]).sort((p, q) => p - q), w0 = wd[wd.length >> 1]; if (w0 > 1.4 * NS || wd.filter((q) => q <= 2 * w0 + 1 && q >= w0 / 2 - 1).length < 0.7 * wd.length) return null;
   const st = D.slice(1).map((q, i) => (q[0] + q[1] - D[i][0] - D[i][1]) / 2).sort((p, q) => p - q), mid = st[st.length >> 1]; return st.filter((q) => Math.abs(q - mid) < 0.35 * mid + 1).length >= 0.6 * st.length ? { end, n, y: y / NS - TOP } : null;
 }
-export interface Octave { a: number; e: number; oct: number; p: number; f: Figure; /** where the hook at its end points: down (1), up (-1), or none is seen (0) */ hook: number }
+export interface Octave { a: number; e: number; oct: number; p: number; f: Figure; /** where the hook at its end points: down (1), up (-1), or none is seen (0) */ hook: number; /** it reaches the end of its line of the page */ open?: boolean }
 /** The little hook at the end of such a line points to the staff the line belongs to. */
 function hookAt(I: Float32Array, W: number, u: number, v: number): number {
   const y0 = Math.round((v + TOP) * NS); let up = 0, down = 0; for (let x = Math.max(0, Math.round((u - 0.35) * NS)); x <= Math.min(W - 1, Math.round((u + 0.6) * NS)); x++) for (const d of [1, -1]) { let n = 0, miss = 0; for (let k = 0; k < 1.6 * NS; k++) { const y = y0 + d * k; if (y < 0 || y >= NH) break; if (I[y * W + x] > PALE) { n = k; miss = 0; } else if (++miss > 2) break; } if (d > 0) down = Math.max(down, n); else up = Math.max(up, n); }
   const D = (down - up) / NS; return Math.max(up, down) < 0.45 * NS || Math.abs(D) < 0.25 ? 0 : D > 0 ? 1 : -1;
 }
+/** Is the head that the first look sees here the figure of an octave line? Its dashes follow it at the same height, and pass for the short line of a head. */
+export function eight(N: Net, I: Float32Array, W: number, u: number, v: number): boolean { return [-0.3, 0, 0.3].some((du) => { const f = figureAt(N, I, W, u + du, v); if (f.kind[1] * f.pn < 0.9 || (f.n !== 8 && f.n !== 15)) return false; const d = dashes(I, W, u + 0.7, v); return !!d && (!d.few || hookAt(I, W, d.end, d.y) !== 0); }); }
+/** A figure stands by itself, or in its bracket; a letter of a title has others beside it. */
+export const alone = (I: Float32Array, W: number, f: Figure) => [-1, 1].every((d) => { for (let q = 0.25; q < 1.1; q += 0.1) { const x = Math.round((f.u + d * (f.w / 2 + q)) * NS); if (x < 0 || x >= W) continue; let run = 0; for (let y = Math.max(0, Math.round((f.v + TOP - 0.8) * NS)); y < Math.min(NH, (f.v + TOP + 0.8) * NS); y++) { run = I[y * W + x] > 0.4 ? run + 1 : 0; if (run > 0.45 * NS) return false; } } return true; });
 /** Octave lines: an 8 or a 15 over or under the staff with its row of dashes. */
-export function octaves(I: Float32Array, W: number, F: Figure[], used: Set<Figure>, lift = 0): Octave[] { const out: Octave[] = []; for (const f of F) { const v = f.v + lift; if (f.k !== 'num' || (f.n !== 8 && f.n !== 15) || f.p < 0.4 || (v > -0.8 && v < 4.8)) continue; const d = dashes(I, W, f.u + f.w / 2 + 0.05, f.v); if (!d) continue; used.add(f); out.push({ a: f.u - f.w / 2, e: d.end, oct: (f.n === 8 ? 1 : 2) * (v < 0 ? 1 : -1), p: f.p, f, hook: hookAt(I, W, d.end, d.y) }); } return out; }
+export function octaves(I: Float32Array, W: number, F: Figure[], used: Set<Figure>, lift = 0): Octave[] { const out: Octave[] = []; for (const f of F) { const v = f.v + lift; if (f.k !== 'num' || (f.n !== 8 && f.n !== 15) || f.p < 0.4 || (v > -0.8 && v < 4.8)) continue; const d = dashes(I, W, f.u + f.w / 2 + 0.05, f.v); if (!d) continue; const hook = hookAt(I, W, d.end, d.y); /* a line without a hook goes on in the next line of the page; elsewhere it is the feet of some letters, unless the figure is plain and stands by itself */ const by = alone(I, W, f); if ((d.few && (!hook || f.u < 3.2)) || (f.p < 0.95 && !by) || (!hook && d.end < W / NS - 4 && (f.p < 0.8 || !by))) continue; used.add(f); out.push({ a: f.u - f.w / 2, e: d.end, oct: (f.n === 8 ? 1 : 2) * (v < 0 ? 1 : -1), p: f.p, f, hook, open: d.end >= W / NS - 4 }); } return out; }
 /** How plainly a thin straight line runs from one place to another, clear of ink beside it: a slide between two heads. Where it crosses a line of the staff nothing can be told, and nothing is counted. In spaces. */
 export function lineBetween(I: Float32Array, W: number, u0: number, v0: number, u1: number, v1: number): number {
   const L = Math.hypot(u1 - u0, v1 - v0), n = Math.max(6, Math.round(L * 8)), nx = -(v1 - v0) / (L || 1), ny = (u1 - u0) / (L || 1), staff = (v: number) => v > -0.2 && v < 4.2 && Math.abs(v - Math.round(v)) < 0.17, ink = (u: number, v: number) => { const x = Math.round(u * NS), y = Math.round((v + TOP) * NS); return x >= 0 && y >= 0 && x < W && y < NH ? I[y * W + x] : 0; }; let on = 0, m = 0;
