@@ -1,7 +1,8 @@
 import { render } from 'preact';
 import { useEffect, useErrorBoundary, useState } from 'preact/hooks';
 import { effect } from '@preact/signals';
-import { failed, ready, settings } from './store.ts';
+import { failed, ready, removePiece, savePiece, settings } from './store.ts';
+import { cloud } from './data/cloud.ts';
 import { PLACES, TABS, UNDER, go, here, motion, route, startNav } from './nav.ts';
 import { fault, onFault, watch } from './faults.ts';
 import { Btn, Empty, Head, Icon, Overlay, cx, toast } from './ui/kit.tsx';
@@ -18,6 +19,8 @@ import { Tuner } from './screens/tuner.tsx';
 import { Metronome } from './screens/metro.tsx';
 import { MakeRhythm, RhythmScreen, Rhythms } from './screens/rhythms.tsx';
 import { Pieces } from './screens/pieces.tsx';
+import { SheetScreen, ShelfScreen } from './screens/shelf.tsx';
+import { StoryScreen } from './screens/story.tsx';
 import { PieceCard } from './screens/card.tsx';
 import { Reader } from './screens/reader.tsx';
 import { PracticePage } from './screens/practice.tsx';
@@ -43,7 +46,7 @@ import { AccountScreen } from './screens/account.tsx';
 import { Files } from './screens/files.tsx';
 import { SettingsScreen } from './screens/settings.tsx';
 
-const SCREENS: Record<string, () => any> = { home: Home, tuner: Tuner, metro: Metronome, rhythms: Rhythms, rhythm: RhythmScreen, makerhythm: MakeRhythm, pieces: Pieces, card: PieceCard, read: Reader, train: PracticePage, piece: Player, studio: Studio, record: Record, take: Report, plan: Plan, drills: Drills, drill: DrillScreen, field: FieldScreen, quiz: Quiz, start: StartTest, trainer: Trainer, sessions: Sessions, progress: Progress, compare: CompareScreen, coach: Coach, chat: Chat, maqamat: Maqamat, myoud: MyOud, maqam: MaqamScreen, mode: PieceMode, hear: Hear, pick: Picks, oud: Oud, account: AccountScreen, files: Files, settings: SettingsScreen };
+const SCREENS: Record<string, () => any> = { home: Home, tuner: Tuner, metro: Metronome, rhythms: Rhythms, rhythm: RhythmScreen, makerhythm: MakeRhythm, pieces: Pieces, shelf: ShelfScreen, sheet: SheetScreen, story: StoryScreen, card: PieceCard, read: Reader, train: PracticePage, piece: Player, studio: Studio, record: Record, take: Report, plan: Plan, drills: Drills, drill: DrillScreen, field: FieldScreen, quiz: Quiz, start: StartTest, trainer: Trainer, sessions: Sessions, progress: Progress, compare: CompareScreen, coach: Coach, chat: Chat, maqamat: Maqamat, myoud: MyOud, maqam: MaqamScreen, mode: PieceMode, hear: Hear, pick: Picks, oud: Oud, account: AccountScreen, files: Files, settings: SettingsScreen };
 /** Screens with their own controls at the bottom do without the bar of sections on a phone. */
 const BARE = new Set(['piece', 'train', 'read', 'record', 'drill', 'trainer', 'quiz', 'makerhythm']), NARROW = new Set(['settings', 'myoud', 'account', 'tuner', 'metro', 'rhythm', 'makerhythm', 'sessions', 'drill', 'trainer', 'quiz', 'start', 'compare', 'chat', 'files']);
 /** On a phone these pages are reached from the coach: his place stays lit while one of them is open. */
@@ -80,4 +83,4 @@ if ('serviceWorker' in navigator && (document.documentElement.dataset.app === 'p
   sw.register('sw.js').then((r) => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {});
 });
 const opened = async () => { for (let k = 0; k < 600 && gate.value === 'wait'; k++) await new Promise((r) => setTimeout(r, 50)); }; // while the account opens there is nothing to ask
-(globalThis as any).__mizan = { go, all: (s: any) => opened().then(() => db.all(s)), put: (s: any, r: any) => opened().then(() => db.put(s, r)), file: async (f: any) => (await import('./data/vault.ts')).blobOf(f), film: async (f: Blob) => new (await import('./vision/frames.ts')).Film(f) }; // for the tests: what the signed-in person can see anyway
+(globalThis as any).__mizan = { go, all: (s: any) => opened().then(() => db.all(s)), put: (s: any, r: any) => opened().then(() => db.put(s, r)), save: (p: any) => opened().then(() => savePiece(p)), drop: (id: string) => opened().then(() => removePiece(id)), cloud: () => cloud.value, file: async (f: any) => (await import('./data/vault.ts')).blobOf(f), film: async (f: Blob) => new (await import('./vision/frames.ts')).Film(f) }; // for the tests: what the signed-in person can see anyway

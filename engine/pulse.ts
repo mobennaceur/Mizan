@@ -26,7 +26,7 @@ const FIGS = Object.fromEntries(Object.entries(SHAPES).map(([k, s]) => [k, figsO
 const ternary = (m: Meter) => m[1] >= 8 && m[0] % 3 === 0 && m[0] > 3;
 /** The beats of a bar, in ticks. Eighths are gathered in threes and twos: 10/8 is 3+2+2+3, as the samai is counted. limp: a 9/8 that goes 2+2+2+3, as the aqsaq does. */
 export function groupsOf(m: Meter, limp = false): number[] {
-  const u = (TPQ * 4) / m[1], n = m[0]; if (m[1] < 8) return Array(n).fill(u); if (limp && n === 9) return [2, 2, 2, 3].map((x) => x * u); if (ternary(m)) return Array(n / 3).fill(3 * u);
+  const u = (TPQ * 4) / m[1], n = m[0]; if (m.g?.length) return m.g.map((x) => x * u); if (m[1] < 8) return Array(n).fill(u); if (limp && n === 9) return [2, 2, 2, 3].map((x) => x * u); if (ternary(m)) return Array(n / 3).fill(3 * u);
   const own: Record<number, number[]> = { 1: [1], 2: [2], 3: [3], 4: [2, 2], 5: [2, 3], 7: [3, 2, 2], 8: [3, 3, 2], 10: [3, 2, 2, 3] }, g = own[n] || (() => { const three = n % 3 === 0 ? n / 3 : n % 3 === 1 ? (n - 4) / 3 : (n - 2) / 3; return [...Array(three).fill(3), ...Array((n - 3 * three) / 2).fill(2)]; })(); return g.map((x) => x * u);
 }
 /** What is counted aloud: the beat, or every eighth when the beats are of two lengths. */

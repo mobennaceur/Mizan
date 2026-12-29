@@ -5,5 +5,5 @@
     "strict": true, "noImplicitAny": false, "strictNullChecks": true, "useUnknownInCatchVariables": false,
     "skipLibCheck": true, "types": ["node"], "erasableSyntaxOnly": true, "resolveJsonModule": true
   },
-  "include": ["engine", "app", "shared", "server", "test"], "exclude": ["app/sw.js"]
+  "include": ["engine", "app", "shared", "server", "cloud", "test"], "exclude": ["app/sw.js"]
 }

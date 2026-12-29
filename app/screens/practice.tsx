@@ -3,7 +3,7 @@
    the music goes on. Everything is kept with the piece, so the next practice opens where the last one stopped. */
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
-import { Btn, Empty, Find, Head, Icon, Note, Row, Sec, Seg, Slider, Stepper, Tap, Toggle, arrows, closeSheet, count, cx, openSheet, toast } from '../ui/kit.tsx';
+import { Btn, Empty, Find, Head, Icon, Note, Row, Sec, Seg, Slider, Speed, Stepper, Tap, Toggle, arrows, closeSheet, count, cx, openSheet, toast } from '../ui/kit.tsx';
 import { Over, Strip } from '../ui/views.tsx';
 import { Shapes } from '../ui/beats.tsx';
 import { type Mode, type PieceRec, type Ramp, type Who, editPiece, editPractice, pieceById, rhythms, scoreOf, setCur, setSettings, settings } from '../store.ts';
@@ -13,8 +13,9 @@ import { openKeys, pianoState } from '../audio/piano.ts';
 import { KEYS } from '../../engine/piano.ts';
 import { Transport } from '../audio/transport.ts';
 import { kitFor, playRhythm, playing, stopRhythm } from './rhythms.tsx';
+import { apartOf, setTempo, tempoOf } from '../tempo.ts';
 import { go, route } from '../nav.ts';
-import { type Iqa, type Region, LIBRARY, REGIONS, baseId, findRhythms, fromQuarterBpm, meets, meterAt, plain, rhythmById, widthOf, widthsOf } from '../../engine/iqa.ts';
+import { type Iqa, type Region, LIBRARY, REGIONS, baseId, beatName, findRhythms, fromQuarterBpm, meets, meterAt, plain, rhythmById, widthOf, widthsOf } from '../../engine/iqa.ts';
 import { FEELS, type Feel, type Suits, band, suggest, suits } from '../../engine/suits.ts';
 import { DressSeg } from '../ui/band.tsx';
 import { OUDS, type OudId } from '../../engine/oud.ts';
@@ -44,7 +45,7 @@ export const unsaid = (p: PieceRec): boolean => !!p.noTempo || !!p.doubts?.some(
 /** The rhythms that suit the piece, and why. It goes by the tempo written on the sheet, so that it stays the same while the practice tempo moves; without one, by the character that the player gives the piece. */
 export function suitsOf(p: PieceRec): Suits { const s = scoreOf(p)!, told = !unsaid(p), prefer = settings.value.regions, key = [prefer, told, p.feel, rhythms.value.map((r) => r.id + r.base + r.slot), p.text].join('|'), c = good.get(p.id); if (c?.key === key) return c.v; const v = suits(s, { told, feel: p.feel, prefer }); good.set(p.id, { key, v }); return v; }
 const suited = (p: PieceRec): Iqa => (scoreOf(p) ? suitsOf(p).fits[0].rhythm : plain([4, 4]));
-export interface Now { mode: Mode; click: boolean; drums: boolean; rhythm: Iqa; /** where the piece changes its meter: the rhythm under each */ by?: Record<string, Iqa>; /** by the player, not proposed */ chosen: boolean; who: Who; lead: 'oud' | 'turns'; loop: [number, number] | null; again: boolean; ramp: Ramp | null }
+export interface Now { mode: Mode; click: boolean; drums: boolean; rhythm: Iqa; /** where the piece changes its meter: the rhythm under each */ by?: Record<string, Iqa>; /** by the player, not proposed */ chosen: boolean; who: Who; lead: 'oud' | 'turns'; loop: [number, number] | null; again: boolean; ramp: Ramp | null; /** what goes at a speed of its own beside the piece */ apart: { rhythm: boolean; click: boolean } }
 const bands = new Map<string, { key: string; v: Now['by'] }>();
 function bandOf(p: PieceRec, r: Iqa): Now['by'] { const s = scoreOf(p); if (!s?.measures.some((m) => m.meterChange)) return undefined; const key = [r.id, p.feel, unsaid(p), settings.value.regions, p.text].join('|'), c = bands.get(p.id); if (c?.key === key) return c.v; const v = band(s, r, { told: !unsaid(p), feel: p.feel, prefer: settings.value.regions }); bands.set(p.id, { key, v }); return v; }
 /** The other rhythms of a piece whose meter changes, in words. */
@@ -52,7 +53,7 @@ export const besideAr = (n: Now, main: Meter): string => Object.entries(n.by || 
 /** What holds for the practice of a piece. Before version 4.4 the rhythm field also said 'metro' or 'none'. */
 export function practiceOf(p: PieceRec): Now {
   const q = p.prac || {}, old = p.rhythm === 'metro' || p.rhythm === 'none' ? p.rhythm : null, mode: Mode = q.mode || old || 'rhythm', own = p.rhythm && !old ? rhythmById(p.rhythm) : null, n = scoreOf(p)?.measures.length || 0;
-  const rhythm = own || suited(p); return { mode, click: mode === 'metro' || mode === 'both', drums: mode === 'rhythm' || mode === 'both', rhythm, by: bandOf(p, rhythm), chosen: !!own, who: q.who || 'oud', lead: q.who && q.who !== 'me' ? q.who : q.lead || 'oud', loop: q.loop && n ? [Math.min(q.loop[0], n - 1), Math.min(q.loop[1], n - 1)] : null, again: !!q.again, ramp: q.ramp || null };
+  const rhythm = own || suited(p); return { mode, click: mode === 'metro' || mode === 'both', drums: mode === 'rhythm' || mode === 'both', rhythm, by: bandOf(p, rhythm), chosen: !!own, who: q.who || 'oud', lead: q.who && q.who !== 'me' ? q.who : q.lead || 'oud', loop: q.loop && n ? [Math.min(q.loop[0], n - 1), Math.min(q.loop[1], n - 1)] : null, again: !!q.again, ramp: q.ramp || null, apart: apartOf(p) };
 }
 /** A 9/8 that goes with the aqsaq is counted 2+2+2+3. */
 export const limpOf = (m: Meter, r: Iqa | null): boolean => m[0] === 9 && m[1] === 8 && !!r && r.meter[0] === 9 && r.beat === 24;
@@ -87,10 +88,20 @@ export function WidthSeg({ r, on }: { r: Iqa; on: (id: string) => void }) { cons
 /** How much the drummer adds to the written strokes. */
 /** The character of the piece as the player hears it. A sheet without a tempo does not tell it, and the rhythm depends on it. */
 export const FeelSeg = ({ p }: { p: PieceRec }) => <div><p class="small dimt" style={{ marginBottom: '6px' }}>ما طابعها عندك؟ به يتغيّر المقترح.</p><Seg label="طابع المقطوعة" value={p.feel || 'no'} options={[...FEELS, { id: 'no' as Feel | 'no', ar: unsaid(p) ? 'لا أعرف' : 'حسب سرعتها' }]} onChange={(v) => editPiece(p.id, { feel: v === 'no' ? null : v })} /></div>;
+/** The speed of what goes beside the piece. It goes with the piece until the player gives it one of its own; from then on neither moves the other. */
+export function PaceOf({ id, of }: { id: string; of: 'rhythm' | 'click' }) {
+  const p = pieceById(id)!, now = practiceOf(p), own = now.apart[of], r = now.rhythm, s = settings.value, name = of === 'rhythm' ? 'سرعة الإيقاع' : 'سرعة المترونوم', c = s.metro;
+  return <div class="stack" style={{ gap: '8px' }}><p class="small dimt">{name}</p><Seg label={name} value={own ? 'own' : 'with'} options={[{ id: 'with', ar: 'سرعة المقطوعة' }, { id: 'own', ar: 'سرعة خاصة' }]} onChange={(v) => editPractice(id, { apart: { ...p.prac?.apart, [of]: v === 'own' } })} />
+    {own && <>{of === 'rhythm' ? <Speed beat={r.ar + '، ' + beatName(r.beat) + ' في الدقيقة'} label="سرعة الإيقاع وحده" value={tempoOf(r)} onChange={(v) => setTempo(r, v)} /> : <Speed beat={beatName(192 / c.unit) + ' في الدقيقة'} label="سرعة المترونوم وحده" value={c.bpm} onChange={(bpm) => setSettings({ metro: { ...settings.value.metro, bpm } })} />}<p class="small dimt">{of === 'rhythm' ? 'يبدأ الإيقاع مع أول نغمة ثم يمضي بسرعته.' : 'يبدأ المترونوم مع أول نغمة ثم يمضي بسرعته وميزانه من صفحة المترونوم.'} تغيير سرعة المقطوعة لا يغيّره.</p></>}</div>;
+}
+/** The three speeds of a practice in one place. */
+export function Speeds({ id }: { id: string }) {
+  const p = pieceById(id)!, now = practiceOf(p); return <div class="stack"><div><h3 class="big">المقطوعة</h3><TempoSet id={id} /></div>{now.drums && <PaceOf id={id} of="rhythm" />}{now.click && <PaceOf id={id} of="click" />}{!now.drums && !now.click && <p class="small dimt">لا إيقاع ولا مترونوم مع هذا التدريب. حين تختار أحدهما تظهر سرعته هنا.</p>}<Btn kind="main" wide onClick={closeSheet}>تم</Btn></div>;
+}
 /** The rhythm of a piece: which one, in which time signature, and whether the two meters meet. */
 export function RhythmSet({ id, hush }: Part) {
   const p = pieceById(id)!, s = scoreOf(p)!, now = practiceOf(p), r = now.rhythm, m = meets(r, s.meter), q = p.bpm || s.bpm, set = async (v: string) => { const was = playing.value === r.id; await editPiece(id, { rhythm: v }); const n = rhythmById(v); if (was && n) playRhythm(n, fromQuarterBpm(n, q)); };
-  return <div class="stack"><Row cls="now pickr" act={tick(r, q, hush)} title={r.ar} sub={face(r, now.chosen ? '' : 'مقترح لها، ')} onClick={() => pickRhythm(id, hush)} end={<Btn small onClick={() => pickRhythm(id, hush)}>كل الإيقاعات</Btn>} />{!now.chosen && <p class="small dimt">{suitsOf(p).basis}</p>}<WidthSeg r={r} on={set} />{!m.ok && <Note kind="warn">ميزانه <bdi dir="ltr">{r.meter.join('/')}</bdi> وميزان المقطوعة <bdi dir="ltr">{s.meter.join('/')}</bdi>: يبدآن معاً ثم يفترقان{m.every <= 12 ? '، ويلتقيان من جديد بعد ' + count(m.every, 'مازورة', 'مازورتين', 'مازورات', 'مازورة') : ''}.</Note>}<Slider label="مستوى الإيقاع" value={settings.value.rhythmVol} min={0} max={1.2} show={Math.round(settings.value.rhythmVol * 100) + '%'} onChange={(v) => setSettings({ rhythmVol: v })} /><DressSeg /></div>;
+  return <div class="stack"><Row cls="now pickr" act={tick(r, q, hush)} title={r.ar} sub={face(r, now.chosen ? '' : 'مقترح لها، ')} onClick={() => pickRhythm(id, hush)} end={<Btn small onClick={() => pickRhythm(id, hush)}>كل الإيقاعات</Btn>} />{!now.chosen && <p class="small dimt">{suitsOf(p).basis}</p>}<WidthSeg r={r} on={set} /><PaceOf id={id} of="rhythm" />{!now.apart.rhythm && !m.ok && <Note kind="warn">ميزانه <bdi dir="ltr">{r.meter.join('/')}</bdi> وميزان المقطوعة <bdi dir="ltr">{s.meter.join('/')}</bdi>: يبدآن معاً ثم يفترقان{m.every <= 12 ? '، ويلتقيان من جديد بعد ' + count(m.every, 'مازورة', 'مازورتين', 'مازورات', 'مازورة') : ''}.</Note>}<Slider label="مستوى الإيقاع" value={settings.value.rhythmVol} min={0} max={1.2} show={Math.round(settings.value.rhythmVol * 100) + '%'} onChange={(v) => setSettings({ rhythmVol: v })} /><DressSeg /></div>;
 }
 export const pickRhythm = (id: string, hush?: () => void) => openSheet('الإيقاعات', () => <Choose id={id} hush={hush} />, { full: true, onClose: hushAll });
 /** The whole library: what suits the piece first, then everything, by name, by region and by meter. */
@@ -106,7 +117,7 @@ function Choose({ id, hush }: Part) {
     <div class="stickb"><Btn kind="main" wide onClick={closeSheet}>استعمل {now.rhythm.ar}</Btn></div></div>;
 }
 /** The click: the note shape that says when it falls, and how loud it is. */
-export function ClickSet({ id }: Part) { const p = pieceById(id)!, s = scoreOf(p)!, now = practiceOf(p), f = factsOf(p), n = shapeFor(p, now.mode); return <div class="stack"><div><p class="small dimt" style={{ marginBottom: '8px' }}>متى ينقر المترونوم؟ اختر شكل النوتة، وتسمع عدد نبضاته.</p><Shapes mel fold m={s.meter} limp={limpOf(s.meter, now.drums ? now.rhythm : null)} value={n} onChange={(v) => editPiece(id, { shape: v })} />{!p.sub && !p.shape && now.mode === 'metro' && f.sub > 1 && f.l?.subWhy && <p class="small dimt" style={{ marginTop: '8px' }}>المختار الآن مقترح لهذه المقطوعة: {f.l.subWhy}.</p>}</div><Slider label="مستوى المترونوم" value={settings.value.clickVol} min={0} max={1.2} show={Math.round(settings.value.clickVol * 100) + '%'} onChange={(v) => setSettings({ clickVol: v })} /></div>; }
+export function ClickSet({ id }: Part) { const p = pieceById(id)!, s = scoreOf(p)!, now = practiceOf(p), f = factsOf(p), n = shapeFor(p, now.mode); return <div class="stack"><PaceOf id={id} of="click" />{!now.apart.click && <div><p class="small dimt" style={{ marginBottom: '8px' }}>متى ينقر المترونوم؟ اختر شكل النوتة، وتسمع عدد نبضاته.</p><Shapes mel fold m={s.meter} limp={limpOf(s.meter, now.drums ? now.rhythm : null)} value={n} onChange={(v) => editPiece(id, { shape: v })} />{!p.sub && !p.shape && now.mode === 'metro' && f.sub > 1 && f.l?.subWhy && <p class="small dimt" style={{ marginTop: '8px' }}>المختار الآن مقترح لهذه المقطوعة: {f.l.subWhy}.</p>}</div>}<Slider label="مستوى المترونوم" value={settings.value.clickVol} min={0} max={1.2} show={Math.round(settings.value.clickVol * 100) + '%'} onChange={(v) => setSettings({ clickVol: v })} /></div>; }
 /** The piano or the oud. The piano's sounds are opened before it takes over, and the oud stays when they cannot be had. */
 export function VoiceSeg({ onPick }: { onPick?: () => void }) {
   const now = voiceNow().id, [want, setWant] = useState<'oud' | 'piano' | null>(null), pick = async (v: 'oud' | 'piano') => { if (v === now && !want) return; if (v === 'oud') { setWant(null); setSettings({ inst: 'oud' }); onPick?.(); return; } setWant(v); unlock(); try { await openKeys(KEYS.filter(([k]) => k >= 48 && k <= 72).map(([k]) => k)); setSettings({ inst: v }); onPick?.(); } catch { toast('لم تُفتح أصوات البيانو. تحتاج مرة واحدة إلى الإنترنت، ثم تبقى على الهاتف.', 6000); } setWant(null); };

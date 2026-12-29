@@ -1,4 +1,5 @@
 /* The plan of the week and of today, the goals, and the levels in each maqam: always computed from what the archive holds. */
+import { type Shelf, fits } from '../engine/library.ts';
 import { computed } from '@preact/signals';
 import { counted, curPiece, drills, ear, quiz, goals, pieceById, pieces, plan, scoreOf, sessions, setGoals, setPlan, setWeek, settings, takes, week } from './store.ts';
 import { alien, totalOf } from '../engine/progress.ts';
@@ -42,8 +43,12 @@ export const addGoal = (g: Omit<Goal, 'id'>) => setGoals([{ ...g, id: newId('g')
 /** Marks the goals that have been reached and returns those that are new. */
 export function checkGoals(): Goal[] { const r = settle(goals.value, archive()); if (r.fresh.length) setGoals(r.goals); return r.fresh; }
 /* ---------- what to learn next ---------- */
+/** What the player masters now, on the scale of difficulty of a piece. */
+export const canPlay = (): number => Math.max(12, ability.value?.points || 0, ability.value?.n ? ability.value.top.points * 0.9 : 0);
+/** Sheets of the library that comes with the app, for this player and at this time. */
+export const suggestSheets = (b: Shelf) => fits(b, { can: canPlay(), maq: weakMaqam()?.id, have: new Set(pieces.value.flatMap((p) => (p.lib ? [p.lib] : []))) });
 /** Pieces of the library that stand just above what the player has mastered, or that serve the maqam he is working on. */
 export function suggestPieces(): { p: (typeof pieces.value)[number]; level: number; why: string }[] {
-  const best = (id: string) => Math.max(0, ...counted.value.filter((t) => t.pid === id && !t.drill).map((t) => totalOf(t))), L = pieces.value.map((p) => ({ p, f: factsOf(p), b: best(p.id) })).filter((x) => x.f.l), can = Math.max(12, ability.value?.points || 0, ability.value?.n ? ability.value.top.points * 0.9 : 0), wm = weakMaqam()?.id;
+  const best = (id: string) => Math.max(0, ...counted.value.filter((t) => t.pid === id && !t.drill).map((t) => totalOf(t))), L = pieces.value.map((p) => ({ p, f: factsOf(p), b: best(p.id) })).filter((x) => x.f.l), can = canPlay(), wm = weakMaqam()?.id;
   return L.filter((x) => x.b < 85 && x.p.id !== curPiece.value && x.f.l!.points <= can + 22).map((x) => ({ p: x.p, level: x.f.level, same: x.f.maqam?.id === wm, d: Math.abs(x.f.l!.points - (can + 6)), b: x.b })).sort((a, b) => Number(b.same) - Number(a.same) || a.d - b.d).slice(0, 3).map((x) => ({ p: x.p, level: x.level, why: x.same ? 'من المقام الذي يحتاج إلى عمل أكثر عندك.' : x.b ? 'أفضل نتيجة فيها ' + x.b + '، وهي في حدود ما تتقنه.' : 'أصعب قليلاً مما أتقنته، ولم تُقيّمها بعد.' }));
 }

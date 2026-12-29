@@ -14,7 +14,7 @@ export const mod = (x: number) => ((x % 1200) + 1200) % 1200;
 /** Signed distance between two pitches with octaves folded, -600..600. */
 export const gap = (a: number, b: number) => { const d = mod(a - b); return d > 600 ? d - 1200 : d; };
 /** The maqamat that differ by their intervals or by their path; the same intervals on another tonic are one entry. */
-export const KINDS = MAQAMS.filter((m) => !['shadd', 'shahnaz', 'rahat', 'kurdc'].includes(m.id));
+export const KINDS = MAQAMS.filter((m) => !['shadd', 'shahnaz', 'rahat', 'kurdc', 'tarz'].includes(m.id)).map((m) => (m.family === 'صبا' ? { ...m, up: m.down!, down: undefined } : m)); // a saba is told by its seven degrees; tarznawin stands under the kurd that visits the same hijaz
 
 /** Half the width of the zone a degree is played in, in cents: narrow for the resting note, the fourth and the fifth, wide for the neutral degrees and the hijaz. */
 const zone = (c: number) => { const k = ((c % 100) + 100) % 100; return k > 30 && k < 70 ? 16 : Math.abs(c) < 1 || Math.abs(c - 500) < 14 || Math.abs(c - 702) < 14 ? 5 : 11; };

@@ -1,15 +1,14 @@
-/* A second copy of the archive outside the phone. One engine, two places: the viewer's private space when the app runs inside Claude, or the app's own server. */
+/* When the app runs inside Claude: a second copy of the archive in the private space of the viewer there. Everywhere else the account does this (cloud.ts). */
 import { signal } from '@preact/signals';
 import { type Store, SYNCED, db } from './db.ts';
 import { blobOf } from './vault.ts';
-import { api, server } from './server.ts';
 import { cap } from '../ai/provider.ts';
 import { reload, remote } from '../store.ts';
 
-export interface SyncState { state: 'none' | 'joining' | 'on' | 'paused'; where: 'claude' | 'server' | ''; why: string; last: number; pending: number; back: number; notes: string[] }
+export interface SyncState { state: 'none' | 'joining' | 'on' | 'paused'; where: 'claude' | ''; why: string; last: number; pending: number; back: number; notes: string[] }
 export const sync = signal<SyncState>({ state: 'none', where: '', why: '', last: 0, pending: 0, back: 0, notes: [] });
 const put = (p: Partial<SyncState>) => { sync.value = { ...sync.value, ...p }; };
-interface Place { where: 'claude' | 'server'; list(c: string): Promise<any[]>; set(c: string, id: string, d: any): Promise<void>; del(c: string, id: string): Promise<void>; upload(b: Blob, type: string): Promise<string>; fetch(id: string): Promise<Blob>; drop(id: string): Promise<void>; film(m: any): string | null; max: number }
+interface Place { where: 'claude'; list(c: string): Promise<any[]>; set(c: string, id: string, d: any): Promise<void>; del(c: string, id: string): Promise<void>; upload(b: Blob, type: string): Promise<string>; fetch(id: string): Promise<Blob>; drop(id: string): Promise<void>; film(m: any): string | null; max: number }
 /** Names of the collections are those of version 2, so what it saved is found again. */
 const COLL: Partial<Record<Store, string>> = { pieces: 'pieces', analyses: 'analyses', hears: 'hears', ouds: 'ouds', psrc: 'sources', vmeta: 'videos', sessions: 'sessions', drills: 'drills', rhythms: 'rhythms', kv: 'kv' };
 const OK_ID = /^[A-Za-z0-9_.~:@+-]{1,120}$/, code = (e: any) => String(e?.code || e?.name || ''), nap = (ms: number) => new Promise((r) => setTimeout(r, ms)), size = (o: any) => new TextEncoder().encode(JSON.stringify(o)).length;
@@ -23,7 +22,6 @@ async function claudePlace(): Promise<Place | null> {
     async upload(b, type) { if (!assets || b.size > 32 * 1048576) return ''; try { return (await assets.upload(b, { type })).id || ''; } catch (e) { if (['too_large', 'unsupported_type', 'invalid_request', 'quota_or_state'].includes(code(e))) return ''; throw e; } },
     async fetch(id) { const r = await fetch('/_blob/' + id); if (!r.ok) throw new Error('blob'); return r.blob(); }, async drop(id) { try { await assets?.delete(id); } catch { /* an orphan only costs space */ } } };
 }
-const serverPlace = (): Place => ({ where: 'server', max: 400 * 1048576, film: (m) => m.type || 'application/octet-stream', list: async (c) => (await api.get('/v1/data/' + c)).items, set: async (c, id, v) => { await api.put('/v1/data/' + c + '/' + encodeURIComponent(id), v); }, del: async (c, id) => { await api.del('/v1/data/' + c + '/' + encodeURIComponent(id)); }, upload: async (b, type) => { const id = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); try { await api.upload(id, b.type ? b : new Blob([b], { type })); return id; } catch (e) { if (['too_large', 'space', 'http_413'].includes(code(e))) return ''; throw e; } }, fetch: (id) => api.file(id), drop: async (id) => { try { await api.del('/v1/files/' + id); } catch { /* gone */ } } });
 
 let P: Place | null = null, running = false; const queue = new Map<string, { s: Store; id: string; op: 'put' | 'del'; files?: string[]; n: number }>();
 const dead = (): Record<string, string[]> => { try { return JSON.parse(localStorage.getItem('mizan.dead.' + db.name) || '{}'); } catch { return {}; } }, setDead = (k: string, v: string[] | null) => { const q = dead(); if (v) q[k] = v; else delete q[k]; try { localStorage.setItem('mizan.dead.' + db.name, JSON.stringify(q)); } catch { /* full */ } };
@@ -35,7 +33,7 @@ async function send(s: Store, id: string) {
   const r = await db.get(s, id), p = P!; if (!r) return; let d: any = { ...r };
   if (s === 'kv') { if (id === 'v3' || id === 'server') return; d = { id, v: r.v, upd: r.upd || 0 }; }
   if (s === 'psrc') { let pages: string[] = r.cloud?.pages || []; if ((!pages.length || r.cloud?.at !== p.where) && r.pages?.length) { pages = []; for (const q of r.pages) { const b = await blobOf(q); pages.push(img(b) ? await p.upload(b, img(b)) : ''); } await db.patch('psrc', id, { cloud: { pages, at: p.where } }, true); } d = { ...r, pages }; delete d.thumb; delete d.cloud; delete d.orig; }
-  if (s === 'vmeta') { const c = r.cloud?.at === p.where || (p.where === 'claude' && r.cloud && !r.cloud.at) ? { ...r.cloud } : {}; if (c.asset === undefined) { const t = p.film(r); let a = ''; if (t && r.size <= p.max) { const b = await db.get('vblob', id); if (b?.blob) a = await p.upload(await blobOf(b.blob), t); } c.asset = a; if (!a) note(p.where === 'claude' ? 'الفيديو بصيغة mov أو الأكبر من 32 م.ب يبقى على الهاتف، ويُحفظ تحليله كاملاً في حسابك.' : 'فيديو أكبر من حد الخادم بقي على الهاتف، وحُفظ تحليله.'); } if (c.poster === undefined) { const b = toBlob(r.poster); c.poster = b ? await p.upload(b, b.type) : ''; } c.at = p.where; await db.patch('vmeta', id, { cloud: c }, true); d = { ...r, poster: c.poster, asset: c.asset }; delete d.cloud; }
+  if (s === 'vmeta') { const c = r.cloud?.at === p.where || (p.where === 'claude' && r.cloud && !r.cloud.at) ? { ...r.cloud } : {}; if (c.asset === undefined) { const t = p.film(r); let a = ''; if (t && r.size <= p.max) { const b = await db.get('vblob', id); if (b?.blob) a = await p.upload(await blobOf(b.blob), t); } c.asset = a; if (!a) note('الفيديو بصيغة mov أو الأكبر من 32 م.ب يبقى على الهاتف، ويُحفظ تحليله كاملاً في حسابك.'); } if (c.poster === undefined) { const b = toBlob(r.poster); c.poster = b ? await p.upload(b, b.type) : ''; } c.at = p.where; await db.patch('vmeta', id, { cloud: c }, true); d = { ...r, poster: c.poster, asset: c.asset }; delete d.cloud; }
   if (s === 'analyses' && size(d) > 240000) { delete d.heard; delete d.ex; } if (s === 'ouds' && size(d) > 240000) { d.pics = []; note('صور فحص العود بقيت على الهاتف، وحُفظ التقرير نفسه.'); } if (size(d) > 250000) { note('عنصر كبير بقي على الهاتف ولم يُرسل.'); return; } await p.set(COLL[s]!, id, JSON.parse(JSON.stringify(d)));
 }
 async function kick() {
@@ -68,7 +66,7 @@ async function oldPrefs(p: Place) { if (p.where !== 'claude' || (await db.get('k
 
 export async function join(force = false): Promise<void> {
   if (P && !force) return; put({ state: 'joining', why: '' }); db.onDel = (s, id, r) => { if (!COLL[s]) return; const f = files(s, r); setDead(s + ':' + id, f); add(s, id, 'del', f); };
-  let p: Place | null = null; try { p = server.value.token ? serverPlace() : await claudePlace(); } catch { p = null; } if (!p) { leave(); return; } P = p; db.onPut = (s, r) => add(s, r.id, 'put'); remote.fetchFile = (id) => p!.fetch(id); put({ where: p.where });
+  let p: Place | null = null; try { p = await claudePlace(); } catch { p = null; } if (!p) { leave(); return; } P = p; db.onPut = (s, r) => add(s, r.id, 'put'); remote.fetchFile = (id) => p!.fetch(id); put({ where: p.where });
   try { await oldPrefs(p); const back = await level(p); put({ state: 'on', last: Date.now(), back }); } catch (e) { put({ state: 'paused', why: /quota/.test(code(e)) ? 'امتلأت مساحة الحفظ هناك.' : 'تعذّر الاتصال الآن. بياناتك محفوظة على الهاتف.' }); }
 }
 export async function unjoin() { leave(); }

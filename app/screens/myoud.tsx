@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { told } from '../faults.ts';
 import { Bar, Btn, Head, Note, Pick, Sec, Tap, Toggle, ask, closeSheet, count, cx, mb, menu, mmss, openSheet, toast, useFrame, useLeaving } from '../ui/kit.tsx';
 import { courses, setSettings, settings } from '../store.ts';
+import { link } from '../data/cloud.ts';
 import { type Harvest, addRecording, bytesOf, dropTakes, dropVoice, hearTakes, oudNow, own, quietTakes } from '../own.ts';
 import { REFUSED, type Refusal, Struck, type Take, guide, reachOf, sorted } from '../../engine/myoud.ts';
 import { degreesOn, hzOf, maqamInfo } from '../../engine/maqam.ts';
@@ -34,7 +35,7 @@ export function MyOud() {
     {state === 'on' ? <Sec><div class="nlive"><b class="nnow">{heard || '…'}</b><div class="stack" style={{ gap: '8px' }}><span class="rect"><span class="rec" /><b class="num">{mmss(sec)}</b><span class="small dimt">{sec > 3 && lev < -55 && !live.some((n) => n) ? 'الصوت خافت. قرّب الهاتف من العود.' : 'اتركها ترن'}</span></span><Bar v={(lev + 66) / 60} label="شدة الصوت" /></div></div><div class="btns" style={{ marginTop: '12px' }}><Btn kind="main" icon="stop" onClick={end}>أنهيت</Btn><Btn kind="quiet" onClick={drop}>ألغِ</Btn></div></Sec>
       : state === 'busy' ? <Sec><p role="status" style={{ marginBottom: '8px' }}>{say.t}</p><Bar v={say.p} label={say.t} /></Sec>
       : v ? <Sec><Toggle on={mine} label="اعزف بصوت عودي" sub="المقطوعات والمقامات والتمارين" onChange={(on) => { hush(); setSettings({ oud: on ? 'mine' : 'sharqi' }); }} /><div class="btns" style={{ marginTop: '10px' }}><Btn icon={playing ? 'stop' : 'play'} onClick={scale}>{playing ? 'أوقفه' : mine ? 'اسمع البياتي بصوت عودك' : 'اسمع البياتي بالعود المحسوب'}</Btn></div></Sec>
-      : <Sec><p class="lead">سجّل نغمات عودك مرة واحدة، فيعزف ميزان بصوتها الحقيقي بدل الصوت المحسوب. التسجيل يبقى على هاتفك ولا يُرسل إلى أحد.</p><div class="btns" style={{ marginTop: '14px' }}><Btn kind="main" icon="studio" onClick={begin}>ابدأ التسجيل</Btn><Pick accept="audio/*,video/*" onFiles={(F) => F[0] && take(F[0])}>اختر تسجيلاً أو فيديو</Pick></div></Sec>}
+      : <Sec><p class="lead">سجّل نغمات عودك مرة واحدة، فيعزف ميزان بصوتها الحقيقي بدل الصوت المحسوب. {link.value ? 'يُحفظ التسجيل على هذا الجهاز، ونسخة مشفّرة منه في حسابك لأجهزتك الأخرى. لا يسمعه غيرك.' : 'التسجيل يبقى على هذا الجهاز ولا يُرسل إلى أحد.'}</p><div class="btns" style={{ marginTop: '14px' }}><Btn kind="main" icon="studio" onClick={begin}>ابدأ التسجيل</Btn><Pick accept="audio/*,video/*" onFiles={(F) => F[0] && take(F[0])}>اختر تسجيلاً أو فيديو</Pick></div></Sec>}
     {err && <Sec><Note kind="bad" box>{err}</Note></Sec>}{last && state === 'off' && <Sec><Note kind={last.got ? 'ok' : 'bad'} box>{outcome(last)}</Note></Sec>}
     <Sec title={state === 'on' ? 'اعزف كل نغمة مرتين' : v ? 'النغمات المسجلة' : 'ما الذي تعزفه؟'} side={state === 'on' ? <span class="small dimt">نازلة ثم صاعدة</span> : v ? <span class="small dimt num">{have} من {need.length}</span> : undefined}>
       <Neck G={G} at={state === 'on' ? null : S?.at || null} n={state === 'on' ? live : null} hit={state === 'on' ? hit : -1} onOpen={state === 'on' ? undefined : open} />

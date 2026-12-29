@@ -8,8 +8,8 @@ import { parse, performance } from '../engine/score.ts';
 import { exampleOf, wayOf } from '../engine/example.ts';
 import { judgePiece } from '../engine/verdict.ts';
 const DIRS = ['up', 'down'] as const;
-test('every maqam closes on the octave and its ajnas agree with its degrees, up and down', () => {
-  assert.ok(MAQAMS.length >= 30); for (const m of MAQAMS) { assert.ok(FAMILIES.includes(m.family), m.ar); for (const d of DIRS) { const s = scale(m, d); assert.equal(s.length, 8); assert.equal(s[7].q - s[0].q, 24, m.ar + ' ' + d); for (const [j, g, n] of partsOf(m, d)) { let q = s[g - 1].q; for (let k = 1; k < n; k++) { q += jinsById(j).q[k - 1]; assert.equal(s[g - 1 + k].q, q, m.ar + ': ' + jinsById(j).ar + ' on ' + g); } } } assert.ok(m.sign && m.sayr && m.ghammaz >= 3 && m.ghammaz <= 6); }
+test('every maqam closes on the octave, but a saba that goes up, and its ajnas agree with its degrees, up and down', () => {
+  assert.ok(MAQAMS.length >= 30); for (const m of MAQAMS) { assert.ok(FAMILIES.includes(m.family), m.ar); for (const d of DIRS) { const s = scale(m, d); assert.equal(s.length, 8); assert.equal(s[7].q - s[0].q, m.family === 'صبا' && d === 'up' ? 22 : 24, m.ar + ' ' + d); for (const [j, g, n] of partsOf(m, d)) { let q = s[g - 1].q; for (let k = 1; k < n; k++) { q += jinsById(j).q[k - 1]; assert.equal(s[g - 1 + k].q, q, m.ar + ': ' + jinsById(j).ar + ' on ' + g); } } } assert.ok(m.sign && m.sayr && m.ghammaz >= 3 && m.ghammaz <= 6); }
 });
 test('distances are not flattened to twelve semitones', () => {
   const steps = (id: string) => { const s = scale(maqamInfo(id)!, 'up'); return s.slice(1).map((x, i) => x.q - s[i].q); }; assert.deepEqual(steps('rast'), [4, 3, 3, 4, 4, 3, 3]); assert.deepEqual(steps('bayati').slice(0, 3), [3, 3, 4]); assert.deepEqual(steps('hijaz').slice(0, 3), [2, 6, 2]); assert.deepEqual(steps('saba').slice(0, 4), [3, 3, 2, 6]);
@@ -20,7 +20,7 @@ test('each degree is spelled on its own letter, and the tonic can be changed by 
   const r = maqamInfo('rast')!, onG = degreesOn(r, 'up', { step: 'G', acc: 0, oct: 3 }); assert.deepEqual(onG.map((d) => d.ar), ['صول', 'لا', 'سي نصف بيمول', 'دو', 'ري', 'مي', 'فا نصف دييز', 'صول']);
 });
 test('tuning systems move the neutral degrees and nothing else falls out of place', () => {
-  const r = maqamInfo('rast')!, third = SYSTEMS.map((s) => scale(r, 'up', s.id)[2].cents); assert.equal(third[0], 350); assert.ok(new Set(third.map(Math.round)).size >= 3, third.join()); for (const s of SYSTEMS) for (const m of MAQAMS) { const c = scale(m, 'up', s.id).map((x) => x.cents); assert.equal(c[0], 0); assert.ok(Math.abs(c[7] - 1200) < 0.01); for (let i = 1; i < 8; i++) assert.ok(c[i] > c[i - 1] + 40, m.ar + ' ' + s.id); }
+  const r = maqamInfo('rast')!, third = SYSTEMS.map((s) => scale(r, 'up', s.id)[2].cents); assert.equal(third[0], 350); assert.ok(new Set(third.map(Math.round)).size >= 3, third.join()); for (const s of SYSTEMS) for (const m of MAQAMS) { const c = scale(m, 'up', s.id).map((x) => x.cents); assert.equal(c[0], 0); assert.ok(m.family === 'صبا' ? c[7] > 1080 && c[7] < 1130 : Math.abs(c[7] - 1200) < 0.01, m.ar + ' ' + c[7]); for (let i = 1; i < 8; i++) assert.ok(c[i] > c[i - 1] + 40, m.ar + ' ' + s.id); }
   assert.equal(Math.round(scale(r, 'up', 'q24', [0, 0, -12])[2].cents), 338); // set by hand
   assert.ok(Math.abs(hzOf({ step: 'D', acc: 0, oct: 4 }, 0) - 146.83) < 0.1); // written an octave above where the oud sounds
 });
@@ -45,7 +45,7 @@ test('every maqam has an example that rests on its ghammaz, comes down to its to
 const WRITTEN: Record<string, string[]> = {
   rast: ['C D Ek F G A Bk', 'C D Ek F G A Bb'], suznak: ['C D Ek F G Ab B'], nairuz: ['C D Ek F G Ak Bb'], mahur: ['C D Ek F G A B', 'C D Ek F G A Bb'], bayati: ['D Ek F G A Bk C', 'D Ek F G A Bb C'], husayni: ['D Ek F G A Bk C', 'D Ek F G A Bb C'], muhayyar: ['D Ek F G A Bk C', 'D Ek F G A Bb C'], shuri: ['D Ek F G Ab B C'],
   saba: ['D Ek F Gb A Bb C'], zamzam: ['D Eb F Gb A Bb C'], hijaz: ['D Eb F# G A Bk C', 'D Eb F# G A Bb C'], hijazkar: ['C Db E F G Ab B'], shadd: ['G Ab B C D Eb F#', 'G Ab B C D Eb F'], shahnaz: ['D Eb F# G A Bb C#'], zanjaran: ['C Db E F G A Bb'], nahawand: ['C D Eb F G Ab B', 'C D Eb F G Ab Bb'], murassa: ['C D Eb F Gb A Bb'], ushaq: ['D E F G A Bk C', 'D E F G A Bb C'],
-  nikriz: ['C D Eb F# G A Bb'], nawaathar: ['C D Eb F# G Ab B'], atharkurd: ['C Db Eb F# G Ab B', 'C Db Eb F# G Ab Bb'], ajam: ['Bb C D Eb F G A'], shawqafza: ['Bb C D Eb F Gb A'], jiharkah: ['F G A Bb C D Ek', 'F G A Bb C D Eb'], kurd: ['D Eb F G A Bb C'], kurdc: ['C Db Eb F G Ab Bb'], lami: ['D Eb F G Ab Bb C'],
+  nikriz: ['C D Eb F# G A Bb'], nawaathar: ['C D Eb F# G Ab B'], atharkurd: ['C Db Eb F# G Ab B', 'C Db Eb F# G Ab Bb'], ajam: ['Bb C D Eb F G A'], shawqafza: ['Bb C D Eb F Gb A'], jiharkah: ['F G A Bb C D Ek', 'F G A Bb C D Eb'], kurd: ['D Eb F G A Bb C'], kurdc: ['C Db Eb F G Ab Bb'], lami: ['D Eb F G Ab Bb C'], tarz: ['C Db Eb F Gb A Bb'],
   sikah: ['Ek F G A Bk C D', 'Ek F G A Bb C D'], huzam: ['Ek F G Ab B C D'], rahat: ['Bk C D Eb F# G A'], iraq: ['Bk C D Ek F G A'], bastanikar: ['Bk C D Ek F Gb A'], mustaar: ['Ek F# G A Bb C D', 'Ek F# G Ab B C D'],
 };
 /** The same maqam on other tonics, again typed by hand. */
@@ -60,7 +60,7 @@ test('every maqam is written as the books write it, on its own tonic and on othe
   for (const m of MAQAMS) { const [a, b = a] = WRITTEN[m.id]; assert.equal(row(degreesOn(m, 'up')), a, m.ar + ' up'); assert.equal(row(degreesOn(m, 'down')), b, m.ar + ' down'); }
   for (const [id, k, a, b = a] of MOVED) { const m = maqamInfo(id)!; assert.ok(tonicsFor(m).some((t) => tonicKey(t) === k), id + ' on ' + k + ' is not offered'); assert.equal(row(degreesOn(m, 'up', ton(k))), a, id + ' on ' + k + ' up'); assert.equal(row(degreesOn(m, 'down', ton(k))), b, id + ' on ' + k + ' down'); }
   // on every tonic that is offered: one letter for each degree, and the distances of the usual tonic
-  let n = 0; for (const m of MAQAMS) for (const t of tonicsFor(m)) for (const d of DIRS) { const D = degreesOn(m, d, t), H = degreesOn(m, d); n++; assert.equal(new Set(D.slice(0, 7).map((x) => x.step)).size, 7); D.forEach((x, i) => { assert.ok(x.ok); assert.equal(x.q - D[0].q, H[i].q - H[0].q, m.ar + ' on ' + tonicKey(t)); }); assert.equal(D[7].q - D[0].q, 24); } assert.ok(n > 1000, String(n));
+  let n = 0; for (const m of MAQAMS) for (const t of tonicsFor(m)) for (const d of DIRS) { const D = degreesOn(m, d, t), H = degreesOn(m, d); n++; assert.equal(new Set(D.slice(0, 7).map((x) => x.step)).size, 7); D.forEach((x, i) => { assert.ok(x.ok); assert.equal(x.q - D[0].q, H[i].q - H[0].q, m.ar + ' on ' + tonicKey(t)); }); assert.equal(D[7].q - D[0].q, m.family === 'صبا' && d === 'up' ? 22 : 24); } assert.ok(n > 1000, String(n));
   assert.equal(marksAr(maqamInfo('nahawand')!, ton('D')), 'الثالثة فا، والسادسة سي بيمول، والسابعة دو دييز صعوداً ودو هبوطاً'); assert.equal(marksAr(maqamInfo('nahawand')!), 'الثالثة مي بيمول، والسادسة لا بيمول، والسابعة سي صعوداً وسي بيمول هبوطاً');
 });
 test('no text about a maqam names a sign that holds on one tonic only', () => {

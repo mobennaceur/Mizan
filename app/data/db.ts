@@ -6,8 +6,8 @@
 import { type Page, Shut, blobOf, isSealed, readText, sealFile, sealText } from './vault.ts';
 export type Store = 'pieces' | 'psrc' | 'vmeta' | 'vblob' | 'analyses' | 'hears' | 'ouds' | 'voice' | 'sessions' | 'drills' | 'rhythms' | 'kv';
 export const STORES: Store[] = ['pieces', 'psrc', 'vmeta', 'vblob', 'analyses', 'hears', 'ouds', 'voice', 'sessions', 'drills', 'rhythms', 'kv'];
-/** Stores that travel to the account or the server. Video bytes go with their vmeta record. The voice of the player's oud stays where it was recorded. */
-export const SYNCED: Store[] = ['pieces', 'psrc', 'vmeta', 'analyses', 'hears', 'ouds', 'sessions', 'drills', 'rhythms', 'kv'];
+/** Stores that travel to the account. The bytes of a film go with its vmeta record. */
+export const SYNCED: Store[] = ['pieces', 'psrc', 'vmeta', 'analyses', 'hears', 'ouds', 'voice', 'sessions', 'drills', 'rhythms', 'kv'];
 export const PLAIN = 'mizan-archive'; const VERSION = 5;
 type Rec = { id: string; upd?: number; [k: string]: any };
 /* Some WebKit sessions keep records but refuse files inside them. There a file is kept as its bytes, and given back as a file. */
@@ -86,7 +86,7 @@ export const db = {
   },
   /** After the app has slept: does the database still answer? Asked at once, so that the player's next step does not find out. */
   async wake(): Promise<void> { const was = idb; if (!was) return; const ok = await Promise.race([run<number>(was, 'kv', 'readonly', (o) => o.count()).then(() => true, (e) => !isCut(e)), new Promise<boolean>((r) => setTimeout(() => r(false), 3000))]); if (!ok && idb === was) await heal(); },
-  put(s: Store, r: any, quiet = false): Promise<void> { if (!quiet && SYNCED.includes(s)) r.upd = Date.now(); return inLine(s, r.id, () => db.write(s, r, quiet)); },
+  put(s: Store, r: any, quiet = false): Promise<void> { if (!quiet && SYNCED.includes(s)) { const n = Date.now(); r.upd = r.upd === n ? n + 1 : n; } return inLine(s, r.id, () => db.write(s, r, quiet)); },
   async write(s: Store, r: any, quiet: boolean): Promise<void> {
     const whose = name; await db.init(); stay(whose); const write = async (x: any) => { stay(whose); await db.tx(s, 'readwrite', (o) => { o.put(x); }, patience(x)); };
     if (!idb) mem.get(s)!.set(r.id, r); else if (key) { try { await write(await lock(s, r, bytesOnly)); } catch (e: any) { if (bytesOnly || /quota/i.test(e?.name || '')) throw e; await write(await lock(s, r, true)); bytesOnly = true; } }
@@ -94,6 +94,8 @@ export const db = {
     if (!quiet) db.onPut?.(s, r);
   },
   patch(s: Store, id: string, p: any, quiet = false): Promise<any | null> { return inLine(s, id, async () => { const r = await db.get(s, id); if (!r) return null; const q = { ...r, ...p }; if (!quiet && SYNCED.includes(s)) q.upd = Date.now(); await db.write(s, q, quiet); return q; }); },
+  /** Reads a record and writes what becomes of it, without another save coming in between. undefined: it stays as it is; null: it goes. Nobody is told. */
+  change(s: Store, id: string, f: (r: any | null) => any): Promise<void> { return inLine(s, id, async () => { const n = await f(await db.get(s, id)); if (n === undefined) return; if (n === null) await db.erase(s, id, true); else await db.write(s, n, true); }); },
   async get(s: Store, id: string): Promise<any | null> { const whose = name; await db.init(); stay(whose); if (!idb) return mem.get(s)!.get(id) || null; const r = (await unlock(s, await db.tx<any>(s, 'readonly', (o) => o.get(id)))) ?? null; stay(whose); return r; },
   /** Every record of a store. One that cannot be opened is left out and named in the console, so that it does not hide the others. */
   async all(s: Store): Promise<any[]> { const whose = name; await db.init(); stay(whose); if (!idb) return [...mem.get(s)!.values()]; const L = (await db.tx<any[]>(s, 'readonly', (o) => o.getAll())) || [], out = await Promise.all(L.map((x) => unlock(s, x).catch((e) => { console.warn('unreadable', s, x?.id, String(e?.name || e)); return null; }))); stay(whose); return out.filter(Boolean); },
@@ -113,7 +115,8 @@ export const db = {
     }
     if (!left) try { localStorage.setItem(mark, '1'); } catch { /* asked again next time */ } return n;
   },
-  async wipe(): Promise<void> { const whose = name; await db.init(); for (const s of STORES) { stay(whose); if (!idb) mem.get(s)!.clear(); else await db.tx(s, 'readwrite', (o) => { o.clear(); }); } },
+  /** Empties the archive. keep: records of the kv store that stay. */
+  async wipe(keep: string[] = []): Promise<void> { const whose = name; await db.init(); for (const s of STORES) { stay(whose); if (s === 'kv' && keep.length) { for (const id of await db.ids(s)) if (!keep.includes(id)) await db.del(s, id, true); } else if (!idb) mem.get(s)!.clear(); else await db.tx(s, 'readwrite', (o) => { o.clear(); }); } },
   /** Asks the system not to evict the data when space runs low. */
   async persist(): Promise<boolean> { try { if (await navigator.storage?.persisted?.()) return true; return !!(await navigator.storage?.persist?.()); } catch { return false; } },
   async persisted(): Promise<boolean> { try { return !!(await navigator.storage?.persisted?.()); } catch { return false; } },

@@ -9,7 +9,7 @@ import { exampleOf } from '../engine/example.ts';
 import { heldOf, melodyOf } from '../engine/melody.ts';
 import { renderPluck } from '../engine/oud.ts';
 import { resample } from '../engine/dsp.ts';
-const root = (id: string) => maqamInfo(id)!.up[0][0], piece = (s: string) => parse(s).piece, base: Record<string, string> = { shadd: 'hijazkar', shahnaz: 'hijazkar', rahat: 'huzam', kurdc: 'kurd' };
+const root = (id: string) => maqamInfo(id)!.up[0][0], piece = (s: string) => parse(s).piece, base: Record<string, string> = { shadd: 'hijazkar', shahnaz: 'hijazkar', rahat: 'huzam', kurdc: 'kurd', tarz: 'kurd' };
 
 test('every maqam names its sources, and the tables cover every kind', () => {
   for (const m of MAQAMS) { assert.ok(m.src.length, m.ar); for (const [s, p] of m.src) { assert.ok(SOURCES[s], m.ar + ' ' + s); assert.ok(p, m.ar + ' without a page'); } } assert.ok(MAQAMS.filter((m) => m.src.length > 1).length >= MAQAMS.length - 1);

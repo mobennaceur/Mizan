@@ -8,6 +8,7 @@ import type { Piece } from '../../engine/score.ts';
 import { InstallCard, inBrowser } from '../ui/install.tsx';
 import { counted, curPiece, goals, pieceById, pieces, scoreOf, sessions, settings, sources, takes, plan } from '../store.ts';
 import { me } from '../data/accounts.ts';
+import { CloudCard } from './cloud.tsx';
 import { factsOf } from '../look.ts';
 import { unlock } from '../audio/core.ts';
 import { Trio, planAr } from './practice.tsx';
@@ -26,7 +27,7 @@ export function Home() {
   const u = me.value, h = new Date().getHours(), name = u?.name || settings.value.name, p = pieceById(curPiece.value) || pieces.value[0] || null, T = plan.value, real = counted.value.filter((t) => !t.drill), last = real[0] || null, R0 = T ? proofs(T) : [], left = T ? T.steps.filter((_, i) => !R0[i]?.done).length : 0, said = !p && !last ? 'مدرّب العود' : T && T.aim !== 'rest' ? (left ? 'بقي من برنامج اليوم ' + count(left, 'خطوة واحدة', 'خطوتان', 'خطوات', 'خطوة') : 'أنهيت برنامج اليوم') : 'مدرّب العود';
   return <><header class="head root hero"><div class="ttl"><h1>{(h >= 4 && h < 12 ? 'صباح الخير' : 'مساء الخير') + (name ? '، ' + name.split(' ')[0] : '')}</h1><p class="hi">{said}</p></div><div class="acts"><Tap n="gear" label="الإعدادات" onClick={() => go('settings')} />{u && <button type="button" class="ava" aria-label="حسابك" onClick={() => go('account')}>{[...u.name][0]}</button>}</div></header>
     <nav class="quick tools" aria-label="الأدوات">{([['tuner', 'fork', 'الموالف'], ['metro', 'metro', 'المترونوم'], ['rhythms', 'drum', 'الإيقاعات'], ['drills', 'dumbbell', 'التمارين'], ['hear', 'studio', 'تحليل تسجيل'], ['oud', 'oud', 'عودي']] as const).map(([to, n, ar]) => <button type="button" onClick={() => go(to)}><span class="starb"><Icon n={n} s={25} /></span>{ar}</button>)}</nav>
-    <div class="deckg">{ask && !p && <Card cls="lift"><InstallCard onSkip={stay} /></Card>}{!p && !last ? <Begin /> : <><Today p={T} />{p && <Now id={p.id} />}</>}</div>
+    <div class="deckg"><CloudCard />{ask && !p && <Card cls="lift"><InstallCard onSkip={stay} /></Card>}{!p && !last ? <Begin /> : <><Today p={T} />{p && <Now id={p.id} />}</>}</div>
     <div class="deckg">{last && <Level />}<Goals />{p && <OwnVoice />}</div></>;
 }
 /** The app's oud is worked out, not recorded. Whoever has an oud at hand can give it his own: said once, and put away with one touch. */
