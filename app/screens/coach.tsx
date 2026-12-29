@@ -9,6 +9,7 @@ import { advice, kinds, openUnit, profile, real, remedies } from '../coach.ts';
 import { fieldOf, unitById } from '../../engine/course.ts';
 import { pieces, type ChatMsg, chat, counted, drills, pieceById, setChat, setPlan, takes } from '../store.ts';
 import { again, suggestPieces } from '../plans.ts';
+import { FromShelf } from './shelf.tsx';
 import { review } from '../../engine/mastery.ts';
 import { standing, totalOf } from '../../engine/progress.ts';
 import { needsMore } from '../../engine/drills.ts';
@@ -49,7 +50,7 @@ export function Coach() {
       {K && K.L.some((x) => x.n > 0) && <Card cls="w3" title="أخطاؤك أربعة أنواع" side={<span class="small dimt">{count(K.films, 'فيديو واحد', 'فيديوهان', 'فيديوهات', 'فيديو')}، {K.notes} نغمة</span>}><KindRows k={K} /></Card>}
       {last && <Card cls="w3"><div class="cols"><span class="fix stat"><b style={{ color: scoreColor(totalOf(last)), fontSize: 'var(--t7)' }}>{totalOf(last)}</b></span><span><h2>{last.title}: {verdict(totalOf(last), last.fd)}</h2><span class="sub">{when(last.ts)}{st?.vsPrev != null && st.prev && st.prev.id !== last.id ? (st.vsPrev > 0 ? '، أعلى من سابقه بـ ' + st.vsPrev : st.vsPrev < 0 ? '، أدنى من سابقه بـ ' + -st.vsPrev : '، مثل سابقه') : ''}</span></span></div>{R && <Points L={R.weak.slice(0, 2)} kind="weak" />}{R && R.todo.length > 0 && <Todos L={R.todo.slice(0, 3)} />}<div class="btns tight"><Btn onClick={() => go('take/' + last.id)}>التقرير كاملاً</Btn></div></Card>}
       {again.value.length > 0 && <Card title="يتكرر معك" cls="w3"><div>{again.value.slice(0, 4).map((r) => { const d = open.find((x) => x.from === r.id || (r.kind === 'pitch' && x.kind === 'pitch')); return <Row title={r.ar} sub={<>{r.pieces.length > 1 ? 'في ' + count(r.pieces.length, 'مقطوعة', 'مقطوعتين', 'مقطوعات', 'مقطوعة') : 'في ' + count(r.n, 'تقييم', 'تقييمين', 'تقييمات', 'تقييماً')}. {r.tip}</>} end={d ? <Btn small icon="dumbbell" onClick={() => go('drill/' + d.id)}>تمرينها</Btn> : undefined} />; })}</div></Card>}
-      {S.length > 0 && <Card title="مقطوعات تناسبك الآن" cls="w3"><div>{S.map((x) => <Row lead={<Icon n="note" />} title={x.p.title} sub={LEVELS[x.level] + '. ' + x.why} onClick={() => go('card/' + x.p.id)} end={<Icon n="fwd" s={18} />} />)}</div></Card>}{askCard}</div></>;
+      {S.length > 0 && <Card title="مقطوعات تناسبك الآن" cls="w3"><div>{S.map((x) => <Row lead={<Icon n="note" />} title={x.p.title} sub={LEVELS[x.level] + '. ' + x.why} onClick={() => go('card/' + x.p.id)} end={<Icon n="fwd" s={18} />} />)}</div></Card>}<FromShelf />{askCard}</div></>;
 }
 
 export function Chat() {

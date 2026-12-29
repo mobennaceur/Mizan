@@ -19,6 +19,7 @@ import { Tuner } from './screens/tuner.tsx';
 import { Metronome } from './screens/metro.tsx';
 import { MakeRhythm, RhythmScreen, Rhythms } from './screens/rhythms.tsx';
 import { Pieces } from './screens/pieces.tsx';
+import { SheetScreen, ShelfScreen } from './screens/shelf.tsx';
 import { PieceCard } from './screens/card.tsx';
 import { Reader } from './screens/reader.tsx';
 import { PracticePage } from './screens/practice.tsx';
@@ -44,7 +45,7 @@ import { AccountScreen } from './screens/account.tsx';
 import { Files } from './screens/files.tsx';
 import { SettingsScreen } from './screens/settings.tsx';
 
-const SCREENS: Record<string, () => any> = { home: Home, tuner: Tuner, metro: Metronome, rhythms: Rhythms, rhythm: RhythmScreen, makerhythm: MakeRhythm, pieces: Pieces, card: PieceCard, read: Reader, train: PracticePage, piece: Player, studio: Studio, record: Record, take: Report, plan: Plan, drills: Drills, drill: DrillScreen, field: FieldScreen, quiz: Quiz, start: StartTest, trainer: Trainer, sessions: Sessions, progress: Progress, compare: CompareScreen, coach: Coach, chat: Chat, maqamat: Maqamat, myoud: MyOud, maqam: MaqamScreen, mode: PieceMode, hear: Hear, pick: Picks, oud: Oud, account: AccountScreen, files: Files, settings: SettingsScreen };
+const SCREENS: Record<string, () => any> = { home: Home, tuner: Tuner, metro: Metronome, rhythms: Rhythms, rhythm: RhythmScreen, makerhythm: MakeRhythm, pieces: Pieces, shelf: ShelfScreen, sheet: SheetScreen, card: PieceCard, read: Reader, train: PracticePage, piece: Player, studio: Studio, record: Record, take: Report, plan: Plan, drills: Drills, drill: DrillScreen, field: FieldScreen, quiz: Quiz, start: StartTest, trainer: Trainer, sessions: Sessions, progress: Progress, compare: CompareScreen, coach: Coach, chat: Chat, maqamat: Maqamat, myoud: MyOud, maqam: MaqamScreen, mode: PieceMode, hear: Hear, pick: Picks, oud: Oud, account: AccountScreen, files: Files, settings: SettingsScreen };
 /** Screens with their own controls at the bottom do without the bar of sections on a phone. */
 const BARE = new Set(['piece', 'train', 'read', 'record', 'drill', 'trainer', 'quiz', 'makerhythm']), NARROW = new Set(['settings', 'myoud', 'account', 'tuner', 'metro', 'rhythm', 'makerhythm', 'sessions', 'drill', 'trainer', 'quiz', 'start', 'compare', 'chat', 'files']);
 /** On a phone these pages are reached from the coach: his place stays lit while one of them is open. */
