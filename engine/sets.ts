@@ -4,6 +4,7 @@ import type { Level } from './ability.ts';
 import { type Crit, type CritId, type Ear, type Grade, RULES, fingersOf, gradeOf, pressOf, shiftsOf } from './criteria.ts';
 import { type Drill, type DrillKind, type Goal, type Stage, bar, excerpt, fromCents, nt, r5, wrap } from './drills.ts';
 import { type Finding, type Kind, type Place, placeOf } from './errors.ts';
+import { type Fact, type FactId, FACT_AR, NEED } from './body.ts';
 import { played } from './mastery.ts';
 import { pointsOf } from './look.ts';
 import { groupsOf } from './pulse.ts';
@@ -13,7 +14,7 @@ import { judgePiece } from './verdict.ts';
 
 type Q = [number | null, number, { dots?: number; pick?: 'd' | 'u'; mark?: Mark; dyn?: Dyn }?];
 /** A stage before its tempo and its goal are worked out. `rate`: notes a second at the goal, for patterns; `to`: share of the tempo of the film, for bars of the piece. */
-interface Raw { ar: string; how: string[]; ms?: Measure[]; bars?: [number, number]; to?: number; rate?: number; reps?: number; goal: [Goal['metric'] | CritId, number]; beside?: Stage['beside']; hands?: boolean; drone?: number }
+interface Raw { ar: string; how: string[]; ms?: Measure[]; bars?: [number, number]; to?: number; rate?: number; reps?: number; goal: [Goal['metric'] | CritId | `b:${FactId}`, number]; beside?: Stage['beside']; hands?: boolean; drone?: number }
 interface Made { title: string; kind: DrillKind; from: Kind; bars: number[]; stages: Raw[] }
 interface Ctx { t: TakeRec; g: Grade; ear: Ear; p: Piece; E: PerfEvent[]; R: Row[]; F: Finding[]; used: number[]; at: (c: number) => Place | null; name: (c: number) => string; B: (...q: Q[]) => Measure; open: number; next: number }
 const F4: Meter = [4, 4], MISS = 1, WRONG = 2, OUT = 16;
@@ -149,6 +150,42 @@ const copy = (p: Piece, a: number, b: number): Measure[] => p.measures.slice(a, 
 /** Bars of the piece with the stroke written over every note: down on the beat, up between two beats. */
 function stroked(p: Piece, a: number, b: number): Measure[] { const ms = copy(p, a, b); ms.forEach((m) => { let t = 0, was: 'd' | 'u' = 'u'; m.notes.forEach((n) => { if (n.kind === 'n' && !n.tie) { const quick = n.ticks <= 24; was = !quick || t % 48 === 0 ? 'd' : was === 'd' ? 'u' : 'd'; n.pick = was; } t += n.ticks; }); }); return ms; }
 
+/* ---------- what the picture showed ---------- */
+/** The film of such an exercise has to show what it is about: the camera stays where it is, and the whole of it is in the picture. */
+const CAMERA = 'صوّر من الأمام والهاتف ثابت، ورأسك والعود كله داخل الإطار.';
+const BODY: Partial<Record<FactId, (x: Ctx, f: Fact) => Made | null>> = {
+  still(x, f) {
+    const bars = f.at.map((m) => (m.i != null ? x.E[m.i]?.mi : null)).filter((b): b is number => b != null), mi = worst(bars) ?? 0, k = x.E.findIndex((e, i) => i > 0 && e.mi === mi && Math.abs(e.cents - x.E[i - 1].cents) >= 250), hi = k > 0 ? x.E[k].cents : above(x, x.open), lo = k > 0 ? x.E[k - 1].cents : x.open;
+    return { title: 'اليد تصل ثم تنقر', kind: 'shift', from: 'move', bars, stages: [
+      { ar: 'سكتة للانتقال', how: ['اعزف «' + x.name(lo) + '»، وفي السكتة انقل يدك إلى «' + x.name(hi) + '» وثبّتها.', 'لا تنقر حتى تستقر اليد. السكتة وقت الحركة، والنبضة وقت النقرة.', CAMERA], ms: [x.B([lo, 4], [null, 4], [hi, 4], [null, 4]), x.B([lo, 4], [null, 4], [hi, 4], [null, 4]), x.B([hi, 4], [null, 4], [lo, 4], [null, 4]), x.B([lo, 2], [hi, 2])], rate: 0.9, goal: ['b:still', 94], hands: true },
+      { ar: 'بلا سكتة', how: ['تتحرك اليد في آخر النغمة الأولى، لا مع نقرة الثانية.', 'ابدأ بطيئاً جداً: المهم ترتيب الحركة قبل سرعتها.'], ms: [x.B([lo, 2], [hi, 2]), x.B([lo, 4], [hi, 4], [lo, 4], [hi, 4]), x.B([hi, 4], [lo, 4], [hi, 4], [lo, 4]), x.B([lo, 1])], rate: 1.4, goal: ['b:still', 94], hands: true }, ...inPiece(x, mi, ['b:still', 94], { hands: true })] };
+  },
+  place(x, f) {
+    const bars = f.at.map((m) => (m.i != null ? x.E[m.i]?.mi : null)).filter((b): b is number => b != null), mi = worst(bars) ?? quickest(x, [], 0), O = x.open, U = x.next;
+    return { title: 'موضع واحد للريشة', kind: 'pick', from: 'move', bars, stages: [
+      { ar: 'وتر مطلق', how: ['اختر موضعاً بين الفرس والشمسية، وانظر إليه في أول ضربة ثم ارفع عينك.', 'كل الضربات في الموضع نفسه: يتحرك الرسغ ولا تنزلق الذراع.', CAMERA], ms: [0, 0, 0, 0].map(() => x.B([O, 4], [O, 4], [O, 4], [O, 4])), rate: 1.6, goal: ['b:place', 88], hands: true },
+      { ar: 'بين وترين', how: ['تنزل اليد إلى الوتر الآخر على خط واحد، ولا تقترب من الزند ولا من الفرس.'], ms: [x.B([O, 4], [O, 4], [U, 4], [U, 4]), x.B([O, 4], [U, 4], [O, 4], [U, 4]), x.B([U, 4], [U, 4], [O, 4], [O, 4]), x.B([O, 2], [U, 2])], rate: 1.8, goal: ['b:place', 88], hands: true }, ...inPiece(x, mi, ['b:place', 85], { hands: true })] };
+  },
+  curl(x, f) {
+    const bars = f.at.map((m) => (m.i != null ? x.E[m.i]?.mi : null)).filter((b): b is number => b != null), mi = worst(bars) ?? 0, on = x.used.filter((c) => { const p = x.at(c); return p && !p.open; }).slice(0, 4), a = on[0] ?? above(x, x.open), b = on[1] ?? above(x, a), c = on[2] ?? above(x, b);
+    return { title: 'أصابع مقوّسة', kind: 'finger', from: 'move', bars, stages: [
+      { ar: 'نغمة في كل مرة', how: ['ضع طرف الإصبع على «' + x.name(a) + '» والمفصل الأوسط مثني، كأنك تمسك كرة صغيرة.', 'قبل كل نقرة انظر إلى المفصل. إن استقام فأعد وضعه.', CAMERA], ms: [x.B([a, 2], [null, 2]), x.B([b, 2], [null, 2]), x.B([c, 2], [null, 2]), x.B([a, 1])], rate: 0.6, goal: ['b:curl', 85], hands: true },
+      { ar: 'ثلاث نغمات متصلة', how: ['الأصابع قريبة من الأوتار حتى التي لا تضغط، وكلها مثنية.'], ms: [x.B([a, 4], [b, 4], [c, 4], [b, 4]), x.B([a, 4], [c, 4], [b, 4], [a, 4]), x.B([c, 4], [b, 4], [a, 4], [b, 4]), x.B([a, 1])], rate: 1.4, goal: ['b:curl', 85], hands: true }, ...inPiece(x, mi, ['b:curl', 80], { hands: true })] };
+  },
+  head(x) {
+    const mi = 0, O = x.open, n = x.used.find((c) => c > x.open + 40) ?? above(x, O);
+    return { title: 'العين على النوتة', kind: 'body', from: 'move', bars: [], stages: [
+      { ar: 'نغمتان بلا نظر', how: ['انظر إلى الموضع مرة واحدة، ثم ارفع رأسك واعزف والعين على الهاتف.', 'أصغِ إلى النغمة لتعرف هل أصاب الإصبع موضعه.', CAMERA], ms: [x.B([O, 4], [n, 4], [O, 4], [n, 4]), x.B([n, 2], [O, 2]), x.B([O, 4], [n, 4], [O, 4], [n, 4]), x.B([O, 1])], rate: 1, goal: ['b:head', 80], hands: true }, ...inPiece(x, mi, ['b:head', 70], { hands: true, slow: ['اقرأ من النوتة ولا تنظر إلى الزند إلا عند انتقال اليد.', 'ضع النوتة على مستوى العين، أمامك لا على جانبك.'] })] };
+  },
+};
+/** Quiet notes on open strings: everything that has to do with sitting is learned on them, before there is anything else to think of. */
+const seated = (x: Ctx): Measure[] => [x.B([x.open, 2], [x.next, 2]), x.B([x.open, 4], [x.open, 4], [x.next, 4], [x.next, 4]), x.B([x.next, 2], [x.open, 2]), x.B([x.open, 1])], sitting = (title: string, id: FactId, how: string[], min: number) => (x: Ctx): Made => ({ title, kind: 'body', from: 'move', bars: [], stages: [{ ar: 'أوتار مطلقة', how: [...how, CAMERA], ms: seated(x), rate: 0.8, goal: [`b:${id}`, min], hands: true }, ...inPiece(x, 0, [`b:${id}`, min], { hands: true, slow: [how[0], 'لا ترفع السرعة قبل أن تنسى الجلسة لأنها صارت عادة.'] })] });
+BODY.neck = sitting('زند أفقي', 'neck', ['قبل أن تبدأ ارفع الزند حتى يصير أفقياً، ثم أبعد يد العفق عنه: يجب أن يبقى العود في مكانه وحده.', 'إن نزل الزند فالعود معتمد على يد العفق. قرّبه من جسمك وثبّته بالذراع.'], 90);
+BODY.drift = sitting('عود لا يتحرك', 'drift', ['ثبّت العود بين الذراع والفخذ والصدر، ثم اعزف ويد العفق حرة.', 'توقف كلما أحسست أنه انزلق، وأعده إلى مكانه قبل أن تكمل.'], 90);
+BODY.bow = sitting('ظهر ورأس مستقيمان', 'bow', ['ارفع النوتة أو الهاتف إلى مستوى العين.', 'خذ نفساً قبل كل مازورة وتأكد أن الرقبة مرتاحة.'], 75);
+BODY.shoulder = sitting('كتفان مرتاحان', 'shoulder', ['ارفع الكتفين إلى الأذنين ثم أنزلهما. ابدأ من هذا الوضع.', 'أنزل الكتف مع كل زفير في آخر المازورة.'], 95);
+BODY.level = sitting('كتفان في مستوى واحد', 'level', ['ضع الذراع على حافة العود من غير أن ترفع الكتف. إن ارتفع فأنزل العود قليلاً.', 'انظر إلى صورتك قبل التسجيل: خط الكتفين أفقي.'], 85);
+
 /* ---------- from a plan to an exercise ---------- */
 /** A take in which everything was played exactly as written. What cannot be measured even in it is not asked for. */
 export function perfect(text: string, bpm: number): TakeRec { const { piece } = parse(text), E = performance(piece).events, spt = 60 / bpm / TPQ, N = E.length, ok = 100, sm = { N, score: ok, acc: ok, timing: ok, pitch: ok, hold: ok, done: ok, steady: ok, within40: ok, pitchOk: ok, missing: 0, wrong: 0, extra: 0, leads: 0, meanDev: 0, sdDev: 0, cv: 0, drift: 0, cover: ok }; return { id: 'perfect', ts: 0, pid: '', title: '', text, plan: { mode: 'full' }, nm: piece.measures.length, bpm, bpmGiven: bpm, clicksFound: true, tuning: 0, duration: 0, file: '', vid: null, acc: 'auto', sm, sk: { ...sm }, n: E.map((e): Row => [e.mi, 0, 0, 0, 0, 0, 0, null, 0, e.tick * spt, e.i % 2 ? -1 : 1, 25]), heard: {}, ho: {}, v: 3, ex: [], tp: [], fd: [], q: { snr: 30 }, hands: null, drill: null, spt } as any; }
@@ -159,7 +196,7 @@ function stage(x: Ctx, r: Raw, ease: number): Stage {
   if (r.bars) { target = r5(base * (r.to || 1)); text = excerpt(x.p, r.bars[0], r.bars[1], title, target); }
   else { const ms = r.ms!, n = ms.reduce((s, m) => s + m.notes.filter((q) => q.kind === 'n').length, 0), q = ms.reduce((s, m) => s + m.ticks, 0) / TPQ, by = r.rate ? r5((60 * r.rate * ease * q) / Math.max(1, n)) : r5(base * (r.to || 1)); target = Math.max(40, Math.min(160, by)); text = wrap(title, x.p, target, ms, ms[0].meter); }
   let [m, min] = r.goal; if (isCrit(m) && m !== 'alt' && gradeOf(perfect(text, target), x.ear).items.find((q) => q.id === m)?.v == null) { m = m === 'moves' || m === 'fingers' || m === 'flow' ? 'timing' : m === 'shift' ? 'pitch' : 'score'; min = 88; }
-  const goal: Goal = isCrit(m) ? { metric: 'crit', crit: m, min, ar: RULES.find((q) => q.id === m)!.ar + ' ' + min + ' من 100' } : { metric: m as Goal['metric'], min, ar: METER_AR[m] + ' ' + min + ' من 100' }, start = r5(target * 0.7);
+  const fact = m.startsWith('b:') ? (m.slice(2) as FactId) : null, goal: Goal = fact ? { metric: 'body', fact, min, ar: FACT_AR[fact] + ' ' + min + '% من الفيديو' } : isCrit(m) ? { metric: 'crit', crit: m, min, ar: RULES.find((q) => q.id === m)!.ar + ' ' + min + ' من 100' } : { metric: m as Goal['metric'], min, ar: METER_AR[m] + ' ' + min + ' من 100' }, start = r5(target * 0.7);
   return { ar: title, how: r.how, text, start, target, bpm: start, reps: r.reps || 5, goal, beside: r.beside || 'beat', ...(r.drone != null ? { drone: r.drone } : {}), ...(r.hands ? { hands: true } : {}) };
 }
 /** The exercise for one criterion, or null when the film gives nothing to build it from. */
@@ -170,6 +207,13 @@ export function setFor(t: TakeRec, g: Grade, id: CritId, ear: Ear, o: { now?: nu
   stages.forEach((q) => { if (q.goal.metric === 'done') return; const min = Math.max(70, Math.min(97, q.goal.min + strict)); q.goal = { ...q.goal, ar: q.goal.ar.replace(String(q.goal.min), String(min)), min }; });
   const { ar: _, bpm, ...first } = s; void _; return { id: 'd' + now.toString(36) + 'c' + id, ts: now, kind: m.kind, from: m.from, title: m.title, why: whyOf(c, x.F), pid: t.pid, aid: t.id, bars: [...new Set(m.bars)].sort((a, b) => a - b).slice(0, 12), step: 5, ...first, bpm, status: 'new', tries: [], crit: id, was: c.v, stages, lvl: 1 };
 }
+/** The exercise for a habit that the picture showed. */
+export function bodySetFor(t: TakeRec, g: Grade, f: Fact, ear: Ear, o: { now?: number; level?: Level } = {}): Drill | null {
+  const x = ctxOf(t, g, ear), m = x && BODY[f.id]?.(x, f); if (!x || !m || !m.stages.length) return null; const now = o.now ?? Date.now(), ease = o.level === 'new' ? 0.85 : o.level === 'adv' ? 1.2 : 1, stages = m.stages.map((r) => stage(x, r, ease)), { ar: _, bpm, ...first } = stages[0]; void _;
+  return { id: 'd' + now.toString(36) + 'b' + f.id, ts: now, kind: m.kind, from: m.from, title: m.title, why: f.ar + ': ' + f.v + '% من ' + f.n + (f.of === 'pic' ? ' لقطة' : ' نقرة') + ' في هذا الفيديو. ' + f.say, pid: t.pid, aid: t.id, bars: [...new Set(m.bars)].sort((a, b) => a - b).slice(0, 12), step: 5, ...first, bpm, status: 'new', tries: [], fact: f.id, was: f.v, stages, lvl: 1 };
+}
+/** The habits of a film that are worth an exercise, the one furthest from its measure first. */
+export const bodySets = (t: TakeRec, g: Grade, ear: Ear, o: { max?: number; now?: number; level?: Level } = {}): Drill[] => (t.body?.facts || []).filter((f) => f.is === 'work' && BODY[f.id]).sort((a, b) => a.v / NEED[a.id][0] - b.v / NEED[b.id][0]).slice(0, o.max ?? 2).map((f) => { try { return bodySetFor(t, g, f, ear, o); } catch (e) { console.warn('exercise', f.id, e); return null; } }).filter((d): d is Drill => !!d);
 /** The heaviest thing that was found for a criterion. */
 const worstOf = (F: Finding[], id: CritId): Finding | undefined => F.filter((f) => critOf(f) === id && !f.data.key).sort((a, b) => b.sev - a.sev || b.n - a.n)[0];
 /** The result of the film that asks for the exercise: the criterion with its number, and what was found, in the numbers of the film. */

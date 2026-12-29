@@ -1,5 +1,6 @@
 /* Progress over saved takes: compact records, sub-skills, trends, tempo reached, bars and faults followed from one take to the next,
    and the comparison of any two takes. Pure functions over what the archive holds, never over memories. */
+import { type BodyReport, type FactId, factOf } from './body.ts';
 import type { CritId } from './criteria.ts';
 import type { Mark } from './levels.ts';
 import { mean } from './dsp.ts';
@@ -12,7 +13,7 @@ export type Row = [number, number, number, number | null, number | null, number 
 export interface TakeRec {
   id: string; ts: number; pid: string; title: string; text: string; plan: any; nm: number; bpm: number; bpmGiven: number; clicksFound: boolean; tuning: number; duration: number;
   file: string; vid: string | null; acc: string; sm: any; sk: Parts | null; n: Row[]; heard: Record<string, string>; upd?: number;
-  v?: number; ex?: Extra[]; tp?: TempoPoint[]; fd?: Finding[]; q?: Assessment['quality']; shift?: number; hands?: any; drill?: string | null; coach?: any; review?: any; off?: number; spt?: number; kor?: number; ho?: Record<string, number>;
+  v?: number; ex?: Extra[]; tp?: TempoPoint[]; fd?: Finding[]; q?: Assessment['quality']; shift?: number; hands?: any; /** what the film showed of the way the player sits and moves (body.ts) */ body?: BodyReport | null; drill?: string | null; coach?: any; review?: any; off?: number; spt?: number; kor?: number; ho?: Record<string, number>;
   /** measured from the sound; the hands were still being looked at when this was written */ half?: number; /** the player's own word on the direction of a stroke */ fix?: Record<string, 'd' | 'u' | 'n'>; /** the player says that this is the piece, though little of it agrees */ sure?: number; /** what the thirteen criteria gave, worked out once and kept (levels.ts) */ mk?: Mark;
 }
 export interface Parts { acc: number | null; pitch: number | null; timing: number | null; hold: number | null; done: number | null; steady?: number | null }
@@ -52,8 +53,8 @@ const gain = (a: TakeRec, b: TakeRec): number => { const [x, y] = onePair(a, b);
 /* ---------- lines over time ---------- */
 export const DAY = 86400000;
 /** `c:` and the name of a criterion: its value in that take. */
-export type Metric = 'score' | 'bpm' | keyof Parts | `c:${CritId}`;
-export const valueOf = (r: TakeRec, m: Metric): number | null => (m.startsWith('c:') ? r.mk?.c[m.slice(2) as CritId] ?? null : m === 'score' ? totals.of(r) : m === 'bpm' ? r.bpm : (partsOfTake(r) as any)?.[m] ?? null);
+export type Metric = 'score' | 'bpm' | keyof Parts | `c:${CritId}` | /** what the picture showed of a habit */ `b:${FactId}`;
+export const valueOf = (r: TakeRec, m: Metric): number | null => (m.startsWith('b:') ? factOf(r.body, m.slice(2) as FactId)?.v ?? null : m.startsWith('c:') ? r.mk?.c[m.slice(2) as CritId] ?? null : m === 'score' ? totals.of(r) : m === 'bpm' ? r.bpm : (partsOfTake(r) as any)?.[m] ?? null);
 export interface Point { id: string; ts: number; v: number; bpm: number; pid: string }
 export function series(recs: TakeRec[], o: { pid?: string | null; days?: number; metric?: Metric; now?: number } = {}): Point[] {
   const now = o.now || Date.now(); return recs.filter((r) => !r.drill && (!o.pid || r.pid === o.pid) && (!o.days || r.ts >= now - o.days * DAY)).sort((a, b) => a.ts - b.ts).map((r) => ({ id: r.id, ts: r.ts, v: valueOf(r, o.metric || 'score')!, bpm: r.bpm, pid: r.pid })).filter((p) => p.v != null);

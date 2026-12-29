@@ -52,5 +52,5 @@ const Credits = () => <div class="stack small">
   <p>نص الرخصة CC BY 4.0: <Web a="creativecommons.org/licenses/by/4.0" /></p>
   <p>صوت العود محسوب داخل التطبيق، ولا تسجيل فيه لأحد. وإن سجّلت صوت عودك سُمع تسجيلك أنت. المترونوم محسوب أيضاً. البيانو تسجيل لـ Steinway B من مكتبة Versilian نفسها.</p>
   <p>نقرات الإيقاعات المشرقية من تدوين منشور: Durub لمايكل فريشكوف (جامعة ألبرتا)، وMaqamWorld، وPlay Darbuka. موازين النوبة المغاربية من مراجع الموسيقى المتوسطية ومركز CREM. أشكال النقر المغاربية المعلّمة «صيغة تعليمية» تقريب للتمرين، وعدّلها كما يعزفها أهلها في منطقتك.</p>
-  <p>رسم النوتة بخط Bravura، والواجهة بخطوط IBM Plex Sans Arabic وعارف رقعة وReem Kufi، وكلها برخصة SIL OFL. فحص اليدين بـ MediaPipe Hands، وفتح PDF بـ PDF.js، وكلاهما برخصة Apache 2.0.</p>
+  <p>رسم النوتة بخط Bravura، والواجهة بخطوط IBM Plex Sans Arabic وعارف رقعة وReem Kufi، وكلها برخصة SIL OFL. فحص اليدين والجلسة بـ MediaPipe Hands وMediaPipe Pose، وفتح PDF بـ PDF.js، وكلاهما برخصة Apache 2.0.</p>
 </div>;

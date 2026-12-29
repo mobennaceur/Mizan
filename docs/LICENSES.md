@@ -7,6 +7,7 @@
 | Reem Kufi | عناوين الصفحات والأقسام | SIL OFL 1.1 |
 | Bravura | علامات النوطة | SIL OFL 1.1 |
 | MediaPipe Hands | تتبع اليدين في الفيديو | Apache 2.0 |
+| MediaPipe Pose | نقاط الجسم في الفيديو: الرأس والكتفان | Apache 2.0 |
 | PDF.js | فتح ملفات PDF | Apache 2.0 |
 | Preact وfflate وCapacitor | الواجهة، وفك الضغط، وتطبيق iOS | MIT |
 | Anthropic SDK | اتصال الخادم بـ Claude | Apache 2.0 |

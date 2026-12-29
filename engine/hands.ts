@@ -4,7 +4,7 @@ import { median } from './dsp.ts';
 import type { Finding } from './errors.ts';
 
 export type Pt = [number, number];
-export interface HandSeen { side: 'L' | 'R'; score: number; lm: Pt[] }
+export interface HandSeen { side: 'L' | 'R'; score: number; lm: Pt[]; /** how far the middle joint of index, middle, ring and little finger is bent, in degrees, measured in space */ fx?: number[] }
 /** One analysed instant. Points are fractions of the picture's width and height. */
 export interface HandFrame { t: number; hands: HandSeen[] }
 export interface StrokeNote { i: number; mi: number; ni: number; bar: number; t: number; dur: number; pick: 'd' | 'u' | null; course?: number | null }
@@ -16,30 +16,38 @@ export interface HandsReport {
 }
 /** Instants worth looking at: four around each pluck (enough for direction and width), plus one every `every` seconds for the posture. */
 export const OFFSETS = [-0.1, -0.033, 0.033, 0.1];
-export function instants(notes: { t: number }[], duration: number, maxNotes = 70, every = 1): { times: number[]; picked: number[] } {
+/** `must`: notes that are looked at in any case, because the sound found a fault in them; `more`: single instants besides. */
+export function instants(notes: { t: number }[], duration: number, maxNotes = 70, every = 1, must: number[] = [], more: number[] = []): { times: number[]; picked: number[] } {
   const usable = notes.map((n, i) => ({ t: n.t, i })).filter((n) => n.t > 0.15 && n.t < duration - 0.15), step = Math.max(1, usable.length / maxNotes), picked: number[] = [], ts: number[] = [];
   // whole runs of notes rather than isolated ones, so that alternation can be judged
   if (step <= 1) usable.forEach((n) => picked.push(n.i)); else { const run = 7, gap = Math.round(run * step); for (let a = 0; a < usable.length; a += gap) for (let k = a; k < Math.min(usable.length, a + run); k++) picked.push(usable[k].i); }
-  picked.forEach((i) => OFFSETS.forEach((o) => ts.push(notes[i].t + o))); for (let t = 0.5; t < duration; t += every) ts.push(t);
+  const had = new Set(picked); for (const i of must) for (const k of [i - 1, i]) if (!had.has(k) && usable.some((n) => n.i === k)) { had.add(k); picked.push(k); } picked.sort((a, b) => a - b);
+  picked.forEach((i) => OFFSETS.forEach((o) => ts.push(notes[i].t + o))); ts.push(...more.filter((t) => t < duration - 0.1)); for (let t = 0.5; t < duration; t += every) ts.push(t);
   ts.sort((a, b) => a - b); return { times: ts.filter((t, i) => t >= 0 && (!i || t - ts[i - 1] > 0.012)), picked };
 }
 /** The same choice when there is time for `max` pictures only: fewer runs of notes, spread over the whole film. */
-export function fewer(notes: { t: number }[], duration: number, max: number): number[] {
-  const every = Math.max(2, duration / 12); for (let n = 7 * Math.floor((max - duration / every) / OFFSETS.length / 7); n >= 14; n -= 7) { const { times } = instants(notes, duration, n, every); if (times.length <= max) return times; }
+export function fewer(notes: { t: number }[], duration: number, max: number, must: number[] = [], more: number[] = []): number[] {
+  const every = Math.max(2, duration / 12); for (const [M, X] of must.length || more.length ? [[must, more], [must.slice(0, 8), more.slice(0, 33)], [[], []]] : [[[], []]]) for (let n = 7 * Math.floor((max - duration / every) / OFFSETS.length / 7); n >= 14; n -= 7) { const { times } = instants(notes, duration, n, every, M, X); if (times.length <= max) return times; }
   return [];
 }
 const dist = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+/** The two sides of the picture that the hands keep to: the hands of an oud player do not change places. */
+export function sidesOf(frames: HandFrame[]): { split: number; two: boolean } {
+  const xs = frames.flatMap((f) => f.hands.map((h) => (h.lm[0][0] + h.lm[9][0]) / 2)); if (!xs.length) return { split: 0.5, two: false }; let c1 = Math.min(...xs), c2 = Math.max(...xs); for (let k = 0; k < 12; k++) { const m = (c1 + c2) / 2, a = xs.filter((x) => x <= m), b = xs.filter((x) => x > m); if (a.length) c1 = a.reduce((s, x) => s + x, 0) / a.length; if (b.length) c2 = b.reduce((s, x) => s + x, 0) / b.length; }
+  return { split: (c1 + c2) / 2, two: c2 - c1 > 0.14 };
+}
+/** How far the middle joint of each finger is bent, from the 21 points in space. */
+export function bends(w: { x: number; y: number; z: number }[]): number[] { const d = (a: number, b: number) => [w[b].x - w[a].x, w[b].y - w[a].y, w[b].z - w[a].z], ang = (p: number[], q: number[]) => { const n = Math.hypot(...p) * Math.hypot(...q); return n ? (Math.acos(Math.max(-1, Math.min(1, (p[0] * q[0] + p[1] * q[1] + p[2] * q[2]) / n))) * 180) / Math.PI : 0; }; return [5, 9, 13, 17].map((k) => Math.round(ang(d(k, k + 1), d(k + 1, k + 2)))); }
 const PICK_MIN = 0.35; // hand lengths per second under which a direction is not claimed
 /** Knuckles and fingertips together, without the thumb: it holds the plectrum, is half hidden, and its point wanders. Six points show a stroke far more clearly than the tips of thumb and index (docs/PLECTRUM.md). */
-const BODY = [5, 6, 8, 12, 16, 20];
+export const BODY = [5, 6, 8, 12, 16, 20];
 
 export function readHands(frames: HandFrame[], notes: StrokeNote[], o: { aspect: number; leftHanded?: boolean }): HandsReport {
   const said: string[] = [], unsaid: string[] = [], out: HandsReport = { frames: frames.length, notes: 0, seen: { pick: 0, fret: 0 }, ok: { pick: false, fret: false }, pickSide: null, late: 0, strokes: [], marked: { n: 0, ok: 0, bad: [] }, alt: { n: 0, same: 0, at: [] }, width: null, even: null, arm: null, shifts: null, said, unsaid, findings: [] };
   if (frames.length < 12) { unsaid.push('لم تُقرأ لقطات كافية من الفيديو، فلا حكم على اليدين.'); return out; }
   // two tracks by place in the picture: the hands of an oud player stay on their own side
   const xs = frames.flatMap((f) => f.hands.map((h) => (h.lm[0][0] + h.lm[9][0]) / 2)); if (!xs.length) { unsaid.push('اليدان غير ظاهرتين في الفيديو، فلا حكم على حركتهما.'); return out; }
-  let c1 = Math.min(...xs), c2 = Math.max(...xs); for (let k = 0; k < 12; k++) { const m = (c1 + c2) / 2, a = xs.filter((x) => x <= m), b = xs.filter((x) => x > m); if (a.length) c1 = a.reduce((s, x) => s + x, 0) / a.length; if (b.length) c2 = b.reduce((s, x) => s + x, 0) / b.length; }
-  const split = (c1 + c2) / 2, two = c2 - c1 > 0.14, W = o.aspect, px = (p: Pt): Pt => [p[0] * W, p[1]];
+  const { split, two } = sidesOf(frames), W = o.aspect, px = (p: Pt): Pt => [p[0] * W, p[1]];
   type Tr = Map<number, { lm: Pt[]; side: string }>; const T: [Tr, Tr] = [new Map(), new Map()];
   frames.forEach((f, k) => f.hands.forEach((h) => { const x = (h.lm[0][0] + h.lm[9][0]) / 2, s = two && x > split ? 1 : 0; const old = T[s].get(k); if (!old || h.score > 0.9) T[s].set(k, { lm: h.lm.map(px), side: h.side }); }));
   const size = T.map((t) => median([...t.values()].map((h) => dist(h.lm[0], h.lm[9])))) as number[];
