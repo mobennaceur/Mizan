@@ -14,7 +14,8 @@ import { type PageReading, rekey } from '../engine/reader.ts';
 import type { Unsure } from '../engine/unsure.ts';
 import { newer } from '../engine/look.ts';
 import { type Naming, bestLines, fromFile, nameless, namesOn, tidy } from '../engine/title.ts';
-import { readNames } from './ocr.ts';
+import { readNames, readWords } from './ocr.ts';
+import { type PaceWord, paceSeen } from '../engine/pace.ts';
 import { ACC_OUT, AR_ACC, AR_STEP } from '../engine/score.ts';
 export interface PageMap { from: number; to: number; map: SheetMap; /** which page of the source it belongs to, when not every page has staves */ page?: number }
 export interface Reading { stage: string; p: number; bars: number; err: string; sid: string; stop?: AbortController }
@@ -63,7 +64,14 @@ export function leavesOf(pages: Page[] | null | undefined, maps: PageMap[]): { p
 async function putInOrder(sid: string, r: PageReading): Promise<PageReading> {
   const s = sources.value.find((x) => x.id === sid), n = s?.pages.length || 0, held = r.maps.map((m) => m.page ?? 0); if (n < 2 || held.every((p, i) => !i || p > held[i - 1])) return r;
   const order: number[] = []; let next = 0; for (let i = 0; i < n; i++) order.push(held.includes(i) ? held[next++] : i); /* one without a staff keeps its place */ const to = (p: number) => order.indexOf(p), first = await blobOf(s!.pages[order[0]]), g = await bitmap(first), [w, h] = dims(g); (g as any).close?.(); await patchSource(sid, { pages: order.map((i) => s!.pages[i]), w, h, thumb: await thumbOf(first) });
-  return { ...r, maps: r.maps.map((m) => ({ ...m, page: to(m.page ?? 0) })), doubts: r.doubts.map((d) => (d.at ? { ...d, at: [to(d.at[0]), d.at[1], d.at[2]] as [number, number, number] } : d)) };
+  return { ...r, maps: r.maps.map((m) => ({ ...m, page: to(m.page ?? 0) })), doubts: r.doubts.map((d) => (d.at ? { ...d, at: [to(d.at[0]), d.at[1], d.at[2]] as [number, number, number] } : d)), ...(r.texts ? { texts: r.texts.map((t) => ({ ...t, page: to(t.page) })) } : {}) };
+}
+/** The words that change the tempo on the way, as they are written into a piece. */
+const PACE: Record<PaceWord, string> = { slow: 'rit.', fast: 'accel.', back: 'a tempo', first: 'Tempo I', more: 'più mosso', less: 'meno mosso', double: 'doppio movimento', half: 'rit.' };
+/** Words over the lines: their letters are read, and those that say something about the tempo go into their bars. The others (a name, a chord, a finger) are left alone. */
+async function pacesIn(P: Blob[], T: NonNullable<PageReading['texts']>, text: string, stop: () => void): Promise<string> {
+  const q = parse(text).piece; let n = 0; for (const page of new Set(T.map((t) => t.page))) { if (!P[page]) continue; const B = T.filter((t) => t.page === page).slice(0, 18), g = await grayOf(P[page], 2200), W = await within(readWords(g, B.map(({ box: b }) => [b[0] * g.w, b[1] * g.h, b[2] * g.w, b[3] * g.h]), (w) => !!paceSeen(w), stop), 45000, 'letters');
+    W.forEach((w, i) => { const k = paceSeen(w), m = q.measures[B[i].mi]; if (!k || !m || m.annot.some((a) => paceSeen(a) === k)) return; m.annot.push((/\bpoco\b/i.test(w) ? 'poco ' : /\bmolto\b/i.test(w) ? 'molto ' : '') + PACE[k]); n++; }); } return n ? toText(q) : text;
 }
 /** Which bars stand on which page, from the page marks Claude writes. */
 export function pageBars(text: string, pages: number): [number, number][] { const all = parse(text).piece.measures.length; if (pages < 2) return [[0, all - 1]]; const cut: number[] = [0]; for (let k = 2; k <= pages; k++) { const i = text.search(new RegExp('^\\s*//\\s*page\\s*' + k + '\\b', 'im')); if (i < 0) return []; cut.push(parse(text.slice(0, i)).piece.measures.length); } return cut.map((c, i) => [c, (cut[i + 1] ?? all) - 1] as [number, number]).filter(([a, b]) => b >= a); }
@@ -120,6 +128,7 @@ export async function read(sid: string, how: 'phone' | 'claude' = 'phone'): Prom
           if (how === 'claude' || !own || (c2.bad.length <= c!.bad.length && c2.ratio >= 0.85)) { const d = keyDiff(r.text, own); text = Object.keys(d).length ? rekey(r.text, d) : r.text; maps = m2.some((x) => x.map.ok) || !own ? m2 : maps; doubts = []; } }
       } catch (e: any) { if (e?.name === 'AbortError' || !own) throw e; /* the phone's reading stands */ }
     }
+    if (own?.texts && text === own.text) { say(sid, { stage: 'يقرأ الكلمات فوق السطور', p: 0.93 }); try { text = await pacesIn(P, own.texts, text, stopped); } catch (e: any) { if (e?.name === 'AbortError') throw e; console.warn('letters', e?.message || e); /* the notes are read; only these words are missing */ } }
     stopped(); const p = parse(text).piece, told0 = p.title && !nameless(p.title) ? p.title : '', old = s.pid && pieceById(s.pid), o = { map: maps, doubts, keySeen: READER, keyHint: null, fresh: null, noTempo: !!own && !own.tempo && /^tempo:\s*80\s*$/m.test(text) }; if (old) { await savePiece({ ...old, text: named(text, old.title), ...o }); await patchSource(sid, { status: 'read', err: '' }); } else { say(sid, { stage: 'يقرأ اسم المقطوعة', p: 0.95 }); let called = await nameOf(sources.value.find((x) => x.id === sid) || s, P, maps, stopped); if (told0 && called.from !== 'sheet' && called.from !== 'pdf') called = { from: 'sheet', title: told0, p: 0.8, ...(p.composer ? { composer: p.composer, cp: 0.8 } : {}) }; stopped(); const title = called.title || UNNAMED; await addPiece(title, madeBy(named(text, title), called.composer && (called.cp ?? 0) >= 0.7 ? called.composer : ''), { src: sid, kind: s.kind, called, ...o }); } done(sid);
   } catch (e) { await fail(sid, e); }
 }
@@ -137,7 +146,7 @@ export async function remap(p: PieceRec, anew = false): Promise<PieceRec> {
 /** Pieces kept by version 2, or restored from a copy, get their marks on the sheet once. */
 export async function fillMaps() { for (const p of pieces.value.slice()) { const c = pieces.value.find((x) => x.id === p.id), s = c && sources.value.find((x) => x.id === c.src); if (c && c.map === undefined && s?.pages.length) { try { await remap(c); } catch { await savePiece({ ...c, map: [] }); } await new Promise((r) => setTimeout(r, 200)); } } }
 /** The reader of this version. A picture read by an older one, or by Claude, is looked at once more: a half-flat is easily taken for a flat, and then every such note is judged wrong; and older readers left out triplets and most signs. */
-const READER = 6;
+const READER = 7;
 /** What the old doubts come to after another look. Where both readings write the same notes, the newer reader knows better what is sure; it raises none in a bar that the player has already looked at. */
 function eased(was: Unsure[], a: Piece, b: Piece, now: Unsure[]): Unsure[] {
   if (a.measures.length !== b.measures.length) return was; const of = (p: Piece, i: number) => p.measures[i]?.notes.map((n) => [n.kind, n.step, n.oct, n.acc ?? 0, n.ticks].join()).join(' '), same = (i: number) => of(a, i) === of(b, i), open = new Set(was.map((d) => d.bar)); return [...was.filter((d) => !same(d.bar)), ...now.filter((d) => open.has(d.bar) && same(d.bar))].sort((x, y) => x.bar - y.bar);

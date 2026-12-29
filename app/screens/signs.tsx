@@ -1,9 +1,10 @@
 /* Everything that can stand on one note, open to correction by hand: what the reader can read, a reader can also get wrong. */
 import { useState } from 'preact/hooks';
-import { Btn, Seg, Tap, Toggle, closeSheet, count, toast } from '../ui/kit.tsx';
+import { Btn, Seg, Stepper, Tap, Toggle, closeSheet, count, toast } from '../ui/kit.tsx';
 import type { Spot } from '../ui/views.tsx';
 import { type Acc, type Piece, SIGN_AR, type ScoreNote, type Step, type Tone, gather, keysOf, noteName, parse } from '../../engine/score.ts';
 import { signPic } from '../../engine/figures.ts';
+import { type PaceWord, paceWord } from '../../engine/pace.ts';
 import { pieceById } from '../store.ts';
 
 const STEPS: Step[] = ['C', 'D', 'E', 'F', 'G', 'A', 'B'], ACCS: { a: Acc; ar: string; g: 'doubleFlat' | 'flatAndHalf' | 'flat' | 'koron' | 'natural' | 'sori' | 'sharp' | 'sharpAndHalf' | 'doubleSharp' }[] = [{ a: -4, ar: 'دبل بيمول', g: 'doubleFlat' }, { a: -3, ar: 'بيمول ونصف', g: 'flatAndHalf' }, { a: -2, ar: 'بيمول', g: 'flat' }, { a: -1, ar: 'نصف بيمول', g: 'koron' }, { a: 0, ar: 'بيكار', g: 'natural' }, { a: 1, ar: 'نصف دييز', g: 'sori' }, { a: 2, ar: 'دييز', g: 'sharp' }, { a: 3, ar: 'دييز ونصف', g: 'sharpAndHalf' }, { a: 4, ar: 'دبل دييز', g: 'doubleSharp' }];
@@ -30,5 +31,12 @@ export function Signs({ id, at, put, change }: { id: string; at: Spot; put: (o: 
       {tones.map((t, i) => <div class="cols"><span><b style={{ display: 'block' }}>{noteName(t as any)}</b><span class="small dimt">تُعزف مع {noteName(n)}</span></span><span class="fix" style={{ display: 'flex' }}><Tap n="plus" label={'ارفع ' + noteName(t as any) + ' درجة'} onClick={() => tone(i, (x, q) => natural(q, idx(x) + 1))} /><Tap n="minus" label={'أنزل ' + noteName(t as any) + ' درجة'} onClick={() => tone(i, (x, q) => natural(q, idx(x) - 1))} /><Tap n="swap" label={'غيّر علامة ' + noteName(t as any)} onClick={() => tone(i, (x) => ({ ...x, acc: (x.acc >= 2 ? -2 : x.acc + 1) as Acc }))} /><Tap n="trash" label={'احذف ' + noteName(t as any)} onClick={() => tone(i, () => null)} /></span></div>)}
       {tones.length < 4 && <Btn icon="plus" onClick={() => change((q) => { const x = here(q).notes[at.ni], low = Math.min(idx(x), ...(x.chord || []).map(idx)); x.chord = [...(x.chord || []), natural(q, low - 2)]; })}>أضف نغمة تحتها</Btn>}</>}
     {done}</div>;
+}
+const WORDS: [PaceWord, string, string][] = [['slow', 'rit.', 'تتباطأ'], ['fast', 'accel.', 'تتسارع'], ['back', 'a tempo', 'تعود إلى سرعتها'], ['more', 'più mosso', 'أسرع'], ['less', 'meno mosso', 'أبطأ']];
+/** A tempo that begins with a bar, and the words that change it on the way. */
+export function PaceSheet({ id, bar, change }: { id: string; bar: number; change: (f: (q: Piece) => void) => void }) {
+  const r = pieceById(id), p = r && parse(r.text).piece, m = p?.measures[bar]; if (!p || !m) return null; const now = m.annot.map(paceWord).find(Boolean) || '';
+  return <div class="stack">{bar > 0 && <Toggle on={!!m.bpm} label="سرعة جديدة من هذه المازورة" sub={m.bpm ? undefined : 'تبقى سرعة ما قبلها'} onChange={(v) => change((q) => { if (v) q.measures[bar].bpm = q.bpm; else delete q.measures[bar].bpm; })} />}{bar > 0 && !!m.bpm && <Stepper label="نوار في الدقيقة" value={m.bpm} min={30} max={260} unit="نوار في الدقيقة" onChange={(b) => change((q) => { q.measures[bar].bpm = b; })} />}
+    <Row label="في هذه المازورة"><Seg wrap label="في هذه المازورة" value={now} options={[{ id: '', ar: 'لا تتغيّر' }, ...WORDS.map(([k, w, ar]) => ({ id: k as string, ar: <span>{ar} <bdi dir="ltr" class="small">{w}</bdi></span> }))]} onChange={(v) => change((q) => { const M = q.measures[bar], w = WORDS.find((x) => x[0] === v); M.annot = M.annot.filter((a) => !paceWord(a)); if (w) M.annot.push(w[1]); })} /></Row><Btn kind="main" wide onClick={closeSheet}>تم</Btn></div>;
 }
 function Row({ label, children }: { label: string; children: any }) { return <div><p class="small dimt" style={{ marginBottom: '6px' }}>{label}</p>{children}</div>; }

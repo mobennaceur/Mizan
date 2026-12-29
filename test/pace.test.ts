@@ -1,6 +1,6 @@
 /* The tempo that the sheet changes: words, numbers, what the player hears and what the judge expects. */
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { drift, paceWord, pacesOf, speedAt } from '../engine/pace.ts'; import { parse, performance, waited } from '../engine/score.ts'; import { mixdown } from '../app/jobs.ts'; import { rhythmById } from '../engine/iqa.ts';
+import { drift, paceWord, pacesOf, speedAt, paceSeen } from '../engine/pace.ts'; import { parse, performance, waited } from '../engine/score.ts'; import { mixdown } from '../app/jobs.ts'; import { rhythmById } from '../engine/iqa.ts';
 const of = (s: string, bpm = 80) => parse('title: t\nmeter: 4/4\ntempo: ' + bpm + '\n' + s).piece, bar = '| C5:4 D5:4 E5:4 F5:4 {W} ';
 const piece = (...W: string[]) => of(W.map((w) => bar.replace(' {W}', w ? ' {' + w + '}' : '')).join('') + '|.');
 
@@ -19,4 +19,8 @@ test('what was slowed down is late by exactly as much as the beats took longer',
 test('the track with a rhythm keeps the drum with the melody while it slows down', () => {
   const f = performance(piece('', 'rit.', 'a tempo', '')), fs = 32000, bpm = 80, r = rhythmById('maqsum')!, y = mixdown(f, { bpm, rhythm: r, oud: 0, perc: 1, clickVol: 0, dress: 0, fs }), at = (k: number) => Math.round((k + waited(f, k)) * (60 / bpm / 48) * fs), rms = (a: number, b: number) => { let s = 0; for (let i = a; i < b; i++) s += y[i] * y[i]; return Math.sqrt(s / (b - a)); };
   assert.ok(Math.abs(y.length - at(f.totalTicks)) <= 1); for (const k of [192, 384, 576]) assert.ok(rms(at(k), at(k) + 0.04 * fs) > 3 * rms(at(k) - 0.05 * fs, at(k) - 0.012 * fs), 'the dum of the bar at tick ' + k);
+});
+test('words read from a picture: letters that look alike are forgiven, and nothing else is taken for a change of tempo', () => {
+  for (const [w, k] of [['rit.', 'slow'], ['ritar', 'slow'], ['ritarc', 'slow'], ['pocorit.', 'slow'], ['rail.', 'slow'], ['rallenfando', 'slow'], ['accei.', 'fast'], ['a tempo', 'back'], ['a ftempo', 'back'], ['Tempo !', 'first'], ['Tempo |', 'first'], ['Tempo1', 'first'], ['meno MOosso', 'less'], ['pi mosso', 'more']] as const) assert.equal(paceSeen(w), k, w);
+  for (const w of ['Rita', 'Raï', 'Rast', 'ritmo', 'triste', 'Trio', 'trille', 'arco', 'Tempo di valse', 'Moderato', 'cresc.', 'dolce', 'solo', 'Fine', 'Am', '12', '1.', 'tr', 'Hijaz', 'Samai', 'Bayati', 'Allegro', '', 'I', 'a']) assert.equal(paceSeen(w), null, w);
 });

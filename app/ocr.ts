@@ -14,6 +14,20 @@ export function boxOf(p: { gray: Uint8Array; w: number; h: number }, b: { x0: nu
 }
 /** The size and the margin a line is shown in: the same letters are read better in one than in another, and the surest reading stays. */
 const WAYS: [number, number][] = [[56, 0], [35, 14], [56, 18], [45, 0]];
+/** The same for a word over a line: the height of its letters in dots, the white around it, and how much of the paper is shown with it, in heights. */
+const WORDS: [number, number, number][] = [[24, 14, 0.6], [27, 14, 0.3], [29, 24, 0.12]];
+/** Words that stand over or under a line, in Latin letters: rit., a tempo, accel. What each box says; it is shown in other sizes until known says that this is a word it looks for. */
+export async function readWords(p: { gray: Uint8Array; w: number; h: number }, B: [number, number, number, number][], known: (w: string) => boolean, stop?: () => void): Promise<string[]> {
+  const T = await open(), u = base(), W = await T.createWorker(['fra'], 1, { workerPath: u + 'worker.js', corePath: u + 'core.js', langPath: u.slice(0, -1), gzip: true, cacheMethod: 'none', workerBlobURL: false, logger() { /* no words about it */ }, errorHandler() { /* told by the promise */ } }), out: string[] = [];
+  /** a row of the picture that is one line across: the staff itself, which is no part of a word */
+  const line = (y: number, x0: number, x1: number, mid: number) => { let n = 0; for (let x = x0; x < x1; x++) if (p.gray[y * p.w + x] < mid) n++; return n > 0.6 * (x1 - x0); };
+  try { await W.setParameters({ tessedit_pageseg_mode: '7' });
+    for (const b of B) { stop?.(); const [x0, y0, x1, y1] = [Math.max(0, Math.floor(b[0])), Math.max(0, Math.floor(b[1])), Math.min(p.w, Math.ceil(b[2])), Math.min(p.h, Math.ceil(b[3]))]; let lo = 255, hi = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const v = p.gray[y * p.w + x]; if (v < lo) lo = v; if (v > hi) hi = v; }
+      let best = '', conf = 0; for (const [H, mg, pad] of WORDS) { const m = pad * (y1 - y0) + 2; let up = y0, low = y1; while (up > 0 && y0 - up < m && !line(up - 1, x0, x1, (lo + hi) / 2)) up--; while (low < p.h && low - y1 < m && !line(low, x0, x1, (lo + hi) / 2)) low++; if (up > y0 - m) up = Math.min(y0, up + 1); if (low < y1 + m) low = Math.max(y1, low - 1);
+        const c = boxOf(p, { x0: x0 - m, y0: up, x1: x1 + m, y1: low }, (H * (low - up)) / (y1 - y0)), cv = sheet(c.g, c.w, c.h, mg), r = await W.recognize(cv, {}, { text: true, blocks: false }), w = String(r.data.text || '').replace(/\s+/g, ' ').trim(); cv.width = cv.height = 0; if (known(w)) { best = w; conf = 100; break; } if (r.data.confidence > conf) { conf = r.data.confidence; best = w; } }
+      out.push(best); } }
+  finally { try { await W.terminate(); } catch { /* gone already */ } } return out;
+}
 /** The names over the first staff of a page. top: where the staff begins; s: the space between two of its lines. Null when nothing is written there. */
 export async function readNames(p: { gray: Uint8Array; w: number; h: number }, top: number, s: number, stop?: () => void): Promise<Naming | null> {
   const H = Math.min(p.h, Math.max(1, Math.round(top))), b = inkOf(p.gray.subarray(0, p.w * H), p.w, H), B = letterLines(b, p.w, top, s); if (!B.length) return null; const T = await open(), u = base(), L: TextLine[] = B.map((q) => ({ ...q, text: '', conf: 0 }));

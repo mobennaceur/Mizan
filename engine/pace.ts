@@ -11,6 +11,13 @@ const RE: [PaceWord, RegExp][] = [
   ['slow', /\b(?:rit|ritard|ritardando|riten|ritenuto|rall|rallentando|allarg|allargando|slargando|slent|slentando|calando|morendo|smorzando)\b|\ben\s+ralentissant\b|تباطؤ|يبطئ|تبطيء|إبطاء/i], ['fast', /\b(?:accel|accelerando|string|stringendo|stretto|affrett|affrettando)\b|\ben\s+acc[ée]l[ée]rant\b|تسارع|يسرع|تسريع/i]];
 /** What a word over the staff does to the tempo, if anything. */
 export const paceWord = (w: string): PaceWord | null => RE.find(([, r]) => r.test(w))?.[0] ?? null;
+/** The same for letters that were read from a picture, where l, I, i, 1, ! and | look alike, a letter is seen twice and an accent is lost: "rail." is rall., "Tempo !" is Tempo I. */
+export function paceSeen(w: string): PaceWord | null {
+  const sure = paceWord(w); if (sure) return sure; const s = w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[l1!|]/g, 'i').replace(/[^a-z ]/g, ' ').replace(/ +/g, ' ').trim(), t = s.replace(/([a-z])\1+/g, '$1');
+  return SEEN.find(([, r, twice]) => r.test(twice ? s : t))?.[0] ?? null;
+}
+/** The last word says that a letter which stands twice is looked at: rai is not rall. */
+const SEEN: [PaceWord, RegExp, 1?][] = [['first', /^tempo ?(?:i|primo)$/], ['back', /^.?a ?f?tempo$/], ['more', /^pi[ue]? moso$/], ['less', /^meno moso$/], ['slow', /(?:^|\b(?:poco|moito) ?)rit(?:ar[a-z]{0,2}|ard[a-z]*|en[a-z]*)?$/], ['slow', /(?:^|\b(?:poco|moito) ?)raii(?:en[a-z]*)?$/, 1], ['fast', /(?:^|\b(?:poco|moito) ?)ac?ei(?:er[a-z]*)?$/]];
 const HOW = (w: string) => (/\bpoco\b(?!\s+a\s+poco)|قليلا/i.test(w) ? 0.5 : /\bmolto\b|كثيرا/i.test(w) ? 1.4 : 1);
 
 /** The factor at the beginning and at the end of every bar, in the order in which they are written; null when the tempo never changes. */
