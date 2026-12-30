@@ -12,7 +12,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, browser: chromium, tests: '' }
+          # all of them, in two halves: together they are longer than an hour (test/journeys.test.ts sees to it that none is left out)
+          - { os: ubuntu-latest, browser: chromium, tests: naming pace pro shelf reference body devices joining accounts moving leaving size photo signs returns meters pages asks install firsts screens touches tuner metronome together prompt outlet rhythms band myoud curriculum files library }
+          - { os: ubuntu-latest, browser: chromium, tests: hearing beginning coaching maqamat modes strokes oud practice speeds suiting player line beats pulses follow record film places exercises saved comparing progress plan archive ladder trainer claude server }
           # the same engine without Apple's sound and film parts: it needs no Mac, so its answer comes at once
           - { os: ubuntu-latest, browser: webkit, tests: accounts moving leaving photo asks firsts screens library maqamat oud practice suiting }
           # the engine of Safari. The microphone and two phones at once are tested in Chromium only
