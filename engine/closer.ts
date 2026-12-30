@@ -11,7 +11,7 @@ const soft = (a: Float32Array, at: number, n: number): number[] => { const v = A
 /** What the second look tells about one note beside its value and its sign. */
 export interface Near { /** chance of nothing, a head, a small head, a rest */ o: number[]; slashes: number; ps: number; head: '' | 'xh' | 'dh'; ph: number; go: number; gi: number; broken: number; marks: Record<'st' | 'te' | 'ac' | 'ma' | 'sm' | 'hm', number>; /** it stands under a tempo mark */ under?: boolean }
 /** How much the first and the second look count where both know the kinds: found on staves that neither had seen. Weights of their own for every kind gained nothing there. */
-export const TRUST = { nd: [0.5, 1], na: [0.4, 1], nt: [0.5, 1], rd: [1, 0.5] } as Record<string, [number, number]>;
+export const TRUST = { nd: [0.5, 1], na: [0.4, 1], nt: [0.5, 1], rd: [1, 0.5], rt: [0.5, 1] } as Record<string, [number, number]>;
 
 /** The first look laid out wide: a kind it does not know gets a small part of the one it would have been taken for. */
 export function widen(a: Float32Array): Float32Array {
@@ -22,7 +22,7 @@ function weigh2(a: Float32Array, b: Float32Array, name: string, from: string) { 
 /** Looks at a note or a rest from near and puts what it sees into its properties. */
 export function closer(N: Net, I: Float32Array, W: number, z: { o: string; p: number; u: number; pos: number; a: Float32Array; near?: Near }): void {
   const b = seeNote(N, I, W, z.u * NS, (TOP + 4 - z.pos / 2) * NS), of = (n: string) => { const [p, k] = N0.get(n)!; return soft(b, p, k); }, o = of('o');
-  if (z.o === 'n') { weigh2(z.a, b, 'nd', 'd'); weigh2(z.a, b, 'na', 'a'); weigh2(z.a, b, 'nt', 't'); } else { weigh2(z.a, b, 'rd', 'd'); }
+  if (z.o === 'n') { weigh2(z.a, b, 'nd', 'd'); weigh2(z.a, b, 'na', 'a'); weigh2(z.a, b, 'nt', 't'); } else { weigh2(z.a, b, 'rd', 'd'); weigh2(z.a, b, 'rt', 't'); }
   const s = of('s'), h = of('h'), is = s.indexOf(Math.max(...s)), ih = h.indexOf(Math.max(...h)), yes = (n: string) => of(n)[1]; z.near = { o, slashes: is, ps: s[is], head: (['', 'xh', 'dh'] as const)[ih], ph: h[ih], go: yes('go'), gi: yes('gi'), broken: yes('ap'), marks: { st: yes('st'), te: yes('te'), ac: yes('ac'), ma: yes('ma'), sm: yes('sm'), hm: yes('hm') } };
 }
 
@@ -91,6 +91,13 @@ export function crosses(I: Float32Array, W: number): { u: number; v: number; q: 
   for (let h = -10; h <= 18; h++) { const y = (h / 2 + TOP) * NS; for (let x = NS; x < W - NS; x++) { if (ink(x, y) < 0.4) continue; let arms = 1; for (const [a, b] of side) { let m = 0; for (const t of [0.35, 0.65, 0.88]) m += Math.max(ink(x + a * t * 5, y + b * t * 4.4), ink(x + a * t * 5.6, y + b * t * 4)); arms = Math.min(arms, m / 3); if (arms < 0.4) break; } if (arms < 0.4) continue;
     const gaps = side.flatMap(([a, b]) => [ink(x + a * 5, y + b * 1.6), ink(x + a * 1.4, y + b * 4)]).sort((p, q) => p - q), gap = (gaps[0] + gaps[1] + gaps[2] + gaps[3] + gaps[4] + gaps[5]) / 6; if (arms - gap > 0.25) out.push({ u: x / NS, v: h / 2, q: arms - gap }); } }
   out.sort((a, b) => b.q - a.q); const top: typeof out = []; for (const c of out) if (!top.some((t) => Math.abs(t.u - c.u) < 0.7 && Math.abs(t.v - c.v) < 0.8)) top.push(c); return top;
+}
+/** Places where a whole note may stand: a hole with a thick wall on both sides, closed above and below, and no stem beside it. Only places: the second look says whether it is one. */
+export function rings(I: Float32Array, W: number): { u: number; v: number; q: number }[] {
+  const ink = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= NH ? 0 : Math.min(1, I[y * W + x])), out: { u: number; v: number; q: number }[] = [];
+  for (let h = -9; h <= 17; h++) { const y = Math.round((h / 2 + TOP) * NS); for (let x = 12; x < W - 12; x++) { const L = Math.max(ink(x - 6, y), ink(x - 7, y), ink(x - 8, y)), R = Math.max(ink(x + 6, y), ink(x + 7, y), ink(x + 8, y)); if (Math.min(L, R) < 0.5) continue; const hole = (ink(x, y - 2) + ink(x, y + 2) + Math.min(ink(x - 1, y - 2), ink(x + 1, y - 2)) + Math.min(ink(x - 1, y + 2), ink(x + 1, y + 2))) / 4; if (hole > 0.4) continue;
+    const lid = Math.max(ink(x, y - 4), ink(x, y - 5), ink(x, y - 6)), floor = Math.max(ink(x, y + 4), ink(x, y + 5), ink(x, y + 6)), q = Math.min(L, R, lid, floor) - hole; if (q < 0.3) continue; let stem = false; for (const d of [-1, 1]) for (let k = 5; k <= 9 && !stem; k++) for (const s of [-1, 1]) if (Math.min(ink(x + d * k, y + s * 9), ink(x + d * k, y + s * 12), ink(x + d * k, y + s * 16)) > 0.4) stem = true; if (!stem) out.push({ u: x / NS, v: h / 2, q }); } }
+  out.sort((a, b) => b.q - a.q); const top: typeof out = []; for (const c of out) if (!top.some((t) => Math.abs(t.u - c.u) < 0.9 && Math.abs(t.v - c.v) < 0.8)) top.push(c); return top;
 }
 /** The thick bar in the middle of the staff that stands for many bars of rest: from where to where, in spaces. */
 export function restBars(I: Float32Array, W: number): { a: number; e: number }[] {

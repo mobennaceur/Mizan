@@ -3,8 +3,15 @@
 import { inkOf } from '../engine/stafffind.ts';
 import { type Naming, type TextLine, letterLines, namesOn } from '../engine/title.ts';
 
-const base = () => new URL('ocr/', document.baseURI).href; let lib: Promise<any> | null = null;
-const open = () => (lib ??= import(/* @vite-ignore */ base() + 'tesseract.js').then((m) => m.default ?? m).catch((e) => { lib = null; throw e; }));
+const base = () => new URL('ocr/', document.baseURI).href, FILES = ['tesseract.js', 'worker.js', 'core.js', 'ara.traineddata.gz', 'fra.traineddata.gz']; let lib: Promise<any> | null = null;
+/** The letters cannot be read now: their files are not with the app yet, and there is no connection to fetch them. */
+export class Later extends Error {}
+const kept = async (f: string) => { try { return !!(await caches.match(base() + f)); } catch { return false; } };
+/** Whether the letters can be read now. Asked before anything is fetched: a phone without a connection is not sent for files that it cannot reach. The app from the store carries them itself. */
+export async function lettersHere(): Promise<boolean> { if (navigator.onLine !== false || (globalThis as any).Capacitor?.isNativePlatform?.()) return true; for (const f of FILES) if (!(await kept(f))) return false; return true; }
+/** The letters of both scripts stay with the app from the first sheet on, whichever that sheet needed. */
+async function keepAll() { if (navigator.onLine === false || !navigator.serviceWorker?.controller) return; for (const f of FILES) if (!(await kept(f))) await fetch(base() + f).then((r) => r.arrayBuffer()).catch(() => { /* another time */ }); }
+const open = () => (lib ??= lettersHere().then((ok) => { if (!ok) throw new Later('letters'); return import(/* @vite-ignore */ base() + 'tesseract.js'); }).then((m) => m.default ?? m).catch((e) => { lib = null; throw e; }));
 /** Grey picture to a sheet that the reader of letters takes. */
 function sheet(g: Uint8Array, w: number, h: number, m: number): HTMLCanvasElement { const c = document.createElement('canvas'); c.width = w + 2 * m; c.height = h + 2 * m; const x = c.getContext('2d', { willReadFrequently: true })!; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); const d = x.createImageData(w, h); for (let i = 0; i < w * h; i++) { d.data[4 * i] = d.data[4 * i + 1] = d.data[4 * i + 2] = g[i]; d.data[4 * i + 3] = 255; } x.putImageData(d, m, m); return c; }
 /** A box of a grey picture in another size. */
@@ -26,7 +33,7 @@ export async function readWords(p: { gray: Uint8Array; w: number; h: number }, B
       let best = '', conf = 0; for (const [H, mg, pad] of WORDS) { const m = pad * (y1 - y0) + 2; let up = y0, low = y1; while (up > 0 && y0 - up < m && !line(up - 1, x0, x1, (lo + hi) / 2)) up--; while (low < p.h && low - y1 < m && !line(low, x0, x1, (lo + hi) / 2)) low++; if (up > y0 - m) up = Math.min(y0, up + 1); if (low < y1 + m) low = Math.max(y1, low - 1);
         const c = boxOf(p, { x0: x0 - m, y0: up, x1: x1 + m, y1: low }, (H * (low - up)) / (y1 - y0)), cv = sheet(c.g, c.w, c.h, mg), r = await W.recognize(cv, {}, { text: true, blocks: false }), w = String(r.data.text || '').replace(/\s+/g, ' ').trim(); cv.width = cv.height = 0; if (known(w)) { best = w; conf = 100; break; } if (r.data.confidence > conf) { conf = r.data.confidence; best = w; } }
       out.push(best); } }
-  finally { try { await W.terminate(); } catch { /* gone already */ } } return out;
+  finally { try { await W.terminate(); } catch { /* gone already */ } void keepAll(); } return out;
 }
 /** The names over the first staff of a page. top: where the staff begins; s: the space between two of its lines. Null when nothing is written there. */
 export async function readNames(p: { gray: Uint8Array; w: number; h: number }, top: number, s: number, stop?: () => void): Promise<Naming | null> {
@@ -39,6 +46,6 @@ export async function readNames(p: { gray: Uint8Array; w: number; h: number }, t
         for (const [H0, mg] of WAYS) { const c = boxOf(p, box, H0 * (1 + 0.56)), cv = sheet(c.g, c.w, c.h, mg), r = await W.recognize(cv, {}, { text: true, blocks: false }); cv.width = cv.height = 0; if (r.data.confidence > best.conf) best = { text: String(r.data.text || '').replace(/\s+/g, ' ').trim(), conf: r.data.confidence }; if (best.conf > 88) break; }
         if (best.text) L.push({ ...q, ...best, lang }); }
     }
-  } finally { try { await W.terminate(); } catch { /* gone already */ } }
+  } finally { try { await W.terminate(); } catch { /* gone already */ } void keepAll(); }
   return namesOn(L, { w: p.w, h: p.h, top, s });
 }

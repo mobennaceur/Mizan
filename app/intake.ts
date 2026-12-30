@@ -14,7 +14,7 @@ import { type PageReading, rekey } from '../engine/reader.ts';
 import type { Unsure } from '../engine/unsure.ts';
 import { newer } from '../engine/look.ts';
 import { type Naming, bestLines, fromFile, nameless, namesOn, tidy } from '../engine/title.ts';
-import { readNames, readWords } from './ocr.ts';
+import { Later, lettersHere, readNames, readWords } from './ocr.ts';
 import { type PaceWord, paceSeen } from '../engine/pace.ts';
 import { ACC_OUT, AR_ACC, AR_STEP } from '../engine/score.ts';
 export interface PageMap { from: number; to: number; map: SheetMap; /** which page of the source it belongs to, when not every page has staves */ page?: number }
@@ -52,7 +52,7 @@ async function lettersOf(p: any, v: { width: number; height: number; transform: 
 export async function nameOf(s: SourceRec, P: Blob[], maps: PageMap[], stop: () => void = () => {}): Promise<Called> {
   const page = maps[0]?.page ?? 0, m = maps[0]?.map, first = m?.systems[0], file = fromFile(s.name), other: Called = file ? { from: 'file', title: file, p: 0.6 } : { from: 'none', title: '', p: 0 }, who = (n: Naming | null, from: 'sheet' | 'pdf', w: number, h: number): Called | null => (n && (n.title || n.composer) ? { from, title: n.title, p: n.p, ...(n.composer ? { composer: n.composer, cp: n.cp } : {}), ...(n.box ? { box: [page, n.box[0] / w, n.box[1] / h, n.box[2] / w, n.box[3] / h] } : {}) } : null); if (!m || !first || page) return other;
   if (s.lines?.length) { const n = namesOn(s.lines.map((l) => ({ text: l.text, conf: 97, x0: l.x0 * m.w, x1: l.x1 * m.w, y0: l.y0 * m.h, y1: l.y1 * m.h })), { w: m.w, h: m.h, top: first.top, s: first.s }), q = who(n, 'pdf', m.w, m.h); if (q?.title) return q; }
-  try { const g = await grayOf(P[page], 2200), k = g.w / m.w, n = await within(readNames(g, first.top * k, first.s * k, stop), 60000, 'letters'), q = who(n, 'sheet', g.w, g.h); return q ? (q.title ? q : { ...q, title: '', ...(file ? { title: file, from: 'file' as const, p: 0.6 } : {}) }) : other; } catch (e: any) { if (e?.name === 'AbortError') throw e; console.warn('letters', e?.message || e); return other; }
+  try { const g = await grayOf(P[page], 2200), k = g.w / m.w, n = await within(readNames(g, first.top * k, first.s * k, stop), 60000, 'letters'), q = who(n, 'sheet', g.w, g.h); return q ? (q.title ? q : { ...q, title: '', ...(file ? { title: file, from: 'file' as const, p: 0.6 } : {}) }) : other; } catch (e: any) { if (e?.name === 'AbortError') throw e; if (e instanceof Later) return { ...other, later: true }; console.warn('letters', e?.message || e); return other; }
 }
 /** What a piece is called until its name is known. */
 export const UNNAMED = 'بلا اسم بعد';
@@ -69,9 +69,9 @@ async function putInOrder(sid: string, r: PageReading): Promise<PageReading> {
 /** The words that change the tempo on the way, as they are written into a piece. */
 const PACE: Record<PaceWord, string> = { slow: 'rit.', fast: 'accel.', back: 'a tempo', first: 'Tempo I', more: 'più mosso', less: 'meno mosso', double: 'doppio movimento', half: 'rit.' };
 /** Words over the lines: their letters are read, and those that say something about the tempo go into their bars. The others (a name, a chord, a finger) are left alone. */
-async function pacesIn(P: Blob[], T: NonNullable<PageReading['texts']>, text: string, stop: () => void): Promise<string> {
-  const q = parse(text).piece; let n = 0; for (const page of new Set(T.map((t) => t.page))) { if (!P[page]) continue; const B = T.filter((t) => t.page === page).slice(0, 18), g = await grayOf(P[page], 2200), W = await within(readWords(g, B.map(({ box: b }) => [b[0] * g.w, b[1] * g.h, b[2] * g.w, b[3] * g.h]), (w) => !!paceSeen(w), stop), 45000, 'letters');
-    W.forEach((w, i) => { const k = paceSeen(w), m = q.measures[B[i].mi]; if (!k || !m || m.annot.some((a) => paceSeen(a) === k)) return; m.annot.push((/\bpoco\b/i.test(w) ? 'poco ' : /\bmolto\b/i.test(w) ? 'molto ' : '') + PACE[k]); n++; }); } return n ? toText(q) : text;
+async function pacesIn(P: Blob[], T: NonNullable<PageReading['texts']>, text: string, stop: () => void): Promise<{ text: string; add: string[] }> {
+  const q = parse(text).piece, add: string[] = []; for (const page of new Set(T.map((t) => t.page))) { if (!P[page]) continue; const B = T.filter((t) => t.page === page).slice(0, 18), g = await grayOf(P[page], 2200), W = await within(readWords(g, B.map(({ box: b }) => [b[0] * g.w, b[1] * g.h, b[2] * g.w, b[3] * g.h]), (w) => !!paceSeen(w), stop), 45000, 'letters');
+    W.forEach((w, i) => { const k = paceSeen(w), m = q.measures[B[i].mi]; if (!k || !m || m.annot.some((a) => paceSeen(a) === k)) return; const s = (/\bpoco\b/i.test(w) ? 'poco ' : /\bmolto\b/i.test(w) ? 'molto ' : '') + PACE[k]; m.annot.push(s); add.push(s); }); } return { text: add.length ? toText(q) : text, add };
 }
 /** Which bars stand on which page, from the page marks Claude writes. */
 export function pageBars(text: string, pages: number): [number, number][] { const all = parse(text).piece.measures.length; if (pages < 2) return [[0, all - 1]]; const cut: number[] = [0]; for (let k = 2; k <= pages; k++) { const i = text.search(new RegExp('^\\s*//\\s*page\\s*' + k + '\\b', 'im')); if (i < 0) return []; cut.push(parse(text.slice(0, i)).piece.measures.length); } return cut.map((c, i) => [c, (cut[i + 1] ?? all) - 1] as [number, number]).filter(([a, b]) => b >= a); }
@@ -117,7 +117,7 @@ void ACC_OUT;
 export async function read(sid: string, how: 'phone' | 'claude' = 'phone'): Promise<void> {
   const s = sources.value.find((x) => x.id === sid); if (!s) return; if (!s.pages.length) { const f = given.get(sid); if (f) { say(sid, { stage: 'تجهيز الصفحات', p: 0.04, err: '' }); await prepare(sid, f).catch((e) => fail(sid, e)); } else await patchSource(sid, { status: 'error', err: 'لم تُفتح هذه الصورة قبل أن يُغلق ميزان. احذفها وأضفها من جديد.' }); return; } const stop = new AbortController(); say(sid, { stage: 'يقرأ ميزان النوتة على الهاتف', p: 0.16, err: '', bars: 0, stop }); await patchSource(sid, { status: 'reading', err: '' }); const name = s.name.replace(/\.[^.]+$/, ''), still = mine(), stopped = () => { still(); if (stop.signal.aborted) throw new DOMException('stopped', 'AbortError'); };
   try {
-    let own: PageReading | null = null, text = '', maps: PageMap[] = [], doubts: PieceRec['doubts'] = [], c: Checked | null = null; let P = await pagesOf(s); try { own = await phoneRead(P, 'مقطوعة', (p) => say(sid, { p: 0.18 + 0.4 * p }), stop.signal); } catch (e: any) { if (e?.name === 'AbortError' || how !== 'claude' || !images.value) throw e; } stopped();
+    let own: PageReading | null = null, text = '', due = false, maps: PageMap[] = [], doubts: PieceRec['doubts'] = [], c: Checked | null = null; let P = await pagesOf(s); try { own = await phoneRead(P, 'مقطوعة', (p) => say(sid, { p: 0.18 + 0.4 * p }), stop.signal); } catch (e: any) { if (e?.name === 'AbortError' || how !== 'claude' || !images.value) throw e; } stopped();
     if (own) { own = await putInOrder(sid, own); P = await pagesOf(sources.value.find((x) => x.id === sid) || s); text = own.text; maps = own.maps; doubts = own.doubts; c = check(text, maps); } else if (how !== 'claude' || !images.value) throw new Error('لم أجد مدرجاً موسيقياً مطبوعاً في هذه الصورة. صوّر الصفحة كاملة ومستقيمة وبإضاءة جيدة.');
     if (how === 'claude' && images.value) {
       const first = own && how !== 'claude' ? { first: text, problems: [...doubts!.map((d) => 'measure ' + (d.bar + 1) + ' was unclear to the program'), ...c!.problems].slice(0, 20) } : {}; say(sid, { stage: own && how !== 'claude' ? 'يراجع Claude المازورات غير الواضحة' : 'يقرأ Claude النوتة', p: 0.6, bars: 0 }); const onText = (t: string) => { const bars = (t.match(/\|/g) || []).length; say(sid, { bars: Math.max(0, bars - 1), p: Math.min(0.92, 0.6 + bars * 0.012) }); };
@@ -128,8 +128,8 @@ export async function read(sid: string, how: 'phone' | 'claude' = 'phone'): Prom
           if (how === 'claude' || !own || (c2.bad.length <= c!.bad.length && c2.ratio >= 0.85)) { const d = keyDiff(r.text, own); text = Object.keys(d).length ? rekey(r.text, d) : r.text; maps = m2.some((x) => x.map.ok) || !own ? m2 : maps; doubts = []; } }
       } catch (e: any) { if (e?.name === 'AbortError' || !own) throw e; /* the phone's reading stands */ }
     }
-    if (own?.texts && text === own.text) { say(sid, { stage: 'يقرأ الكلمات فوق السطور', p: 0.93 }); try { text = await pacesIn(P, own.texts, text, stopped); } catch (e: any) { if (e?.name === 'AbortError') throw e; console.warn('letters', e?.message || e); /* the notes are read; only these words are missing */ } }
-    stopped(); const p = parse(text).piece, told0 = p.title && !nameless(p.title) ? p.title : '', old = s.pid && pieceById(s.pid), o = { map: maps, doubts, keySeen: READER, keyHint: null, fresh: null, noTempo: !!own && !own.tempo && /^tempo:\s*80\s*$/m.test(text) }; if (old) { await savePiece({ ...old, text: named(text, old.title), ...o }); await patchSource(sid, { status: 'read', err: '' }); } else { say(sid, { stage: 'يقرأ اسم المقطوعة', p: 0.95 }); let called = await nameOf(sources.value.find((x) => x.id === sid) || s, P, maps, stopped); if (told0 && called.from !== 'sheet' && called.from !== 'pdf') called = { from: 'sheet', title: told0, p: 0.8, ...(p.composer ? { composer: p.composer, cp: 0.8 } : {}) }; stopped(); const title = called.title || UNNAMED; await addPiece(title, madeBy(named(text, title), called.composer && (called.cp ?? 0) >= 0.7 ? called.composer : ''), { src: sid, kind: s.kind, called, ...o }); } done(sid);
+    if (own?.texts && text === own.text) { say(sid, { stage: 'يقرأ الكلمات فوق السطور', p: 0.93 }); try { text = (await pacesIn(P, own.texts, text, stopped)).text; } catch (e: any) { if (e?.name === 'AbortError') throw e; if (e instanceof Later) due = true; else console.warn('letters', e?.message || e); /* the notes are read; only these words are missing */ } }
+    stopped(); const p = parse(text).piece, told0 = p.title && !nameless(p.title) ? p.title : '', old = s.pid && pieceById(s.pid), o = { map: maps, doubts, keySeen: READER, keyHint: null, fresh: null, noTempo: !!own && !own.tempo && /^tempo:\s*80\s*$/m.test(text) }; if (old) { await savePiece({ ...old, text: named(text, old.title), ...o, ...(due ? { letters: true } : {}) }); await patchSource(sid, { status: 'read', err: '' }); } else { say(sid, { stage: 'يقرأ اسم المقطوعة', p: 0.95 }); let called = await nameOf(sources.value.find((x) => x.id === sid) || s, P, maps, stopped); if (told0 && called.from !== 'sheet' && called.from !== 'pdf') called = { from: 'sheet', title: told0, p: 0.8, ...(p.composer ? { composer: p.composer, cp: 0.8 } : {}) }; stopped(); const title = called.title || UNNAMED; await addPiece(title, madeBy(named(text, title), called.composer && (called.cp ?? 0) >= 0.7 ? called.composer : ''), { src: sid, kind: s.kind, called, ...o, ...(due || called.later ? { letters: true } : {}) }); } done(sid);
   } catch (e) { await fail(sid, e); }
 }
 /** The marks of an edited piece. The places that the reading gave have moved along with every edit and stay as they are; a note that has none yet is looked for in the picture. When the text was written anew, all of them are. */
@@ -153,6 +153,27 @@ function eased(was: Unsure[], a: Piece, b: Piece, now: Unsure[]): Unsure[] {
 }
 /** What the text in use says about the whole piece stays: a new reading knows only what stands on the staves. */
 const carry = (was: string, now: string) => ['tempo', 'maqam', 'composer'].reduce((t, k) => { const r = new RegExp('^' + k + ':.*$', 'im'), o = was.match(r)?.[0]; return !o ? t : r.test(t) ? t.replace(r, () => o) : t.replace(/^title:.*$/im, (x) => x + '\n' + o); }, now);
+/** Words over the lines go into a piece that is in use already, while its bars are still the ones that were read. The player is told which, and can take them back. older: its reader knew no change of tempo inside a sheet, so the numbers go in as well. */
+async function addWords(id: string, P: Blob[], r: PageReading, older = false) {
+  const c = pieceById(id), q = c && parse(c.text).piece, seen = parse(r.text).piece; if (!c || !q || q.measures.length !== seen.measures.length) return; const marks: string[] = [];
+  if (older) seen.measures.forEach((m, i) => { if (i && m.bpm && !q.measures[i].bpm) { q.measures[i].bpm = m.bpm; marks.push(String(m.bpm)); } }); const own = marks.length ? toText(q) : c.text, put = async (text: string, add: string[]) => { const n = pieceById(id); if (n && add.length && n.text === c.text) await savePiece({ ...n, text, order: { was: n.order?.was ?? n.text, add: [...(n.order?.add || []), ...add] } }); };
+  try { const w = await pacesIn(P, r.texts || [], own, () => {}); await put(w.text, [...marks, ...w.add]); }
+  catch (e) { await put(own, marks); const n = pieceById(id); if (e instanceof Later && n) await savePiece({ ...n, letters: true }); }
+}
+let late = false;
+/** Sheets that came in without a connection, before the letters were ever read on this device. Once there is one, the name over the first staff is read and so are the words over the lines. What the player has written in the meantime stays. Hands over each piece whose name was found. */
+export async function lateLetters(said: (p: PieceRec) => void = () => {}) {
+  if (late) return; late = true;
+  try {
+    for (const { id } of pieces.value.filter((x) => x.letters)) {
+      const c = pieceById(id), s = c && sources.value.find((x) => x.id === c.src); if (!c) continue; if (!s?.pages.length) { await savePiece({ ...c, letters: false }); continue; } if (!(await lettersHere())) return;
+      const P = await pagesOf(s), r = await phoneRead(P, c.title), waits = () => { const n = pieceById(id); return n?.called?.later && !n.called.ok ? n : null; }; if (r) await addWords(id, P, r);
+      const q = r && waits() ? await nameOf(s, P, r.maps) : null; if (q?.later) return; const z = pieceById(id), found = !!q?.title && (q.from === 'sheet' || q.from === 'pdf') && !!waits(); if (!z) continue;
+      const own = found && (z.title === UNNAMED || z.title === z.called!.title) ? { title: q!.title, text: madeBy(named(z.text, q!.title), q!.composer && (q!.cp ?? 0) >= 0.7 ? q!.composer : '') } : {};
+      await savePiece({ ...z, letters: false, ...own, ...(z.called ? { called: found ? q! : { ...z.called, later: false } } : {}) }); if (found) said(pieceById(id)!);
+    }
+  } catch (e: any) { console.warn('letters', e?.message || e); /* at the next connection */ } finally { late = false; }
+}
 export async function lookAgain() {
   for (const p of pieces.value.slice()) {
     const find = () => pieces.value.find((x) => x.id === p.id), c = find(), s = c && sources.value.find((x) => x.id === c.src); if (!c || (c.keySeen || 0) >= READER || !s?.pages.length) continue;
@@ -164,8 +185,9 @@ export async function lookAgain() {
       // older readers did not read the tempo and wrote 80: the printed one takes its place
       const said = r && /^tempo:\s*80\s*$/m.test(now.text) ? r.text.match(/^tempo:.*$/m)?.[0] : undefined, spoken = said && !/^tempo:\s*80\s*$/.test(said) ? base.replace(/^tempo:.*$/m, said) : base;
       await savePiece({ ...now, text: spoken, keySeen: READER, keyHint: key ? d : now.keyHint || null, ...(r ? { noTempo: !r.tempo && /^tempo:\s*80\s*$/m.test(now.text) } : {}), ...(whole ? { map: r!.maps } : {}), ...(Q ? { doubts: [...(/^tempo:\s*80\s*$/m.test(now.text) ? r!.doubts.filter((d) => d.kind === 'tempo') : []), ...eased((now.doubts || []).filter((d) => d.kind !== 'tempo'), P, Q, r!.doubts.filter((d) => d.kind !== 'tempo')), ...(P.measures.length === Q.measures.length ? r!.doubts.filter((d) => d.kind === 'word' && !(now.doubts || []).some((x) => x.bar === d.bar)) : [])].sort((x, y) => x.bar - y.bar) } : {}), ...(added ? { order: { was: now.text, add: added } } : {}), fresh: worth ? { text, map: r!.maps, doubts: r!.doubts, diff, ...(twice ? { twice } : {}) } : null });
+      if (r && whole) await addWords(p.id, await pagesOf(s), r, true);
       // a piece that was given no name of its own: what stands over its first staff is offered, and put in use only when the player says so
-      const z = find(); if (z && !z.called && (nameless(z.title) || /^مقطوعة(?:\s+[\d٠-٩]+)?$/.test(z.title.trim())) && r) { const q = await nameOf(s, await pagesOf(s), r.maps), n = find(); if (n && q.title && (q.from === 'sheet' || q.from === 'pdf')) await savePiece({ ...n, called: q }); }
+      const z = find(); if (z && !z.called && (nameless(z.title) || /^مقطوعة(?:\s+[\d٠-٩]+)?$/.test(z.title.trim())) && r) { const q = await nameOf(s, await pagesOf(s), r.maps), n = find(); if (n && q.title && (q.from === 'sheet' || q.from === 'pdf')) await savePiece({ ...n, called: q }); else if (n && q.later) await savePiece({ ...n, letters: true, called: { from: 'none', title: '', p: 0, later: true } }); }
     } catch { return; } await new Promise((q) => setTimeout(q, 400));
   }
 }

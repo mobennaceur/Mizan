@@ -7,7 +7,7 @@ import { inClaude, probeAi } from './ai/provider.ts';
 import { join, sync, unjoin } from './data/sync.ts';
 import { probeDrive } from './data/backup.ts';
 import { closeCloud, cloud, flush, openCloud, syncNow } from './data/cloud.ts';
-import { fillMaps, lookAgain } from './intake.ts';
+import { fillMaps, lateLetters, lookAgain } from './intake.ts';
 import { freshNav, go } from './nav.ts';
 import { mend } from './analyze.ts';
 import { toast } from './ui/kit.tsx';
@@ -19,9 +19,12 @@ async function told() {
   else if (m.again) toast('توقف التطبيق أثناء إعادة تقييم «' + m.title + '». التقييم السابق باقٍ كما كان.' + off, 16000, { ar: 'افتحه', go: () => go('take/' + m.again) });
   else toast('توقف التطبيق قبل أن يكتمل تقييم «' + m.title + '». أضف الفيديو مرة أخرى.', 16000, { ar: 'التقييم', go: () => go('studio') });
 }
+/** Names that waited for a connection. */
+const letters = () => lateLetters((p) => toast('قُرئ من الورقة اسم المقطوعة: «' + p.title + '»', 12000, { ar: 'راجعه', go: () => go('card/' + p.id) }));
+if (typeof window !== 'undefined') window.addEventListener('online', () => setTimeout(() => { if (gate.value === 'open') void letters(); }, 1200));
 /** Opens the archive that is now chosen, shows the app, then does what can wait. */
 export async function openApp() {
-  try { await boot(); db.onGone = () => location.reload(); gate.value = 'open'; await told().catch((e) => console.error(e)); if (db.locked) { if (cloud.value.on === 'none') await openCloud(); void syncNow(); } else await join(); await probeAi(); probeDrive(); await fillMaps(); await db.tidy(); lookAgain(); } catch (e: any) { console.error(e); if (gate.value !== 'open') { failed.value = String(e?.message || e).slice(0, 160); gate.value = 'open'; } }
+  try { await boot(); db.onGone = () => location.reload(); gate.value = 'open'; await told().catch((e) => console.error(e)); if (db.locked) { if (cloud.value.on === 'none') await openCloud(); void syncNow(); } else await join(); await probeAi(); probeDrive(); await fillMaps(); await db.tidy(); lookAgain().then(letters); } catch (e: any) { console.error(e); if (gate.value !== 'open') { failed.value = String(e?.message || e).slice(0, 160); gate.value = 'open'; } }
 }
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!document.hidden) db.wake(); });
 export async function start() {
