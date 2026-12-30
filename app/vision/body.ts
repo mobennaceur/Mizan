@@ -4,6 +4,7 @@
 import type { BodyFrame } from '../../engine/body.ts';
 import { type HandFrame, sidesOf } from '../../engine/hands.ts';
 import { neckLine } from '../../engine/neck.ts';
+import { guest } from '../faults.ts';
 import { Film } from './frames.ts';
 let loading: Promise<any> | null = null;
 function load(): Promise<any> { return (loading ??= new Promise((ok, bad) => { const g = globalThis as any; if (g.Pose) return ok(g.Pose); const s = document.createElement('script'); s.src = new URL('vision/', document.baseURI).href + 'pose.js'; s.onload = () => (g.Pose ? ok(g.Pose) : bad(new Error('pose'))); s.onerror = () => { loading = null; bad(new Error('pose')); }; document.head.appendChild(s); })); }
@@ -17,7 +18,7 @@ async function seer(): Promise<{ look: (c: HTMLCanvasElement) => Promise<[number
 const LIMIT = 40000;
 /** `blind`: the tracker of the body did not work here, and why; the strings were measured nevertheless. */
 export async function trackBody(film: Blob, duration: number, hands: HandFrame[], onP: (p: number) => void, stop: { on: boolean; off?: AbortSignal }, limit = LIMIT): Promise<{ frames: BodyFrame[]; aspect: number; blind?: string }> {
-  const v = new Film(film), out: BodyFrame[] = [], off = () => stop.on || stop.off?.aborted; let eye: Awaited<ReturnType<typeof seer>> | null = null, blind: string | undefined; const S = sidesOf(hands);
+  const v = new Film(film), out: BodyFrame[] = [], off = () => stop.on || stop.off?.aborted; let eye: Awaited<ReturnType<typeof seer>> | null = null, blind: string | undefined; const S = sidesOf(hands); guest.comes();
   try {
     if (!(await v.open())) throw new Error('film'); const k = Math.min(1, 640 / Math.max(v.w, v.h)), c = document.createElement('canvas'); c.width = Math.round(v.w * k); c.height = Math.round(v.h * k); const g = c.getContext('2d', { willReadFrequently: true })!, w = c.width, h = c.height, grey = new Uint8Array(w * h), n = Math.max(6, Math.min(90, Math.floor(duration - 0.6))), t0 = performance.now(); let times = Array.from({ length: n }, (_, i) => 0.4 + (i * (duration - 0.8)) / Math.max(1, n - 1)), none = 0; const cost: number[] = [];
     try { eye = await seer(); } catch (e: any) { blind = e?.message || 'pose'; }
@@ -32,5 +33,5 @@ export async function trackBody(film: Blob, duration: number, hands: HandFrame[]
       await new Promise((q) => setTimeout(q, 6));
     }
     return { frames: out, aspect: w / h, ...(blind ? { blind } : {}) };
-  } finally { await eye?.close(); v.close(); }
+  } finally { await eye?.close(); v.close(); guest.goes(); }
 }
