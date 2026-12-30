@@ -73,7 +73,7 @@ export function importMusicXml(src: string, want?: string): ImportResult {
       } else if (x.n === 'note') {
         const d = (parseFloat(text(x, 'duration') || '0') / div) * TPQ; // not rounded: a fifth of a beat is no whole number of ticks
         const v = (text(x, 'staff') || '1') + '/' + (text(x, 'voice') || '1'), chord = !!kid(x, 'chord'), p0 = kid(x, 'pitch');
-        if (kid(x, 'grace')) { if (v === voice && p0 && !chord) small.push({ step: text(p0, 'step') as Step, oct: +text(p0, 'octave'), acc: accOf(text(p0, 'alter'), text(x, 'accidental')).acc }); continue; }
+        if (kid(x, 'grace')) { if (v === voice && p0 && !chord) small.push({ step: text(p0, 'step') as Step, oct: +text(p0, 'octave') - ott, acc: accOf(text(p0, 'alter'), text(x, 'accidental')).acc }); continue; }
         if (v === voice) {
           const p = p0;
           if (chord) { const l = raw[raw.length - 1]; if (p && l && !l.rest) { const at = (t: { step?: Step; oct?: number }) => t.oct! * 7 + 'CDEFGAB'.indexOf(t.step!), q: Tone = { step: text(p, 'step') as Step, oct: +text(p, 'octave') - ott, acc: accOf(text(p, 'alter'), text(x, 'accidental')).acc }; /* the highest tone carries the melody */ if (at(q) > at(l)) { (l.more ||= []).push({ step: l.step!, oct: l.oct!, acc: l.acc! }); l.step = q.step; l.oct = q.oct; l.acc = q.acc; } else if (at(q) !== at(l)) (l.more ||= []).push(q); } continue; }

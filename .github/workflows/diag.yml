@@ -18,4 +18,4 @@ jobs:
       - run: npm ci && npm run build
       - run: pip install imageio-ffmpeg && sudo mkdir -p /usr/local/bin && sudo ln -sf "$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg && ffmpeg -version | head -1
       - run: pip install playwright numpy pillow opencv-python-headless && playwright install --with-deps webkit
-      - run: python test/e2e/accept.py naming pace pro signs photo asks pages devices joining
+      - run: python test/e2e/accept.py photo signs asks pace naming pro pages

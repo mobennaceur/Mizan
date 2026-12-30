@@ -6,6 +6,8 @@ import { UNNAMED } from '../intake.ts';
 import { Btn, Icon, closeSheet, openSheet, toast } from '../ui/kit.tsx';
 
 const FROM = { sheet: 'قُرئ من أعلى الورقة', pdf: 'مأخوذ من نص ملف PDF', notes: 'مكتوب في ملف النوتة نفسه', file: 'مأخوذ من اسم الملف، فلم يُقرأ اسم على الورقة', none: 'لم يُقرأ اسم على الورقة' };
+/** Said while the letters of a sheet wait for a connection. */
+export const LATER = 'قراءة الحروف تحتاج إلى الإنترنت أول مرة فقط، والهاتف بلا اتصال. يُقرأ الاسم وحده حين يعود الاتصال';
 /** The strip of the sheet where the name stands. */
 function Strip({ id, box }: { id: string; box: [number, number, number, number, number] }) {
   const el = useRef<HTMLCanvasElement>(null), [ok, setOk] = useState(false);
@@ -16,7 +18,7 @@ function Naming({ id }: { id: string }) {
   const p = pieceById(id), c = p?.called, [t, setT] = useState(p && p.title !== UNNAMED ? p.title : ''), [w, setW] = useState((p && scoreOf(p)?.composer) || c?.composer || ''), [bad, setBad] = useState(false); if (!p) return null;
   const clean = (s: string) => s.replace(/\s+/g, ' ').trim(), keep = async (e?: Event) => { e?.preventDefault(); const v = clean(t).slice(0, 80); if (!v) { setBad(true); return; } const now = pieceById(id); if (now) await savePiece({ ...now, title: v, text: madeBy(named(now.text, v), clean(w).slice(0, 80)), called: now.called ? { ...now.called, ok: true } : now.called }); closeSheet(); toast('حُفظت «' + v + '»'); };
   const read = c && !c.ok && (c.from === 'sheet' || c.from === 'pdf'), maybe = !!c && !c.ok && !!c.composer && (c.cp ?? 0) < 0.7 && w === c.composer;
-  return <form class="stack naming" onSubmit={keep}>{c && !c.ok && c.box && <Strip id={id} box={c.box} />}{c && !c.ok && <p class="small dimt">{FROM[c.from]}{read && c.p < 0.8 && c.title ? '. بعض الحروف غير واضح، فقارن الاسم بالصورة.' : c.from === 'none' ? '. اكتبه هنا.' : '.'}</p>}
+  return <form class="stack naming" onSubmit={keep}>{c && !c.ok && c.box && <Strip id={id} box={c.box} />}{c && !c.ok && <p class="small dimt">{c.later ? LATER + '، أو اكتبه الآن.' : <>{FROM[c.from]}{read && c.p < 0.8 && c.title ? '. بعض الحروف غير واضح، فقارن الاسم بالصورة.' : c.from === 'none' ? '. اكتبه هنا.' : '.'}</>}</p>}
     <label class="field"><span>اسم المقطوعة</span><input class="ta" value={t} maxLength={80} enterKeyHint="next" aria-invalid={bad && !clean(t)} placeholder="كما هو مكتوب على الورقة" onInput={(e) => { setT(e.currentTarget.value); setBad(false); }} /></label>{bad && !clean(t) && <p class="small" role="alert" style={{ color: 'var(--bad)' }}><Icon n="warn" s={16} /> اكتب اسماً للمقطوعة.</p>}
     <label class="field"><span>الملحن أو صاحب المقطوعة</span><input class="ta" value={w} maxLength={80} enterKeyHint="done" placeholder="إن كان معروفاً" onInput={(e) => setW(e.currentTarget.value)} /></label>{maybe && <p class="small dimt">هذا السطر مكتوب قرب العنوان. أبقِه إن كان اسم الملحن، وإلا فامسحه.</p>}
     <Btn kind="main" wide onClick={() => keep()}>احفظ المقطوعة</Btn></form>;
