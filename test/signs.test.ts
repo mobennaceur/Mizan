@@ -33,6 +33,12 @@ test('every new sign is drawn', () => {
   const e = engrave(P('| D5^E5^A4:4 E5:4@8= A5:4, G5:4!ra | D5:64 E5 F5 G5 r:16 F##4:8 (5D5:16 E5 F5 G5 A5 Bbb4:2 | F5:4!xh G5:4!dh A5:4!at Abk4:4!hm |').piece, { width: 700 }), n = (r: RegExp) => (e.svg.match(r) || []).length;
   assert.equal(n(/class="ott"/g), 1); assert.equal(n(/class="gl"/g), 1); assert.equal(n(/class="br"/g), 1); assert.equal(n(/class="sl"/g), 1); assert.ok(!/NaN|undefined/.test(e.svg)); assert.equal(e.boxes.length, 4 + 5 + 1 + 5 + 1 + 4);
 });
+test('the accidental of a small note is printed small before it, and holds for the rest of the bar', () => {
+  // how many naturals and half-flats are printed, full and small: the scale of a small one is .62 of a full one
+  const signs = (s: string) => { const svg = engrave(P(s, H + 'key: Ek\n').piece, { width: 900, tempo: false, time: false }).svg, k = [...svg.matchAll(/scale\(([\d.]+) -/g)].map((m) => +m[1]), full = Math.max(...k); return { small: k.filter((x) => Math.abs(x / full - 0.62) < 0.01).length, all: k.length }; };
+  const bare = signs("| 'F5 D5:4 F5:4 F5:4 F5:4 |"), own = signs("| 'E5 D5:4 E5:4 E5:4 E5:4 |"), back = signs("| 'E5 D5:4 Ek5:4 Ek5:4 Ek5:4 |"), key = signs("| 'Ek5 D5:4 Ek5:4 Ek5:4 Ek5:4 |");
+  assert.equal(bare.small, 1); assert.deepEqual(own, { small: 2, all: bare.all + 1 }, 'the small natural, and none before the notes after it'); assert.deepEqual(back, { small: 2, all: bare.all + 2 }, 'the small natural, and the half-flat that takes it back'); assert.deepEqual(key, bare);
+});
 test('an oud plays them: strokes on the stem, struck chords, a slide that ends on the next tone', () => {
   const perf = performance(P('| D5^A4:4 G4:4= A4:4 G5:4!ra | D5:2!rb E5:4, F5:4!xh |').piece), o = playerOf(perf, [], []), spt = 60 / 60 / 48, S = perf.events.map((_, i) => o.strokes(i, spt));
   assert.equal(S[0].filter((s) => Math.abs(s.f - perf.events[0].low![0]) < 0.01).length >= 1, true, 'the second tone of the chord'); const g = S[1].find((s) => s.glide)!; assert.ok(Math.abs(g.glide! - 200) < 0.01); assert.ok(Math.abs(bendAt(g, g.d) - 2 ** (200 / 1200)) < 1e-9 && Math.abs(bendAt(g, g.d - g.last! - 0.01) - 1) < 1e-9, 'it stays on its tone and then slides'); assert.equal(S[2][0].touch, 'slur');
