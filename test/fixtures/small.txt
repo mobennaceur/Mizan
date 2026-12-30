@@ -1,0 +1,9 @@
+title: test 9950
+meter: 13/8
+key: Bb Ek
+tempo: 90
+| F5:8 E5:8~ E5:8!mf r:8 E5:8~!ac E5:2 D5:8;d E5:8 D5:8 E5:8!tu!ac | E5:2;d F5:8 E5:8!mo G5:8!mo E5:8 D5:16 F5:16 E5:8 D5:16!fe C5:16 (3 'F4 A4:8 A4:8 G4:8!tu | D4:4. C4:8!mo B3:16~!st B3:16 B3:8.!tr 'Eb5 B3:16 D4:2 r:4 | E4:4.;u G4:8 A4:8;u!im G4:16;u 'Fb4 E4:16!fe E4:16!te F4:16!ff A4:16 'D4 F4:16!st B4:16 C5:16 D5:2 |
+r:8 E5:8!tu C5:8 r:4 (3 B4:8 D5:8!st D5:8;u!te r:8 E5:8!pp A5:4;d A5:16 G5:16 G5:16 F5:16 | D5:4.;d!fe E5:2 B5:8 F5:16 F5:16 F5:2 | G5:4. F5:8!tu D5:8!ff (3 C5:8 C5:8 D5:8 B4:8 A4:8 r:8 G4:8~ G4:8!mp B3:16 C4:16 | F4:4;u E4:8 r:4 F4:2 G4:2 |
+E4:2 D4:2 D4:2~ 'C4 D4:8 :| E4:8 F4:4 (3 E4:8 F4:8!im!fe!pp E4:8!te D4:4 F4:8 G4:16 A4:16 'F5 B4:2 | r:8 C5:8 'Bk5 B4:8!f F5:16 E5:16 G5:16~ G5:16!ff G5:8. G5:16 A5:2 G5:8 G5:8!tr | A5:8 A5:4 G5:2~ (3 G5:8!p D5:8 B4:8 C5:8;d B4:8;u!tr r:4 |
+G4:2 E4:8!mo!st!pp D4:4 (3 D4:8 D4:8!tr C4:8 B3:2 || C4:8;d D4:16;u F4:16!tu A4:8~;d!tr A4:4 E4:4 F4:2 E4:4;u!tr | F4:2!mp E4:2 F4:8;u E4:8 C4:8 r:8 B3:8 | C4:2 B3:2!tr F4:4. F4:8 E4:16~ E4:16 |
+D4:4 B3:8 (3 D4:8;u D4:8 C4:8!sf (3 B3:8 D4:8 C4:8 D4:16 C4:16 D4:16;u E4:16 r:4 F4:16 F4:16 F4:16 G4:16 | B3:4 F4:8 B4:8!mo 'Dk4 G4:16!mf A4:16 A4:4~;d!st (3 A4:8 F4:8 E4:8!pp C4:8 D4:16!mp B3:16 C4:8 B3:8 |.

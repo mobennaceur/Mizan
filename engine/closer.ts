@@ -26,6 +26,12 @@ export function closer(N: Net, I: Float32Array, W: number, z: { o: string; p: nu
   const s = of('s'), h = of('h'), is = s.indexOf(Math.max(...s)), ih = h.indexOf(Math.max(...h)), yes = (n: string) => of(n)[1]; z.near = { o, slashes: is, ps: s[is], head: (['', 'xh', 'dh'] as const)[ih], ph: h[ih], go: yes('go'), gi: yes('gi'), broken: yes('ap'), marks: { st: yes('st'), te: yes('te'), ac: yes('ac'), ma: yes('ma'), sm: yes('sm'), hm: yes('hm') } };
 }
 
+/** The accidental before a small note is as small as the note itself, and neither look knows it at that size. The place is enlarged until the note is as large as any other, and looked at again. */
+export function smallSign(N: Net, I: Float32Array, W: number, z: { u: number; pos: number; a: Float32Array }): void {
+  const w = 100, [p, k] = N0.get('a')!, [q] = A1.get('na')!, s = new Float64Array(k), Q = [0.62, 0.7], ink = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= NH ? 0 : I[y * W + x]);
+  for (const f of Q) { const J = new Float32Array(w * NH); for (let y = 0; y < NH; y++) for (let x = 0; x < w; x++) { const fx = z.u * NS + (x - 50) * f, fy = (TOP + 4 - z.pos / 2) * NS + (y - 80) * f, ix = Math.floor(fx), iy = Math.floor(fy), ax = fx - ix, ay = fy - iy; J[y * w + x] = (ink(ix, iy) * (1 - ax) + ink(ix + 1, iy) * ax) * (1 - ay) + (ink(ix, iy + 1) * (1 - ax) + ink(ix + 1, iy + 1) * ax) * ay; } soft(seeNote(N, J, w, 50, 80), p, k).forEach((x, i) => { s[i] += Math.log(x + 1e-6) / Q.length; }); }
+  for (let i = 0; i < k; i++) z.a[q + i] = s[i];
+}
 /** A sign of the key from near: it is looked at as if it stood before a note, from three places beside it. The first look alone took the flat of some printing programs for a half-flat, and with it E flat for another note through the whole piece. Order: sharp, flat, half-flat, half-sharp. */
 export function keySign(N: Net, I: Float32Array, W: number, z: { u: number; pos: number; a: Float32Array }): void {
   const s = [0, 0, 0, 0]; for (const d of [1.1, 1.3, 1.5]) { const b = seeNote(N, I, W, (z.u + d) * NS, (TOP + 4 - z.pos / 2) * NS), [p] = N0.get('a')!, v = [1, 2, 4, 5].map((k) => b[p + k]), m = Math.max(...v), e = v.map((x) => Math.exp(x - m)), q = e.reduce((x, y) => x + y, 0); e.forEach((x, k) => { s[k] += Math.log(x / q + 1e-6) / 3; }); }
