@@ -3,7 +3,7 @@
    no slide and no finger that trembles, so a score is played as it is written, with the swell of its phrases and the pedal that joins one note to the next. */
 import { type Manner, OudPlayer, type Stroke } from './voice.ts';
 import type { Performance } from './score.ts';
-import type { Phrase } from './phrases.ts';
+import type { Phrase } from './sayr.ts';
 
 /** The recorded keys: which key, its file, and how far its real pitch is from the even scale, in cents. Every file begins with its attack, and all are equally loud to the ear. */
 export const KEYS: [number, string, number][] = [[28, 'E1', -13.7], [30, 'Fs1', -12.7], [32, 'Gs1', -14.6], [34, 'As1', -7], [36, 'C2', -10.3], [38, 'D2', -6.2], [40, 'E2', -6.5], [42, 'Fs2', -2.3], [44, 'Gs2', -2.4], [46, 'As2', -4.2], [48, 'C3', -3.7], [50, 'D3', -1.8], [52, 'E3', -3.3], [54, 'Fs3', -3.2], [56, 'Gs3', -3], [58, 'As3', -5.8], [60, 'C4', 0.1], [62, 'D4', -3.7], [64, 'E4', -1.7], [66, 'Fs4', -2.6], [68, 'Gs4', -2.9], [70, 'As4', -0.4], [72, 'C5', -5.8], [74, 'D5', -2.7], [76, 'E5', -1.8], [78, 'Fs5', -0.1], [80, 'Gs5', -2.1], [82, 'As5', 1.1], [84, 'C6', -1.8]];

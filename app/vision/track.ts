@@ -1,6 +1,7 @@
 /* Finds the hands in chosen instants of a film, on the phone itself. The tracker (13 MB) is loaded only when a film is examined.
    Its data files carry a second ending, .wasm, because some hosts serve only file types they know. */
 import { type HandFrame, type HandSeen, bends } from '../../engine/hands.ts';
+import { guest } from '../faults.ts';
 import { Film } from './frames.ts';
 let loading: Promise<any> | null = null;
 function load(): Promise<any> { return (loading ??= new Promise((ok, bad) => { const g = globalThis as any; if (g.Hands) return ok(g.Hands); const s = document.createElement('script'), base = new URL('vision/', document.baseURI).href; s.src = base + 'hands.js'; s.onload = () => (g.Hands ? ok(g.Hands) : bad(new Error('hands'))); s.onerror = () => { loading = null; bad(new Error('hands')); }; document.head.appendChild(s); })); }
@@ -19,7 +20,7 @@ export async function trackHands(film: Blob, all: number[], less: (max: number) 
   const cap = (p: Promise<any>, ms: number) => new Promise<void>((ok, bad) => { const t = setTimeout(() => bad(new Error('silent')), ms); p.then(() => { clearTimeout(t); ok(); }, (e) => { clearTimeout(t); bad(e); }); });
   /** A phone short of memory can stop the tracker, and restart its graphics part with it. Once that is back, a new tracker takes over, twice at most; if that one stops too, the film is judged by its sound alone. */
   const sure = async (f: () => Promise<void>) => { for (;;) { try { if (!h) await start(); return await f(); } catch (e) { if (!spare--) throw e; await end(); for (let k = 0; k < 12; k++) { await new Promise((r) => setTimeout(r, 700)); if (draws()) break; } } } };
-  const v = new Film(film);
+  const v = new Film(film); guest.comes();
   try {
     if (!(await v.open())) throw new Error('film'); const k = Math.min(1, 640 / Math.max(v.w, v.h)), c = document.createElement('canvas'); c.width = Math.round(v.w * k); c.height = Math.round(v.h * k); const g = c.getContext('2d', { willReadFrequently: true })!, frames: HandFrame[] = []; await sure(async () => {}); const cost: number[] = [], t0 = performance.now(); let times = all, slow = 0, vague = 0, age = born;
     /** A tracker whose graphics part is gone sees no hands and does not say so. The pictures at the end without hands are therefore not believed, and looked at again. */
@@ -32,5 +33,5 @@ export async function trackHands(film: Blob, all: number[], less: (max: number) 
       await new Promise((q) => setTimeout(q, 6)); // the tracker works on the page itself: after every picture the page draws and answers what was touched
     }
     if (!frames.length && !stop.on && !stop.off?.aborted) throw new Error('film'); return { frames, aspect: c.width / c.height };
-  } finally { await end(); v.close(); }
+  } finally { await end(); v.close(); guest.goes(); }
 }

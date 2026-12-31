@@ -7,7 +7,7 @@ import { type Part, TABLA, TURNS, type Var, varOf } from '../engine/takht.ts';
 import { TAKES } from '../engine/drumbank.ts';
 import { LIBRARY, baseId, cycleTicks, hitsOf, kitOf, rhythmById, toQuarterBpm } from '../engine/iqa.ts';
 import { TPQ, parse, performance } from '../engine/score.ts';
-import { phrases } from '../engine/phrases.ts';
+import { barLines as phrases } from '../engine/sayr.ts';
 import { instById, renderStroke } from '../engine/percussion.ts';
 import { drums } from './bank.ts';
 const sptOf = (r: any, bpm = r.tempo[2]) => 60 / toQuarterBpm(r, bpm) / TPQ, near = (L: Blow[], inst: string, o: number, tol = 1.5) => L.find((b) => b.inst === inst && Math.abs(b.o - o) <= tol && b.main), R = LIBRARY.filter((r) => !r.audio);

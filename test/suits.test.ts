@@ -1,7 +1,7 @@
-/* Which rhythm suits a piece, and why: melodies made on known cycles, names in the title, a missing tempo, and what is said when nothing decides. */
+/* Which rhythm suits a piece, at what speed and why: the melody decides and not the pulse, melodies made on known cycles, names in the title, a missing tempo, and what is said when nothing decides. */
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { type Meter, type Piece, barTicksOf, parse } from '../engine/score.ts';
-import { LIBRARY, baseId, cycleTicks, rhythmById, slotTick } from '../engine/iqa.ts';
+import { LIBRARY, baseId, cycleTicks, rhythmById, slotTick, toQuarterBpm } from '../engine/iqa.ts';
 import { type Feel, candidates, layOver, namedIn, suggest, suits } from '../engine/suits.ts';
 
 const made = (head: string, bars: string[], n = 12): Piece => parse(head + '\n| ' + Array.from({ length: n }, (_, i) => bars[i % bars.length]).join(' | ') + ' |.').piece;
@@ -9,11 +9,23 @@ const first = (p: Piece, o = {}) => baseId(suits(p, o).fits[0].rhythm.id), names
 const strokes = (id: string) => { const r = rhythmById(id)!; return [...r.base].map((c, i) => (c === '.' ? '' : String(slotTick({ ...r, swing: 0.5 }, i)))).filter(Boolean).join(); };
 const MAQ = made('meter: 4/4\ntempo: 100', ['D4:8 F4:4 E4:8 G4:4 F4:4', 'A4:8 G4:4 F4:8 E4:4 D4:4']), WAH = made('meter: 4/4\ntempo: 70', ['D4:4. F4:4. G4:4', 'A4:4. G4:8 F4:4 E4:4']), EVEN = made('meter: 4/4\ntempo: 80', ['D4:8 E4:8 F4:8 G4:8 A4:8 G4:8 F4:8 E4:8']);
 
+test('the melody decides and not the pulse: the same notes, the same number in a bar and the same tempo, set otherwise, are given another rhythm', () => {
+  const bar = (L: [number, string][]) => L.map(([d, n]) => n + ':' + d).join(' '), lean = made('meter: 4/4\ntempo: 86', [bar([[8, 'D4'], [4, 'F4'], [8, 'E4'], [4, 'G4'], [4, 'F4']]), bar([[8, 'A4'], [4, 'G4'], [8, 'F4'], [4, 'E4'], [4, 'D4']])], 16), stand = made('meter: 4/4\ntempo: 86', [bar([[4, 'D4'], [8, 'F4'], [8, 'E4'], [4, 'G4'], [4, 'F4']]), bar([[4, 'A4'], [8, 'G4'], [8, 'F4'], [4, 'E4'], [4, 'D4']])], 16);
+  const a = suits(lean), b = suits(stand); assert.equal(strokes(baseId(a.fits[0].rhythm.id)), strokes('maqsum')); assert.equal(baseId(b.fits[0].rhythm.id), 'wahda'); assert.ok(a.speaks, 'the first of them speaks for its rhythm'); assert.match(a.basis, /^يطيل لحنها النغمة بعد النبضة الأولى، حيث تك المقسوم، في كل جملها/); assert.equal(a.agree[0], a.agree[1]);
+  // what is heard in the melody is told: how many phrases, where it stands highest, how it goes
+  assert.ok(a.read.length >= 2 && a.read.every((x) => x.endsWith('.') && !/undefined|NaN|null/.test(x)), a.read.join(' ')); assert.match(a.read[0], /^لحنها \d+ جمل/);
+});
+test('what a few bars show is believed less than what a whole piece shows', () => {
+  const B = ['D4:8 F4:4 E4:8 G4:4 F4:4', 'A4:8 G4:4 F4:8 E4:4 D4:4'], like = (n: number) => { const s = suits(made('meter: 4/4\ntempo: 100', B, n)); return s.fits.find((f) => f.rhythm.id === 'maqsum')!.like; }; assert.ok(like(2) < like(6) && like(6) < like(24), [2, 6, 24].map(like).join()); assert.equal(suits(made('meter: 4/4\ntempo: 100', B, 2)).speaks, false);
+});
+test('where the sheet has no tempo one is proposed: usual for the rhythm, slower for a song than for a dance, never faster than a hand can play', () => {
+  const at = (f: Feel) => { const s = suits(MAQ, { told: false, feel: f }), r = s.fits[0].rhythm; assert.ok(s.bpm >= toQuarterBpm(r, r.tempo[0]) - 2 && s.bpm <= toQuarterBpm(r, r.tempo[1]) + 2, r.id + ' ' + s.bpm); return s.bpm; }; assert.ok(at('calm') < at('lively')); const quick = made('meter: 4/4\ntempo: 80', ['D4:32 E4:32 F4:32 G4:32 A4:32 G4:32 F4:32 E4:32 '.repeat(4).trim()]); assert.ok(suits(quick, { told: false, feel: 'lively' }).bpm <= 63); assert.equal(suits(MAQ).bpm, 100);
+});
 test('a melody is given the cycle whose strokes carry its long notes', () => {
-  assert.equal(strokes(first(MAQ)), strokes('maqsum')); assert.equal(first(WAH), 'wahda'); assert.match(suits(MAQ).basis, /ميزانها 4\/4، ونغماتها الطويلة على ضرباته أكثر من غيره، وسرعتها 100 تناسبه/);
+  assert.equal(strokes(first(MAQ)), strokes('maqsum')); assert.equal(first(WAH), 'wahda'); assert.match(suits(MAQ).basis, /حيث تك المقسوم.*وسرعتها 100 تناسبه/);
   assert.equal(first(made('meter: 2/4\ntempo: 116', ['D4:8. F4:8. G4:8', 'A4:8. G4:8. F4:8'])), 'malfuf'); assert.equal(first(made('meter: 2/4\ntempo: 104', ['D4:8. E4:16 F4:8 G4:8', 'A4:8. G4:16 F4:8 E4:8'])), 'ayyub');
   assert.equal(first(made('meter: 9/8\ntempo: 120', ['D4:4 E4:4 F4:4 G4:4.', 'A4:4 G4:4 F4:4 E4:4.'])), 'aqsaq'); assert.equal(first(made('meter: 10/8\ntempo: 60', ['D4:4. G4:4 A4:4 Bb4:4.', 'A4:4. G4:4 F4:4 D4:4.'])), 'samai_thaqil');
-  assert.ok(names(made('meter: 9/8\ntempo: 90', ['D4:4. E4:4. F4:4.', 'G4:4. F4:4 E4:8 D4:4.'])).includes('plain:9/8'), 'three times three is offered beside the aqsaq');
+  const three = suits(made('meter: 9/8\ntempo: 90', ['D4:4. E4:4. F4:4.', 'G4:4. F4:4 E4:8 D4:4.'])), like = (id: string) => three.fits.find((f) => f.rhythm.id === id)!.like; assert.ok(like('plain:9/8') > like('aqsaq'), 'the melody itself goes three times three'); assert.ok(three.few.some((f) => f.rhythm.id === 'plain:9/8'), 'three times three is offered beside the aqsaq');
 });
 test('for each cycle of 4/4 and 2/4 a melody made on it brings its own strokes among the first three', () => {
   for (const m of [[4, 4], [2, 4]] as Meter[]) for (const r of LIBRARY.filter((x) => (x.region === 'mashriq') && x.beat !== 72 && cycleTicks(x) === barTicksOf(m))) {
@@ -30,13 +42,13 @@ test('what the title or the sheet names stands above the rest, and is said in it
 });
 test('a tempo that is not on the sheet is not used, and the character that the player gives takes its place', () => {
   const at = (bpm: number, told: boolean) => suits(EVEN, { bpm, told }).fits.map((f) => f.rhythm.id + f.p.toFixed(4)).join(); assert.equal(at(50, false), at(170, false)); assert.notEqual(at(50, true), at(170, true));
-  assert.match(suits(EVEN, { told: false }).basis, /والسرعة غير مكتوبة على النوتة/); assert.doesNotMatch(suits(EVEN, { told: false }).basis, /80/); assert.ok(suits(EVEN, { told: false }).few.every((f) => f.reasons.some((r) => /هادئ|متوسط|راقص/.test(r))));
+  assert.match(suits(EVEN, { told: false }).basis, /والسرعة غير مكتوبة على النوتة/); assert.doesNotMatch(suits(EVEN, { told: false }).basis, /سرعتها/); assert.ok(suits(EVEN, { told: false }).few.every((f) => f.reasons.some((r) => /هادئ|متوسط|راقص/.test(r))));
   const by = (f: Feel) => suits(EVEN, { told: false, feel: f }), q = (f: Feel) => { const r = by(f).fits[0].rhythm; return r.tempo[2] * (r.beat === 24 ? 0.5 : 1); }; assert.ok(first(EVEN, { told: false, feel: 'calm' }) !== first(EVEN, { told: false, feel: 'lively' })); assert.ok(q('calm') < q('lively')); assert.match(by('calm').basis, /الطابع الذي اخترته/);
 });
 test('where nothing decides it is said so, and different rhythms are offered, each once', () => {
   const s = suits(EVEN); assert.equal(s.sure, 'open'); assert.equal(s.speaks, false); assert.match(s.basis, /نغماتها متساوية فلا ترجّح إيقاعاً بعينه.*يصلح لها أيضاً/); assert.ok(new Set(s.few.map((f) => strokes(f.rhythm.id))).size >= 3);
   const few = parse('meter: 4/4\ntempo: 80\n| D4:4 r:4 F4:2 |.').piece; assert.match(suits(few).basis, /^نغماتها قليلة/); const none = parse('meter: 4/4\ntempo: 80\n| r:1 |.').piece; assert.equal(suggest(none).length, 0); assert.ok(suits(none).fits.length > 0);
-  const odd = made('meter: 7/8\ntempo: 100', ['D4:4 E4:4 F4:4.', 'G4:4 F4:4 E4:4.']); assert.match(suits(odd).basis, /لكن نغماتها الطويلة لا تقع على ضرباته/); assert.match(suits(made('meter: 17/8\ntempo: 90', ['D4:4. G4:4 A4:4 Bb4:4 A4:4 G4:4 F4:4 E4:4'])).basis, /لا إيقاع مسمى في المكتبة على ميزان 17\/8/);
+  const odd = made('meter: 7/8\ntempo: 100', ['D4:4 E4:4 F4:4.', 'G4:4 F4:4 E4:4.']); assert.match(suits(odd).basis, /لكن لحنها يتكئ بين ضرباته/); assert.match(suits(made('meter: 17/8\ntempo: 90', ['D4:4. G4:4 A4:4 Bb4:4 A4:4 G4:4 F4:4 E4:4'])).basis, /لا إيقاع مسمى في المكتبة على ميزان 17\/8/);
 });
 test('every meter: shares that add up to one, names that come once, and cycles that meet the bar', () => {
   for (const m of [[2, 4], [3, 4], [4, 4], [5, 4], [6, 4], [8, 4], [3, 8], [5, 8], [6, 8], [7, 8], [8, 8], [9, 8], [10, 8], [11, 8], [12, 8], [14, 8]] as Meter[]) {

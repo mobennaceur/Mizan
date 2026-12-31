@@ -23,7 +23,7 @@ import { type Drill, type Round as Heard, excerpt, roundOf } from '../../engine/
 import { parse, performance as perform } from '../../engine/score.ts';
 import type { Assessment } from '../../engine/assess.ts';
 import { findings } from '../../engine/errors.ts';
-import { type Phrase, phrases } from '../../engine/phrases.ts';
+import type { Phrase } from '../../engine/sayr.ts';
 import { spots } from '../../engine/progress.ts';
 
 type Step = 'idle' | 'listen' | 'mine' | 'measure' | 'say';
@@ -50,7 +50,7 @@ export function Trainer() {
   useFrame(() => { live.current?.step(); }, step === 'mine');
   /** One round: hear, play, measure. Goes on until it is stopped or the passage is mastered. */
   const go1 = async () => {
-    if (!d || !perf || !piece) return; setErr(''); setReady(false); const k = ++run.current, on = () => run.current === k, spb = (x: number) => 60 / x, len = perf.totalTicks / 48; let cur = drills.value.find((x) => x.id === d.id) || d, tempo = bpm, n = R.length, good = 0; const m = new Mic(); try { await m.open(16384); } catch (e: any) { m.close(); setErr(told(e)); return; } mic.current = m; used.current = Date.now(); off.current = await awake(); T.set({ perf, rhythm: null, loop: false, countIn: true, countBars: 1, phr: phrases(piece) });
+    if (!d || !perf || !piece) return; setErr(''); setReady(false); const k = ++run.current, on = () => run.current === k, spb = (x: number) => 60 / x, len = perf.totalTicks / 48; let cur = drills.value.find((x) => x.id === d.id) || d, tempo = bpm, n = R.length, good = 0; const m = new Mic(); try { await m.open(16384); } catch (e: any) { m.close(); setErr(told(e)); return; } mic.current = m; used.current = Date.now(); off.current = await awake(); T.set({ perf, rhythm: null, loop: false, countIn: true, countBars: 1, phr: rec ? linesOf(rec, piece) : [] });
     while (on()) {
       const o = O.current, click = o.mode !== 'rhythm', band = o.mode === 'rhythm' || o.mode === 'both' ? beat : null; T.set({ rhythm: band, by: beat ? under(piece, beat) : undefined, kit: beat ? kitFor(beat) : undefined, dress: settings.value.dress }); if (o.show && (n === R.length || (n - R.length) % 3 === 0)) { setStep('listen'); setSay('اسمع المقطع على سرعة ' + tempo); T.set({ bpm: tempo, oud: 1, click }); await T.play(0); await done(T, on); if (!on()) return; await wait(350); }
       setStep('mine'); setSay('دورك بعد العدّ، على سرعة ' + tempo); T.set({ bpm: tempo, oud: 0, click }); m.startRec(); const beats = piece.meter[0] * (4 / piece.meter[1]); await T.play(0); live.current = await Live.open(perf, { bpm: tempo, a4: settings.value.a4, mic: m }); if (o.mode === 'none') { await wait(beats * spb(tempo) * 1000 + 160); T.set({ click: false }); } await done(T, on); if (!on()) return; await wait(700); const f = await m.stopRec(); live.current = null; if (!on()) return;

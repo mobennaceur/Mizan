@@ -6,7 +6,7 @@ import { type Piece, performance } from './score.ts';
 import { type MaqamInfo, type Tonic, degreesOn, maqamByName, maqamInfo, tonicKey } from './maqam.ts';
 import { judgePiece } from './verdict.ts';
 import { type TakeRec, SKILLS, barStats, causeText, faults, ladder, partsOfTake, rangeStat, spots, standing, totalOf } from './progress.ts';
-import { type Phrase, phrases } from './phrases.ts';
+import { type Phrase, barLines } from './sayr.ts';
 import { parse } from './score.ts';
 
 export interface DegStat { i: number; ar: string; n: number; dev: number; off: number; colour: boolean }
@@ -51,7 +51,7 @@ export interface Review { phrases: PhraseRes[]; flow: Flow | null; dyn: Dyn | nu
 export interface Todo { text: string; go?: { to: 'loop' | 'drill' | 'maqam' | 'tuner' | 'metro' | 'studio' | 'read'; id?: string; a?: number; b?: number; bpm?: number } }
 const few = (n: number, one: string, two: string, some: string, many: string) => (n === 1 ? one : n === 2 ? two : n + ' ' + (n <= 10 ? some : many));
 /** Each phrase that was played, and what weighed most in it. */
-export function phrasesOf(t: TakeRec, piece: Piece, P: Phrase[] = phrases(piece)): PhraseRes[] {
+export function phrasesOf(t: TakeRec, piece: Piece, P: Phrase[] = barLines(piece)): PhraseRes[] {
   return P.flatMap(({ from, to }) => { const b = rangeStat(t, from, to); if (!b) return []; const L = b.max < 2 ? [] : [b.wrong ? few(b.wrong, 'نغمة تخالف المكتوب', 'نغمتان تخالفان المكتوب', 'نغمات تخالف المكتوب', 'نغمة تخالف المكتوب') : '', b.miss ? few(b.miss, 'نغمة لم تُسمع', 'نغمتان لم تُسمعا', 'نغمات لم تُسمع', 'نغمة لم تُسمع') : '', Math.max(b.lt, b.lp, b.lh) >= 0.8 ? causeText({ ...b, wrong: 0, miss: 0 }) : ''].filter(Boolean); return [{ from, to, score: Math.round(100 * (1 - b.mean / 4)), miss: b.miss, wrong: b.wrong, why: L.length ? L.join('، ') : b.max < 2 ? '' : 'أخطاء متفرقة' }]; });
 }
 const LOUD: Record<string, number> = { pp: 1, p: 2, mp: 3, mf: 4, f: 5, ff: 6 };

@@ -9,7 +9,7 @@ import { placeOf } from './errors.ts';
 import { type Iqa, cycleTicks, hitsOf, rhythmById } from './iqa.ts';
 import { type Degree, type MaqamInfo, type Tonic, degreesOn, formsOf, maqamInfo, moveOf, opensOf, seat, tonicKey, tonicsFor, withForm } from './maqam.ts';
 import { pointsOf } from './look.ts';
-import { phrases } from './phrases.ts';
+import { barLines } from './sayr.ts';
 import { type Acc, type Dyn, type Mark, type Measure, type Meter, type Piece, type ScoreNote, type Step, parse, pitchSettings, toText, writtenCents } from './score.ts';
 
 export type FieldId = 'ear' | 'pick' | 'exact' | 'maqam' | 'steps' | 'rhythm' | 'speed' | 'phrase' | 'modulate' | 'music';
@@ -201,7 +201,7 @@ function turn(x: Here, k: number, L: (g: number, h: number) => string[]): Raw | 
 export interface Own { id: string; title: string; piece: Piece; maqam?: string | null }
 /** The phrases of the library from the easiest to the hardest, each with the piece it comes from. */
 export function phrasesFrom(L: Own[], x: Pick<Here, 'courses' | 'a4'>): { o: Own; from: number; to: number; hard: number }[] {
-  return L.flatMap((o) => phrases(o.piece).filter((p) => o.piece.measures.slice(p.from, p.to + 1).some((m) => m.notes.some((n) => n.kind === 'n'))).map((p) => { let hard = 0; try { hard = pointsOf(parse(excerpt(o.piece, p.from, p.to)).piece, x.courses, x.a4); } catch { /* a bar that cannot stand alone */ } return { o, from: p.from, to: p.to, hard }; })).filter((p) => p.hard > 0).sort((a, b) => a.hard - b.hard || a.from - b.from);
+  return L.flatMap((o) => barLines(o.piece).filter((p) => o.piece.measures.slice(p.from, p.to + 1).some((m) => m.notes.some((n) => n.kind === 'n'))).map((p) => { let hard = 0; try { hard = pointsOf(parse(excerpt(o.piece, p.from, p.to)).piece, x.courses, x.a4); } catch { /* a bar that cannot stand alone */ } return { o, from: p.from, to: p.to, hard }; })).filter((p) => p.hard > 0).sort((a, b) => a.hard - b.hard || a.from - b.from);
 }
 const inRange = (o: Own, a: number, b: number): [number, number] => [Math.max(0, a), Math.min(o.piece.measures.length - 1, b)];
 /** Which bars of which piece a unit of the last field takes. */

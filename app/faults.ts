@@ -29,9 +29,12 @@ export const kindAr = (f: Fault) => KIND_AR[f.kind] || KIND_AR.app;
 /** The whole list as text, for whoever is asked to look at it. */
 export const faultsText = () => ['ميزان ' + V, navigator.userAgent, ...faults.peek().map((f) => [new Date(f.ts).toISOString(), f.v, f.page, f.kind, f.n > 1 ? '×' + f.n : '', f.what, f.where].filter(Boolean).join(' | '))].join('\n');
 
+/** A helper from outside that works on the page itself: the tracker of the hands, or that of the body. When it breaks down it also throws where nobody can catch it, and the work that called it then starts another one or goes on without it. That is written down with the faults, and the player is not told of something that was put right. */
+export const guest = { n: 0, left: -1e9, comes() { this.n++; }, goes() { this.n = Math.max(0, this.n - 1); this.left = performance.now(); } };
+const its = (words: string) => (guest.n > 0 || performance.now() - guest.left < 4000) && /\/vision\/|^Script error/.test(words);
 /** Listens for what nobody has caught, and for a page that does not answer. */
 export function watch(): void {
-  window.addEventListener('error', (e) => { if (e.error || e.message) fault('app', e.error || new Error(e.message)); }); window.addEventListener('unhandledrejection', (e) => fault('late', (e as PromiseRejectionEvent).reason));
+  window.addEventListener('error', (e) => { if (e.error || e.message) fault(its(e.message + ' ' + (e.filename || '') + ' ' + (e.error?.stack || '')) ? 'work' : 'app', e.error || new Error(e.message)); }); window.addEventListener('unhandledrejection', (e) => { const r = (e as PromiseRejectionEvent).reason; fault(its(String(r?.stack || '')) ? 'work' : 'late', r); });
   // a beat every second: when the next one comes many seconds late although the app was on show all the time, the page stood still
   let last = performance.now(), away = document.hidden; document.addEventListener('visibilitychange', () => { away = true; }); setInterval(() => { const n = performance.now(), gap = n - last - 1000; last = n; if (gap > 4000 && !away && !document.hidden) fault('still', new Error(Math.round(gap / 1000) + ' s')); away = document.hidden; }, 1000);
 }

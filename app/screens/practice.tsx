@@ -4,10 +4,12 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { Btn, Empty, Find, Head, Icon, Note, Row, Sec, Seg, Slider, Speed, Stepper, Tap, Toggle, arrows, closeSheet, count, cx, openSheet, toast } from '../ui/kit.tsx';
-import { Over, Strip } from '../ui/views.tsx';
+import { CourseView, Over, Strip } from '../ui/views.tsx';
 import { Shapes } from '../ui/beats.tsx';
+import { asksOf, openAsk } from '../ui/ask.tsx';
+import { unsureAr } from './reader.tsx';
 import { type Mode, type PieceRec, type Ramp, type Who, editPiece, editPractice, pieceById, rhythms, scoreOf, setCur, setSettings, settings } from '../store.ts';
-import { factsOf, linesOf } from '../look.ts';
+import { endsOf, factsOf, linesOf } from '../look.ts';
 import { unlock } from '../audio/core.ts';
 import { openKeys, pianoState } from '../audio/piano.ts';
 import { KEYS } from '../../engine/piano.ts';
@@ -16,12 +18,14 @@ import { kitFor, playRhythm, playing, stopRhythm } from './rhythms.tsx';
 import { apartOf, setTempo, tempoOf } from '../tempo.ts';
 import { go, route } from '../nav.ts';
 import { type Iqa, type Region, LIBRARY, REGIONS, baseId, beatName, findRhythms, fromQuarterBpm, meets, meterAt, plain, rhythmById, widthOf, widthsOf } from '../../engine/iqa.ts';
+import { courseOf } from '../../engine/drummer.ts';
+import { melosIn } from '../../engine/melos.ts';
 import { FEELS, type Feel, type Suits, band, suggest, suits } from '../../engine/suits.ts';
 import { DressSeg } from '../ui/band.tsx';
 import { OUDS, type OudId } from '../../engine/oud.ts';
 import { oudNow, own } from '../own.ts';
 import type { Manner } from '../../engine/voice.ts';
-import { type Phrase, phrases } from '../../engine/phrases.ts';
+import type { Phrase } from '../../engine/sayr.ts';
 import { type Meter, type Piece, barTicksOf, performance as perform } from '../../engine/score.ts';
 import { type ClickId, shapeOf } from '../../engine/pulse.ts';
 
@@ -43,7 +47,7 @@ const good = new Map<string, { key: string; v: Suits }>();
 /** The sheet gives no tempo, or one that was not read with certainty. */
 export const unsaid = (p: PieceRec): boolean => !!p.noTempo || !!p.doubts?.some((d) => d.kind === 'tempo');
 /** The rhythms that suit the piece, and why. It goes by the tempo written on the sheet, so that it stays the same while the practice tempo moves; without one, by the character that the player gives the piece. */
-export function suitsOf(p: PieceRec): Suits { const s = scoreOf(p)!, told = !unsaid(p), prefer = settings.value.regions, key = [prefer, told, p.feel, rhythms.value.map((r) => r.id + r.base + r.slot), p.text].join('|'), c = good.get(p.id); if (c?.key === key) return c.v; const v = suits(s, { told, feel: p.feel, prefer }); good.set(p.id, { key, v }); return v; }
+export function suitsOf(p: PieceRec): Suits { const s = scoreOf(p)!, told = !unsaid(p), prefer = settings.value.regions, key = [prefer, told, p.feel, rhythms.value.map((r) => r.id + r.base + r.slot), endsOf(p), p.text].join('|'), c = good.get(p.id); if (c?.key === key) return c.v; const v = suits(s, { told, feel: p.feel, prefer, ends: endsOf(p) }); good.set(p.id, { key, v }); return v; }
 const suited = (p: PieceRec): Iqa => (scoreOf(p) ? suitsOf(p).fits[0].rhythm : plain([4, 4]));
 export interface Now { mode: Mode; click: boolean; drums: boolean; rhythm: Iqa; /** where the piece changes its meter: the rhythm under each */ by?: Record<string, Iqa>; /** by the player, not proposed */ chosen: boolean; who: Who; lead: 'oud' | 'turns'; loop: [number, number] | null; again: boolean; ramp: Ramp | null; /** what goes at a speed of its own beside the piece */ apart: { rhythm: boolean; click: boolean } }
 const bands = new Map<string, { key: string; v: Now['by'] }>();
@@ -65,7 +69,7 @@ export const rampAr = (r: Ramp) => (r.to >= r.from ? 'ترتفع من ' : 'تن�
 /* ---------- a taste of the instrument: the first phrase of this very piece ---------- */
 const sip = new Transport({ perf: null, bpm: 90, rhythm: null, click: false, countIn: false, loop: false, oud: 1 }), sipping = signal(false), /** the rhythm that sounds together with the first bars of the piece, and whether the chooser plays them so */ duet = signal<string | null>(null), along = signal(true);
 export const hushAll = () => { stopRhythm(); sip.stop(); sipping.value = false; duet.value = null; };
-async function taste(p: PieceRec, hush?: () => void) { const s = scoreOf(p); if (!s) return; hush?.(); hushAll(); const P = phrases(s), f = P[0] || { from: 0, to: 0 }; sip.set({ perf: perform(s, { mode: 'range', from: f.from + 1, to: Math.min(f.to, f.from + 3) + 1 }), bpm: p.bpm || s.bpm, phr: P, inst: settings.value.inst, rhythm: null, loop: false }); sip.onEnd = () => { sipping.value = false; }; sipping.value = true; await sip.play(0); }
+async function taste(p: PieceRec, hush?: () => void) { const s = scoreOf(p); if (!s) return; hush?.(); hushAll(); const P = linesOf(p, s), f = P[0] || { from: 0, to: 0 }; sip.set({ perf: perform(s, { mode: 'range', from: f.from + 1, to: Math.min(f.to, f.from + 3) + 1 }), bpm: p.bpm || s.bpm, phr: P, inst: settings.value.inst, rhythm: null, loop: false }); sip.onEnd = () => { sipping.value = false; }; sipping.value = true; await sip.play(0); }
 
 /* ---------- the parts ---------- */
 type Part = { id: string; /** something else that sounds and has to be quiet while the player listens to a choice */ hush?: () => void };
@@ -79,7 +83,7 @@ const sounds = (r: Iqa) => playing.value === r.id || duet.value === r.id;
 async function hear(r: Iqa, q: number, hush?: () => void, p?: PieceRec) {
   hush?.(); const s = p && along.value ? scoreOf(p) : null, set = { rhythm: r, bpm: q, kit: kitFor(r), dress: settings.value.dress }; if (!s) { sip.stop(); sipping.value = false; duet.value = null; await playRhythm(r, fromQuarterBpm(r, q)); return; }
   stopRhythm(); if (duet.value) { duet.value = r.id; sip.set(set); return; } sip.stop(); sipping.value = false; const full = barTicksOf(s.meter) - 1, a = Math.max(0, s.measures.findIndex((m) => m.ticks >= full && m.notes.some((n) => n.kind === 'n'))), left = Math.min(4, s.measures.length - a), n = left > 1 ? left - (left % 2) : 1;
-  sip.set({ ...set, perf: perform(s, { mode: 'range', from: a + 1, to: a + n }), phr: phrases(s), inst: settings.value.inst, loop: true }); sip.onEnd = null; duet.value = r.id; await sip.play(0);
+  sip.set({ ...set, perf: perform(s, { mode: 'range', from: a + 1, to: a + n }), phr: linesOf(p!, s), ends: endsOf(p), inst: settings.value.inst, loop: true }); sip.onEnd = null; duet.value = r.id; await sip.play(0);
 }
 const tick = (r: Iqa, q: number, hush?: () => void, p?: PieceRec) => { const on = sounds(r); return <Tap n={on ? 'stop' : 'play'} fill label={(on ? 'أوقف ' : 'اسمع ') + r.ar} onClick={(e) => { e.stopPropagation(); if (on) hushAll(); else hear(r, q, hush, p); }} />; };
 const face = (r: Iqa, before = '') => <span class="ryt"><span>{before}<bdi dir="ltr">{r.meter.join('/')}</bdi>{r.src === 'draft' ? '، صيغة تعليمية' : ''}</span><Strip r={r} /></span>;
@@ -107,11 +111,13 @@ export const pickRhythm = (id: string, hush?: () => void) => openSheet('الإي
 /** The whole library: what suits the piece first, then everything, by name, by region and by meter. */
 function Choose({ id, hush }: Part) {
   const p = pieceById(id)!, s = scoreOf(p)!, now = practiceOf(p), q = p.bpm || s.bpm, S = suitsOf(p), [find, setFind] = useState(''), [reg, setReg] = useState<Region | ''>(''), [met, setMet] = useState(''), all = [...rhythms.value, ...LIBRARY];
+  const asks = asksOf(p).filter((d) => d.kind !== 'tempo').length, cuts = endsOf(p), way = useMemo(() => { const f = perform(s), m = melosIn(f, cuts), d = settings.value.dress; return m && d && meets(now.rhythm, s.meter).ok ? courseOf(now.rhythm, f, m, d) : null; }, [s, now.rhythm.id, cuts?.join(), settings.value.dress]);
   const here = baseId(now.rhythm.id), put = async (r: Iqa) => { await editPiece(id, { rhythm: r.id }); if (!now.drums) await editPractice(id, { mode: now.mode === 'metro' ? 'both' : 'rhythm' }); if ((playing.value || duet.value) && !sounds(r)) hear(r, q, hush, p); };
   const line = (r: Iqa, why?: string) => { const on = now.rhythm.id === r.id || here === r.id; return <Row cls={on ? 'now' : ''} act={tick(r, q, hush, p)} title={r.ar} sub={<>{face(r)}{why && <span class="sub">{why}</span>}</>} onClick={() => put(r)} end={on ? <Icon n="check" s={22} /> : undefined} />; };
   const meters = [...new Set(all.map((r) => r.meter.join('/')))].sort((a, b) => { const [x, y] = [a, b].map((v) => v.split('/').map(Number)); return x[0] * (8 / x[1]) - y[0] * (8 / y[1]); }), list = findRhythms(all, find).filter((r) => find || ((!reg || r.region === reg) && (!met || r.meter.join('/') === met)));
   return <div class="stack"><Find value={find} onInput={setFind} label="ابحث: مقسوم، سماعي، دبكة، 10/8" />
-    {!find && <div class="stack"><div><h3 class="big">يناسب هذه المقطوعة</h3><p class="small dimt">{S.basis}</p></div><Over piece={s} r={now.rhythm} /><FeelSeg p={p} /><Toggle on={along.value} label="اسمعها مع لحن المقطوعة" sub="أول مازوراتها، ومعها الإيقاع الذي تشغّله" onChange={(v) => { hushAll(); along.value = v; }} /><div>{S.few.map((f) => line(f.rhythm, f.reasons.join('، ')))}</div>{now.chosen && <Btn kind="quiet" icon="refresh" onClick={() => { hushAll(); editPiece(id, { rhythm: '' }); }}>ارجع إلى المقترح: {S.few[0].rhythm.ar}</Btn>}</div>}
+    {!find && <div class="stack">{asks > 0 && <div class="stack" style={{ gap: '8px' }}><Note kind="warn">{unsureAr(asks)} في قراءة النوتة. راجعها أولاً، فالمقترح مبني على نغماتها.</Note><Btn small icon="edit" onClick={() => openAsk(id)}>راجعها الآن</Btn></div>}<div><h3 class="big">المقترح لها: {S.few[0].rhythm.ar}</h3><p class="small dimt">{S.basis}</p>{unsaid(p) && Math.abs(q - S.bpm) > 1 && <Btn small icon="metro" onClick={() => editPiece(id, { bpm: S.bpm })}>اجعل سرعتها {S.bpm}</Btn>}</div>{S.read.length > 0 && <ul class="dots small" aria-label="ما سُمع في لحنها">{S.read.map((x) => <li>{x}</li>)}</ul>}<FeelSeg p={p} /><Toggle on={along.value} label="اسمعها مع لحن المقطوعة" sub="أول مازوراتها، ومعها الإيقاع الذي تشغّله" onChange={(v) => { hushAll(); along.value = v; }} /><div class="few">{S.few.map((f) => line(f.rhythm, f.reasons.join('، ')))}</div>{now.chosen && <Btn kind="quiet" icon="refresh" onClick={() => { hushAll(); editPiece(id, { rhythm: '' }); }}>ارجع إلى المقترح: {S.few[0].rhythm.ar}</Btn>}
+      {way && <div><h3 class="big">كيف يرافقها {now.rhythm.ar}</h3><CourseView c={way} /></div>}<details class="fold"><summary>لحنها فوق ضربات {now.rhythm.ar}</summary><Over piece={s} r={now.rhythm} /></details></div>}
     <div><h3 class="big">{find ? 'نتيجة البحث' : 'كل الإيقاعات'}</h3>{!find && <div class="stack" style={{ gap: '8px', margin: '6px 0 4px' }}><Seg wrap label="المنطقة" value={reg as any} options={[{ id: '', ar: 'الكل' }, ...REGIONS.filter((r) => r.id !== 'mine' || rhythms.value.length).map((r) => ({ id: r.id, ar: r.ar }))]} onChange={(v: any) => setReg(v)} /><label class="field"><span>الميزان</span><select aria-label="الميزان" value={met} onChange={(e) => setMet(e.currentTarget.value)}><option value="">كل الموازين</option>{meters.map((m) => <option value={m}>{m}</option>)}</select></label></div>}
       {list.length ? list.map((r) => line(r)) : <Empty title="لا إيقاع بهذا الاسم" act={<Btn onClick={() => { closeSheet(); go('makerhythm/new'); }}>أنشئ إيقاعاً</Btn>}>جرّب اسماً آخر، أو اصنعه بنفسك.</Empty>}</div>
     <div class="stickb"><Btn kind="main" wide onClick={closeSheet}>استعمل {now.rhythm.ar}</Btn></div></div>;

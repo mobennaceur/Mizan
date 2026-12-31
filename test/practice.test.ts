@@ -6,7 +6,7 @@ import { barHolding, parse, performance } from '../engine/score.ts';
 import { LIBRARY, baseId, cycleTicks, findRhythms, fromQuarterBpm, hitsOf, meets, meterAt, rhythmById, stretch, toQuarterBpm, widthsOf } from '../engine/iqa.ts';
 import { LEAD, OUDS, renderPluck } from '../engine/oud.ts';
 import { type Manner, bendAt, courseOf, playerOf, renderVoice } from '../engine/voice.ts';
-import { phrases } from '../engine/phrases.ts';
+import { barLines as phrases } from '../engine/sayr.ts';
 import { renderClick } from '../engine/percussion.ts';
 import { JOBS, mixdown } from '../app/jobs.ts';
 import { readWav } from '../engine/metronome.ts';
