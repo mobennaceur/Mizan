@@ -7,7 +7,7 @@ import { Btn, Empty, Find, Head, Icon, Note, Row, Sec, Seg, Slider, Speed, Stepp
 import { Over, Strip } from '../ui/views.tsx';
 import { Shapes } from '../ui/beats.tsx';
 import { type Mode, type PieceRec, type Ramp, type Who, editPiece, editPractice, pieceById, rhythms, scoreOf, setCur, setSettings, settings } from '../store.ts';
-import { factsOf, linesOf } from '../look.ts';
+import { endsOf, factsOf, linesOf } from '../look.ts';
 import { unlock } from '../audio/core.ts';
 import { openKeys, pianoState } from '../audio/piano.ts';
 import { KEYS } from '../../engine/piano.ts';
@@ -21,7 +21,7 @@ import { DressSeg } from '../ui/band.tsx';
 import { OUDS, type OudId } from '../../engine/oud.ts';
 import { oudNow, own } from '../own.ts';
 import type { Manner } from '../../engine/voice.ts';
-import { type Phrase, phrases } from '../../engine/phrases.ts';
+import type { Phrase } from '../../engine/sayr.ts';
 import { type Meter, type Piece, barTicksOf, performance as perform } from '../../engine/score.ts';
 import { type ClickId, shapeOf } from '../../engine/pulse.ts';
 
@@ -65,7 +65,7 @@ export const rampAr = (r: Ramp) => (r.to >= r.from ? 'ترتفع من ' : 'تن�
 /* ---------- a taste of the instrument: the first phrase of this very piece ---------- */
 const sip = new Transport({ perf: null, bpm: 90, rhythm: null, click: false, countIn: false, loop: false, oud: 1 }), sipping = signal(false), /** the rhythm that sounds together with the first bars of the piece, and whether the chooser plays them so */ duet = signal<string | null>(null), along = signal(true);
 export const hushAll = () => { stopRhythm(); sip.stop(); sipping.value = false; duet.value = null; };
-async function taste(p: PieceRec, hush?: () => void) { const s = scoreOf(p); if (!s) return; hush?.(); hushAll(); const P = phrases(s), f = P[0] || { from: 0, to: 0 }; sip.set({ perf: perform(s, { mode: 'range', from: f.from + 1, to: Math.min(f.to, f.from + 3) + 1 }), bpm: p.bpm || s.bpm, phr: P, inst: settings.value.inst, rhythm: null, loop: false }); sip.onEnd = () => { sipping.value = false; }; sipping.value = true; await sip.play(0); }
+async function taste(p: PieceRec, hush?: () => void) { const s = scoreOf(p); if (!s) return; hush?.(); hushAll(); const P = linesOf(p, s), f = P[0] || { from: 0, to: 0 }; sip.set({ perf: perform(s, { mode: 'range', from: f.from + 1, to: Math.min(f.to, f.from + 3) + 1 }), bpm: p.bpm || s.bpm, phr: P, inst: settings.value.inst, rhythm: null, loop: false }); sip.onEnd = () => { sipping.value = false; }; sipping.value = true; await sip.play(0); }
 
 /* ---------- the parts ---------- */
 type Part = { id: string; /** something else that sounds and has to be quiet while the player listens to a choice */ hush?: () => void };
@@ -79,7 +79,7 @@ const sounds = (r: Iqa) => playing.value === r.id || duet.value === r.id;
 async function hear(r: Iqa, q: number, hush?: () => void, p?: PieceRec) {
   hush?.(); const s = p && along.value ? scoreOf(p) : null, set = { rhythm: r, bpm: q, kit: kitFor(r), dress: settings.value.dress }; if (!s) { sip.stop(); sipping.value = false; duet.value = null; await playRhythm(r, fromQuarterBpm(r, q)); return; }
   stopRhythm(); if (duet.value) { duet.value = r.id; sip.set(set); return; } sip.stop(); sipping.value = false; const full = barTicksOf(s.meter) - 1, a = Math.max(0, s.measures.findIndex((m) => m.ticks >= full && m.notes.some((n) => n.kind === 'n'))), left = Math.min(4, s.measures.length - a), n = left > 1 ? left - (left % 2) : 1;
-  sip.set({ ...set, perf: perform(s, { mode: 'range', from: a + 1, to: a + n }), phr: phrases(s), inst: settings.value.inst, loop: true }); sip.onEnd = null; duet.value = r.id; await sip.play(0);
+  sip.set({ ...set, perf: perform(s, { mode: 'range', from: a + 1, to: a + n }), phr: linesOf(p!, s), ends: endsOf(p), inst: settings.value.inst, loop: true }); sip.onEnd = null; duet.value = r.id; await sip.play(0);
 }
 const tick = (r: Iqa, q: number, hush?: () => void, p?: PieceRec) => { const on = sounds(r); return <Tap n={on ? 'stop' : 'play'} fill label={(on ? 'أوقف ' : 'اسمع ') + r.ar} onClick={(e) => { e.stopPropagation(); if (on) hushAll(); else hear(r, q, hush, p); }} />; };
 const face = (r: Iqa, before = '') => <span class="ryt"><span>{before}<bdi dir="ltr">{r.meter.join('/')}</bdi>{r.src === 'draft' ? '، صيغة تعليمية' : ''}</span><Strip r={r} /></span>;

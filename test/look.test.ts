@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { groupsOf, look, lookKey, newer, paceOf, signsIn, startTempo } from '../engine/look.ts';
-import { phrases } from '../engine/phrases.ts';
+import { barLines as phrases } from '../engine/sayr.ts';
 import { TUNINGS, coursesOf } from '../engine/tuner.ts';
 import { parse, performance, toText } from '../engine/score.ts';
 import { randomPiece, simulate } from './simulate.ts';
@@ -43,12 +43,12 @@ test('a second reading of a sheet is compared bar by bar and sign by sign', () =
 });
 test('phrases are found from rests, long notes, repeats and the form, and each one is judged by itself', async () => {
   const of = (t: string) => phrases(parse(t).piece).map((x) => (x.from + 1) + '-' + (x.to + 1)).join(' '), txt = (f: string) => readFileSync(new URL('./e2e/fixtures/' + f, import.meta.url), 'utf8');
-  assert.equal(of(txt('bayati.txt')), '1-4 5-8'); assert.equal(of(txt('walk.txt')), '1-4 5-8 9-12');
+  assert.equal(of(txt('bayati.txt')), '1-2 3-4 5-6 7-8'); assert.equal(of(txt('walk.txt')), '1-2 3-4 5-6 7-8 9-10 11-12'); // two bars of four: where the line first comes to rest
   const run = 'D4:8 E4:8 F4:8 G4:8', end = 'A4:2'; // eight notes that run on, then a long one
   assert.equal(of('meter: 2/4\n| ' + [run, run, run, end, run, run, run, end, run, end, run, end].join(' | ') + ' |'), '1-4 5-8 9-10 11-12');
   assert.equal(of('meter: 2/4\n| G4:8 | ' + [run, run, run, end, run, run, run, end].join(' | ') + ' |'), '1-5 6-9', 'an upbeat belongs to the first phrase');
   const s = 'D4:8 E4:8 F4:8 G4:8 A4:4 G4:8 F4:8 E4:4', c = 'D4:8 E4:8 F4:8 E4:8 D4:4. r:8 r:4'; assert.equal(of('meter: 10/8\n| ' + [s, c, s, c, s, c].join(' | ') + ' |'), '1-2 3-4 5-6', 'long bars make short phrases');
   assert.equal(of('meter: 4/4\n| D4:1 | E4:1 |'), '1-2'); assert.equal(of(''), '');
-  const p = parse(txt('walk.txt')).piece, clean = await takeOf(p, { seed: 9, jitter: 0.006, detune: 3 }, 'c', 1), E = performance(p).events, hit = E.filter((e) => e.mi >= 4 && e.mi <= 7).slice(0, 3).map((e) => e.i), n = clean.n.map((r, i) => (hit.includes(i) ? ([r[0], 4, 4, null, null, null, null, null, 1, null] as any) : r)), P = phrasesOf({ ...clean, n }, p);
+  const p = parse(txt('walk.txt')).piece, clean = await takeOf(p, { seed: 9, jitter: 0.006, detune: 3 }, 'c', 1), E = performance(p).events, hit = E.filter((e) => e.mi >= 4 && e.mi <= 7).slice(0, 3).map((e) => e.i), n = clean.n.map((r, i) => (hit.includes(i) ? ([r[0], 4, 4, null, null, null, null, null, 1, null] as any) : r)), P = phrasesOf({ ...clean, n }, p, [{ from: 0, to: 3 }, { from: 4, to: 7 }, { from: 8, to: 11 }]);
   assert.equal(P.length, 3); assert.ok(P[0].score >= 95 && P[2].score >= 95, JSON.stringify(P)); assert.ok(P[1].score < 90); assert.equal(P[1].miss, 3); assert.match(P[1].why, /3 نغمات لم تُسمع/); assert.equal(P[0].why, '');
 });

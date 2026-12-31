@@ -3,7 +3,7 @@
    too long for a plucked string is kept alive with quick strokes. Nothing is moved in time: every written note starts exactly where it is written. */
 import { LEAD, type PluckOpt, type Touch, renderPluck } from './oud.ts';
 import { type PerfEvent, type Performance, TPQ, dotted } from './score.ts';
-import type { Phrase } from './phrases.ts';
+import type { Phrase } from './sayr.ts';
 
 /** 0 only what is written, 1 with the expression of the oud, 2 with ornaments the sheet does not have. */
 export type Manner = 0 | 1 | 2;

@@ -6,15 +6,15 @@
    Everything is worked out from the cycle alone, so the live sound, the prepared track and the tests are the same. Pure. */
 import type { InstId } from './percussion.ts';
 
-/** What a stroke is there for. main: it belongs to the rhythm. fill: it leads into the next phrase. light: it fills a gap. roll: the second half of a quick pair. grace: it leans on the stroke after it. */
-export type Role = 'main' | 'fill' | 'light' | 'roll' | 'grace';
+/** What a stroke is there for. main: it belongs to the rhythm. fill: it leads into the next phrase. light: it fills a gap. roll: the second half of a quick pair. grace: it leans on the stroke after it. trem: one of a roll on a long tone. */
+export type Role = 'main' | 'fill' | 'light' | 'roll' | 'grace' | 'trem';
 /** One stroke. o: ticks from the beginning of the cycle. dt: seconds by which the hand is early or late. way: which recording, a strong one below 16 and a soft one from there on. main: it belongs to the written cycle.
     p: its place on the parts of the cycle, before any lilt. cut: so many ticks later it is stopped, by the next stroke on the same skin or by the hand; rel: how quickly, in seconds. */
 export interface Blow { o: number; dt: number; inst: InstId; s: string; v: number; way: number; rate: number; main: boolean; role?: Role; p?: number; cut?: number; rel?: number }
 
 /** The least time in seconds from a stroke to its neighbours on the same instrument. Two hands on a goblet drum follow each other in a twentieth of a second when they have to; light strokes that should be heard as strokes need twice that,
     jingles and big skins more. */
-export const ROOM = { main: 0.056, fill: 0.078, roll: 0.05, grace: 0.03 };
+export const ROOM = { main: 0.056, fill: 0.078, roll: 0.05, grace: 0.03, trem: 0.042 };
 const LIGHT: Partial<Record<InstId, number>> = { darbuka: 0.09, riqq: 0.112, tar: 0.112, daff: 0.14, bendir: 0.13, dohola: 0.15, tabl: 0.112, sagat: 0.13, krakeb: 0.105, claps: 0.16, shaker: 0.105, naqqarat: 0.115, guellal: 0.1, taarija: 0.115 };
 /** Who plays beside the first drum has less to say. When the strokes of the rhythm come closer than this he doubles only the weightier ones, and it is the first drum alone that runs. */
 const BESIDE_MAIN = 0.118;
@@ -34,7 +34,7 @@ export interface Setting { /** ticks of the cycle */ C: number; /** seconds of a
 function clear(a: Blow, k: Blow, d: number, lead: boolean): boolean {
   const light = LIGHT[a.inst] ?? 0.11, role = a.role!, other = k.role!;
   if (role === 'grace') return d >= (k.o > a.o && k.o - a.o < 12 && other !== 'light' ? ROOM.grace * 0.8 : 0.09);
-  if (role === 'roll' || other === 'roll') return d >= ROOM.roll; if (role === 'main') return d >= (lead ? ROOM.main : BESIDE_MAIN); if (role === 'fill') return d >= ROOM.fill; return d >= light;
+  if (role === 'trem' || other === 'trem') return d >= ROOM.trem; if (role === 'roll' || other === 'roll') return d >= ROOM.roll; if (role === 'main') return d >= (lead ? ROOM.main : BESIDE_MAIN); if (role === 'fill') return d >= ROOM.fill; return d >= light;
 }
 /** The strokes that stay at this speed, each with its end and with the small unevenness of a hand. */
 export function inTime(all: Blow[], at: Setting): Blow[] {
@@ -42,14 +42,14 @@ export function inTime(all: Blow[], at: Setting): Blow[] {
   const far = (a: Blow, b: Blow) => { const x = Math.abs((a.p ?? a.o) - (b.p ?? b.o)); return (round ? Math.min(x, C - x) : x) * spt + (a.role === 'grace' || b.role === 'grace' ? Math.abs(a.o - (a.p ?? a.o)) * spt : 0); };
   for (const [inst, L] of by) {
     // a stroke that only fills waits for all that is weightier around it, played or not: so a faster cycle is always a part of the slower one
-    const first = inst === lead, kept: Blow[] = [], before: Blow[] = []; for (const b of L.map((x) => ({ x, r: rank(x, beat, slot) })).sort((p, q) => q.r - p.r || p.x.o - q.x.o).map((q) => q.x)) { if ((b.role === 'main' ? kept : before).every((k) => clear(b, k, far(b, k), first))) kept.push(b); if (b.role !== 'roll' && b.role !== 'grace') before.push(b); }
+    const first = inst === lead, kept: Blow[] = [], before: Blow[] = []; for (const b of L.map((x) => ({ x, r: rank(x, beat, slot) })).sort((p, q) => q.r - p.r || p.x.o - q.x.o).map((q) => q.x)) { if ((b.role === 'main' ? kept : before).every((k) => clear(b, k, far(b, k), first))) kept.push(b); if (b.role !== 'roll' && b.role !== 'grace' && b.role !== 'trem') before.push(b); }
     // too many for the ear: the finest places are emptied, all of one kind at once, so that what stays is even
     const most = Math.max(2, (first ? MOST.lead : MOST.beside)[Math.max(0, Math.min(3, v - 1))] * C * spt), loose = (b: Blow) => b.role === 'light' || b.role === 'roll'; let n = 0, w = 4; for (; w >= 0; w--) { n += L.filter((b) => loose(b) && weightOf(b.p ?? b.o, beat, slot) === w).length; if (n > most) break; }
     if (w >= 0) for (let i = kept.length - 1; i >= 0; i--) if (loose(kept[i]) && weightOf(kept[i].p ?? kept[i].o, beat, slot) <= w) kept.splice(i, 1);
     out.push(...kept);
   }
   // two instruments that strike a few hundredths apart are heard as one that stumbles: the lighter one gives way
-  const T = all.slice().sort((x, y) => (x.p ?? x.o) - (y.p ?? y.o)), gone = new Set<Blow>(), W = new Map(all.map((b) => [b, rank(b, beat, slot) + (b.inst === lead ? 40 : 0)])); for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) { const x = T[i], y = T[j], d = (y.p ?? y.o) - (x.p ?? x.o); if (d * spt >= 0.055) break; if (x.inst === y.inst || d < 0.5 || x.role === 'grace' || y.role === 'grace') continue; const w = W.get(x)! < W.get(y)! ? x : y; if (w.role !== 'main') gone.add(w); }
+  const T = all.slice().sort((x, y) => (x.p ?? x.o) - (y.p ?? y.o)), gone = new Set<Blow>(), W = new Map(all.map((b) => [b, rank(b, beat, slot) + (b.inst === lead ? 40 : 0)])); for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) { const x = T[i], y = T[j], d = (y.p ?? y.o) - (x.p ?? x.o); if (d * spt >= 0.055) break; if (x.inst === y.inst || d < 0.5 || x.role === 'grace' || y.role === 'grace' || x.role === 'trem' || y.role === 'trem') continue; const w = W.get(x)! < W.get(y)! ? x : y; if (w.role !== 'main') gone.add(w); }
   const L = out.filter((b) => !gone.has(b)).sort((a, b) => a.o - b.o || (a.s === 'D' ? -1 : 1)); ends(L, at); return L;
 }
 /** When each stroke is over. The next one on the same instrument stops it; a deep one also gives way to the next stroke of the rhythm, for its ring would cover it. */

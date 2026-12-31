@@ -6,8 +6,7 @@ import { climbNow } from './level.ts';
 import { paceOf } from '../engine/levels.ts';
 import { type Look, look, lookKey, startTempo } from '../engine/look.ts';
 import { AR_ACC, AR_STEP, type Piece, parse } from '../engine/score.ts';
-import { type Phrase, phrases } from '../engine/phrases.ts';
-import { barLines } from '../engine/sayr.ts';
+import { type Phrase, barLines } from '../engine/sayr.ts';
 import type { TakeRec } from '../engine/progress.ts';
 import { maqamInfo } from '../engine/maqam.ts';
 import { spell } from '../engine/verdict.ts';
@@ -16,10 +15,12 @@ export function lookOf(p: PieceRec | null | undefined): Look | null {
   if (!p) return null; const key = lookKey(p.text, settings.value.tuning), c = p.look?.of === key ? p.look : made.get(p.id); if (c?.of === key) return c; const s = scoreOf(p); if (!s || !s.measures.length) return null;
   try { const l = look(s, { courses: courses.value, a4: settings.value.a4, key }); made.set(p.id, l); setTimeout(() => { const now = pieceById(p.id); if (now && now.text === p.text && now.look?.of !== key) savePiece({ ...now, look: l }).catch(() => {}); }, 400); return l; } catch (e) { console.warn('look', e); return null; }
 }
+/** The ends of the phrases as the player set them, or null. */
+export const endsOf = (p: Pick<PieceRec, 'text' | 'cuts'> | null | undefined): number[] | null => (p?.cuts?.of === p?.text.length ? p?.cuts?.e ?? null : null);
 const divided = new Map<string, { text: string; e: string; P: Phrase[] }>();
 /** The phrases of a piece, one division for the whole app: the page of the maqam shows it, the report, the practice loops and the trainer go by it, and where the player set the ends himself they stand everywhere. */
 export function linesOf(p: Pick<PieceRec, 'id' | 'text' | 'cuts'>, s: Piece | null): Phrase[] {
-  if (!s) return []; const own = p.cuts?.of === p.text.length ? p.cuts.e : null, e = JSON.stringify(own), c = divided.get(p.id); if (c && c.text === p.text && c.e === e) return c.P; const L = barLines(s, own), P = L.length ? L : phrases(s); if (divided.size > 40) divided.clear(); divided.set(p.id, { text: p.text, e, P }); return P;
+  if (!s) return []; const own = endsOf(p), e = JSON.stringify(own), c = divided.get(p.id); if (c && c.text === p.text && c.e === e) return c.P; const P = barLines(s, own); if (divided.size > 40) divided.clear(); divided.set(p.id, { text: p.text, e, P }); return P;
 }
 /** The same for an evaluated take, which keeps the text it was measured against. */
 export function linesOfTake(t: Pick<TakeRec, 'id' | 'pid' | 'text'>): Phrase[] { const p = pieceById(t.pid); return p && p.text === t.text ? linesOf(p, scoreOf(p)) : linesOf({ id: 'take ' + t.id, text: t.text }, parse(t.text, true).piece); }

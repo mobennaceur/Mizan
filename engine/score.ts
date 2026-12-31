@@ -45,7 +45,7 @@ export interface PerfEvent {
 }
 export interface Performance {
   events: PerfEvent[]; bars: number; totalTicks: number; order: number[]; pass: number[]; /** beside the number of a bar while it plays: that it is a repeat, or a return, and where that goes back to */ says: string[];
-  segs: [number, number][]; /** where each bar starts, in playing order */ barTicks: number[]; meters: Meter[]; /** fermatas: at the end of the note or the rest the music, and all that goes with it, waits */ holds: { at: number; wait: number }[]; /** where the sheet changes the tempo */ pace?: Pace[];
+  segs: [number, number][]; /** where each bar starts, in playing order */ barTicks: number[]; meters: Meter[]; /** fermatas: at the end of the note or the rest the music, and all that goes with it, waits */ holds: { at: number; wait: number }[]; /** where the sheet changes the tempo */ pace?: Pace[]; /** the piece that is played. It is not copied with the rest: whoever takes the performance elsewhere takes the text of the piece with it */ of?: Piece;
 }
 /** How long the music has waited before a tick, on fermatas and where it slows down, in ticks. Added to it, a tick tells the time that has passed. */
 export const waited = (p: Pick<Performance, 'holds' | 'pace'>, k: number): number => { let s = drift(p.pace, k); for (const h of p.holds) if (h.at <= k) s += h.wait; return s; };
@@ -363,7 +363,7 @@ export function toText(p: Partial<Piece> & { measures: Measure[] }): string {
     });
     m.annot.forEach((a) => t.push('{' + a.replace(/[{}]/g, '') + '}'));
     const next = p.measures[mi + 1];
-    const end = m.re ? (next && next.rs ? ':|:' : ':|') : m.fin ? '|.' : m.dbl ? '||' : next && next.rs ? '|:' : '|';
+    const end = m.re ? (next && next.rs ? ':|:' : ':|') : m.fin || m.dbl ? (m.fin ? '|.' : '||') + /* a part closes with a double line and the next one opens with a repeat: both are kept */ (next && next.rs ? ' |:' : '') : next && next.rs ? '|:' : '|';
     line.push((mi === 0 ? (m.rs ? '|: ' : '| ') : '') + t.join(' ') + ' ' + end);
     if ((mi + 1) % 4 === 0) { L.push(line.join(' ')); line.length = 0; }
   });
@@ -448,7 +448,7 @@ export function performance(piece: Piece, opt: PlanOpt = {}): Performance {
     tick += m.ticks || barTicksOf(m.meter);
   });
   evs.forEach((e: any) => { delete e.tieNext; }); const PC = opt.strict ? null : pacesOf(piece.measures, piece.bpm), pace = PC ? pl.order.map((mi, i): Pace => ({ from: barTicks[i], to: barTicks[i + 1] ?? tick, a: PC[mi][0], b: PC[mi][1] })).filter((q) => q.to > q.from && (q.a !== 1 || q.b !== 1)) : [];
-  return { ...(pace.length ? { pace } : {}), events: evs, bars: pl.order.length, totalTicks: tick, order: pl.order, pass: pl.pass, says: pl.says, segs: pl.segs, barTicks, meters, holds };
+  const out: Performance = { ...(pace.length ? { pace } : {}), events: evs, bars: pl.order.length, totalTicks: tick, order: pl.order, pass: pl.pass, says: pl.says, segs: pl.segs, barTicks, meters, holds }; Object.defineProperty(out, 'of', { value: piece, enumerable: false }); return out;
 }
 
 /** How long a note with a dot over it sounds, in seconds: a plucked string has faded so far after half its value that the dot would not be heard, so it is stopped well before. */

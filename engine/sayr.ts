@@ -7,6 +7,8 @@ import { maqamInfo, opensAr, opensOf } from './maqam.ts';
 import type { Piece } from './score.ts';
 import { type Verdict, clock, nearest, told, tonesOfPiece, zoneOf } from './verdict.ts';
 
+/** A phrase as a run of bars. */
+export interface Phrase { from: number; to: number }
 export type Close = 'home' | 'high' | 'mid' | 'other';
 export interface Spot { /** the note */ i: number; /** cents above the resting note, octaves kept */ c: number; ar: string }
 export interface Line {
@@ -60,9 +62,11 @@ const nTimes = (n: number) => (n === 1 ? 'جملة واحدة' : n === 2 ? 'جم
 function own(T: Tone[], ends: number[]): [number, number][] {
   const n = T.length, E = [...new Set(ends.map((t) => { let b = 0; for (let i = 0; i < n; i++) if (Math.abs(T[i].t + T[i].d - t) < Math.abs(T[b].t + T[b].d - t)) b = i; return b; }))].filter((i) => i < n - 1).sort((a, b) => a - b); return [...E, n - 1].map((e, i) => [i ? E[i - 1] + 1 : 0, e]);
 }
+/** The phrases of a written piece as first and last note of each, in the order of the paper: the player's own division where he made one, else the one that agrees best with the closings. */
+export const spansOf = (T: Tone[], ends?: number[] | null): [number, number][] => (T.length < 6 ? (T.length ? [[0, T.length - 1]] : []) : ends ? own(T, ends) : divide(T, true));
 /** The phrases of a written piece as runs of bars, for the pages that work bar by bar. The same division as on the page of the maqam, and the player's own where he made one. A phrase that sets in before the bar line keeps the bar it sets in. */
-export function barLines(p: Piece, ends?: number[] | null): { from: number; to: number }[] {
-  const T = tonesOfPiece(p, 'once'); return T.length < 6 ? [] : (ends ? own(T, ends) : divide(T, true)).map(([a, b]) => ({ from: T[a].at!.mi, to: T[b].at!.mi }));
+export function barLines(p: Piece, ends?: number[] | null): Phrase[] {
+  const T = tonesOfPiece(p, 'once'); return T.length ? spansOf(T, ends).map(([a, b]) => ({ from: T[a].at!.mi, to: T[b].at!.mi })) : p.measures.length ? [{ from: 0, to: p.measures.length - 1 }] : [];
 }
 export function sayrOf(T: Tone[], v: Verdict, o: { ends?: number[] | null; leg?: (i: number) => number } = {}): Sayr | null {
   const n = T.length, ends = o.ends, legAt = o.leg || ((i: number) => v.path.findIndex((g) => i >= g.a && i <= g.b)); if (n < 6) return null; const m = maqamInfo(v.id), tol = v.written ? 26 : 45, at = (i: number) => (T[i].at ? 'المازورة ' + (T[i].at!.mi + 1) : clock(T[i].t)), R = restOf(T); let D = divide(T, v.written); const I = T.map((x, i) => (i + 1 < n ? T[i + 1].t - x.t : x.d + x.rest));
