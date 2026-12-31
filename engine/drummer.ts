@@ -6,7 +6,7 @@ import { type InstId, instById, renderStroke, soft, takesOf } from './percussion
 import { type Iqa, type RenderOpt, baseId, cycleTicks, hitsOf, kitOf, partOf, slotTick, toQuarterBpm, widthOf } from './iqa.ts';
 import { type Blow, type Role, carried, ease, inTime, lay, lean } from './arrange.ts';
 import { type Hand, type Plan, handOf, plansOf } from './company.ts';
-import type { Melos } from './melos.ts';
+import type { Melos, Role as PhraseRole } from './melos.ts';
 import { BACK, type Frame, type Hit, type Part, TABLA, TURNS, type Var, chatter, frame, gourd, great, hands, jingles, metal, strong, under, varOf } from './takht.ts';
 
 /** 0: the written strokes and nothing else. 1: as it is played, from a bare variation to a full one. 2: richly, for whoever knows the rhythm already. 11 to 14: one of the four variations, and it stays. */
@@ -137,9 +137,14 @@ export function placesFor(r: Iqa, perf: Performance, phr: { from: number }[], st
   for (const p of out) { const o = last - (start + p.n * C); if (o < C - 1e-6) p.end = o >= -1e-6 ? Math.max(0, o) : -1; } return (n) => out[n] || placeOf(r, n);
 }
 
+const plans = (r: Iqa, perf: Performance, mel: Melos, start: number, dress?: Dress): Plan[] => { const C = cycleTicks(r); return plansOf(mel, { C, beat: r.beat === 72 ? 72 : r.beat === 24 ? (C % 48 ? 24 : 48) : 48, strokes: hitsOf(r).filter((h) => h.inst === r.lead && strong(h.s)).map((h) => h.o), start, total: perf.totalTicks, rich: dress === 2, fixed: fixed(dress) }); };
+/** The course of the accompaniment through a piece, for the eye: how strong it is from cycle to cycle, and in each phrase whether he closes it, plays the figure of the melody with it, or rolls on its long tone. */
+export interface Course { total: number; line: { t: number; f: number }[]; P: { t0: number; t1: number; bar: number; role: PhraseRole; opens: boolean; closes: boolean; joins: boolean; rolls: boolean }[] }
+export function courseOf(r: Iqa, perf: Performance, mel: Melos, dress?: Dress): Course { const C = cycleTicks(r), L = plans(r, perf, mel, 0, dress); return { total: perf.totalTicks, line: L.map((p, n) => ({ t: Math.min(perf.totalTicks, (n + 0.5) * C), f: p.force })), P: mel.phrases.map((f, k) => { const own = L.filter((p) => p.phrase === k); return { t0: f.t0, t1: f.next, bar: f.from, role: f.role, opens: f.opens, closes: own.some((p) => p.room.some((q) => q.rest)), joins: own.some((p) => p.join !== undefined), rolls: own.some((p) => !!p.roll) }; }) }; }
+
 /** Where the cycles stand that go with a melody: each with what the melody does in it. closes: the piece comes to its end, and is not played round again. */
 export function placesWith(r: Iqa, perf: Performance, mel: Melos, o: { start?: number; closes?: boolean; dress?: Dress } = {}): (n: number) => Place {
-  const C = cycleTicks(r), start = o.start || 0, L = plansOf(mel, { C, beat: r.beat === 72 ? 72 : r.beat === 24 ? (C % 48 ? 24 : 48) : 48, strokes: hitsOf(r).filter((h) => h.inst === r.lead && strong(h.s)).map((h) => h.o), start, total: perf.totalTicks, rich: o.dress === 2, fixed: fixed(o.dress) }), E = perf.events, last = o.closes && E.length ? E[E.length - 1].tick : Infinity;
+  const C = cycleTicks(r), start = o.start || 0, L = plans(r, perf, mel, start, o.dress), E = perf.events, last = o.closes && E.length ? E[E.length - 1].tick : Infinity;
   const out = L.map((plan, n): Place => { let a = n, b = n; while (a > 0 && L[a - 1].phrase === plan.phrase) a--; while (b + 1 < L.length && L[b + 1].phrase === plan.phrase) b++; const p: Place = { n, pos: n - a, len: b - a + 1, ph: plan.phrase, plan }, t = last - (start + n * C); if (t < C - 1e-6) p.end = t >= -1e-6 ? Math.max(0, t) : -1; return p; });
   return (n) => out[n] || placeOf(r, n);
 }

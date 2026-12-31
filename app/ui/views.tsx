@@ -1,9 +1,10 @@
 /* Drawn parts shared by the screens: rosette, rhythm wheel and strip, the engraved score, the original picture with marks, charts. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ROSETTE_LG, ROSETTE_SM, WORD, WORD_VB } from './brand.ts';
-import { cx, useBlobUrl, useFrame, useWidth } from './kit.tsx';
+import { count, cx, useBlobUrl, useFrame, useWidth } from './kit.tsx';
 import type { Page } from '../data/vault.ts';
 import { type Engraving, engrave } from '../../engine/engrave.ts';
+import type { Course } from '../../engine/drummer.ts';
 import { layOver } from '../../engine/suits.ts';
 import type { Performance, Piece } from '../../engine/score.ts';
 import { type Rail, groundOf, railAt, railOf, stopsOf } from '../../engine/rail.ts';
@@ -31,6 +32,20 @@ export const Strip = ({ r }: { r: Iqa }) => { const per = Math.max(1, Math.round
 export function Over({ piece, r }: { piece: Piece; r: Iqa }) {
   const o = useMemo(() => layOver(piece, r), [piece, r.id]); if (!o) return null;
   return <figure class="over"><div role="img" aria-label={'طول نغمات اللحن فوق ضربات ' + r.ar}>{o.weight.map((v, i) => <span class={cx(o.strokes[i] && 'on', i > 0 && i % o.per === 0 && 'gap')}><b style={{ height: Math.round(4 + 36 * v) + 'px' }} /><span class="strip"><i class={kindOfStroke(o.strokes[i])} /></span></span>)}</div><figcaption class="small dimt">الأعمدة طول نغمات اللحن في كل موضع، وتحتها ضربات {r.ar}.</figcaption></figure>;
+}
+const ROLE_AR: Record<Course['P'][number]['role'], string> = { open: 'افتتاح', theme: 'لحن', again: 'عودة', vary: 'عودة', climb: 'صعود', sink: 'نزول', answer: 'جواب', bridge: 'انتقال', peak: 'ذروة', close: 'ختام' };
+/** How the accompaniment goes through a piece, from left to right: the line rises with its force; under it the phrases, and what the drummer does in each. */
+export function CourseView({ c }: { c: Course }) {
+  const [ref, w] = useWidth(), H = 106, top = 22, base = 74, X = (t: number) => 4 + (t / Math.max(1, c.total)) * (w - 8), Y = (f: number) => base - f * (base - top - 4), L = [{ t: 0, f: c.line[0]?.f ?? 0 }, ...c.line, { t: c.total, f: c.line[c.line.length - 1]?.f ?? 0 }], d = L.map((p, i) => (i ? 'L' : 'M') + X(p.t).toFixed(1) + ' ' + Y(p.f).toFixed(1)).join('');
+  const n = (k: keyof Course['P'][number]) => c.P.filter((p) => p[k]).length, best = c.P.reduce((a, p, i) => { const f = (q: typeof p) => Math.max(...c.line.filter((x) => x.t >= q.t0 && x.t < q.t1).map((x) => x.f), 0); return f(p) > f(c.P[a]) + 0.01 ? i : a; }, 0), closes = n('closes'), joins = n('joins'), rolls = n('rolls');
+  // the opening, the height and the end are named first, the others where there is room
+  const spots = new Map<number, number>(); if (w > 0) for (const roles of [['peak'], ['open', 'close'], ['bridge', 'answer'], ['climb', 'sink'], ['again', 'vary']]) c.P.forEach((p, i) => { if (!roles.includes(p.role)) return; const wide = ROLE_AR[p.role].length * 7 + 8, m = Math.min(w - wide / 2, Math.max(wide / 2, (X(p.t0) + X(p.t1)) / 2)); if ([...spots].every(([k, x]) => Math.abs(x - m) >= (wide + ROLE_AR[c.P[k].role].length * 7 + 8) / 2)) spots.set(i, m); });
+  const words = 'يبدأ الإيقاع ' + ((c.line[0]?.f ?? 0) < 0.42 ? 'خفيفاً' : 'متوسطاً') + (c.P.length > 2 ? '، ويبلغ أقواه في المازورة ' + (c.P[best].bar + 1) : '') + '. ' + (closes ? 'يقفل ' + count(closes, 'جملة واحدة', 'جملتين', 'جمل', 'جملة') + ' من ' + c.P.length : 'لا قفلة فيه لأن اللحن لا يقف') + (joins ? '، ويضرب مع اللحن نفسه في آخر ' + count(joins, 'جملة', 'جملتين', 'جمل', 'جملة') : '') + (rolls ? '، ويرعش على النغمة الطويلة ' + count(rolls, 'مرة', 'مرتين', 'مرات', 'مرة') : '') + '.';
+  return <figure class="course"><div ref={ref} style={{ height: H + 'px' }}>{w > 0 && <svg width={w} height={H} viewBox={`0 0 ${w} ${H}`} role="img" aria-label={'مسار الإيقاع من أول المقطوعة إلى آخرها. ' + words}>
+    <path d={d + 'L' + X(c.total).toFixed(1) + ' ' + base + 'L' + X(0).toFixed(1) + ' ' + base + 'Z'} fill="var(--fill)" opacity=".2" /><path d={d} fill="none" stroke="var(--gold)" stroke-width="2.4" stroke-linejoin="round" />
+    {c.P.map((p, i) => { const a = X(p.t0), e = X(p.t1), m = spots.get(i); return <g>{(p.opens || w / c.P.length > 24) && <line x1={a} x2={a} y1={top - 2} y2={base + 5} stroke="var(--hair)" stroke-width={p.opens ? 1.4 : 0.7} />}{m !== undefined && <text x={m} y="13" text-anchor="middle">{ROLE_AR[p.role]}</text>}
+      {p.closes && <circle cx={Math.max(a + 3, e - 5)} cy={base + 13} r="3.4" fill="var(--gold)" />}{p.joins && <path d={`M${Math.max(a + 5, e - 3)} ${base + 21}v7m-3.5 -7v7`} stroke="var(--info)" stroke-width="1.8" fill="none" />}{p.rolls && <path d={`M${Math.max(a + 1, e - (p.joins ? 22 : 13))} ${base + 25}q2 -5 4 0t4 0t4 0`} stroke="var(--l3)" stroke-width="1.6" fill="none" />}</g>; })}<line x1={X(0)} x2={X(c.total)} y1={base} y2={base} stroke="var(--line2)" stroke-width="1" /></svg>}</div>
+    <figcaption class="small dimt">{words} النقطة قفلة، والخطان ضرب مع اللحن، والموجة رعشة.</figcaption></figure>;
 }
 const pol = (a: number, r: number) => [Math.sin(a) * r, -Math.cos(a) * r] as const;
 /** One cycle as a circle, as the old treatises drew the adwar: low strokes full, high strokes open, read clockwise from the top. */

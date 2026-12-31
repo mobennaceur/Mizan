@@ -22,7 +22,7 @@ export interface Phrase {
 }
 export interface Melos {
   notes: Note[]; phrases: Phrase[]; /** the phrase that stands highest */ peak: number; total: number; /** ticks of the beat it is counted in */ beat: number; /** for every beat: notes that begin in it, whether it is held or silent, tension */ beats: { n: number; held: number; still: number; tens: number }[];
-  /** the character that the notes themselves show, from calm and drawn out (-1) to short and driven (1) */ drive: number; /** notes in a beat, over the whole */ dens: number; verdict: Verdict | null;
+  /** the character that the notes themselves show, from song (-1) to dance (1), and what it goes by: how much of the time is long tones, the share of leaps, of phrases that come back, of notes that lean over the beat, of breath */ drive: number; air: { long: number; leap: number; turn: number; syn: number; breath: number }; /** notes in a beat, over the whole */ dens: number; verdict: Verdict | null;
 }
 
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x)), mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0), median = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1] ?? 0; }, mod = (x: number) => ((x % 1200) + 1200) % 1200;
@@ -37,7 +37,7 @@ export function melosIn(perf: Performance, ends?: number[] | null): Melos | null
 export interface MelosOpt { perf?: Performance; /** the player's own ends of phrases */ ends?: number[] | null; /** the verdict on the maqam, where it is known already */ verdict?: Verdict | null }
 export function melosOf(p: Piece, o: MelosOpt = {}): Melos {
   const perf = o.perf ?? performance(p), E = perf.events, n = E.length, total = perf.totalTicks, m0 = p.meter, comp = m0[1] >= 8 && m0[0] % 3 === 0 && m0[0] > 3 && m0[0] !== 9, beat = comp ? 72 : TPQ, v = o.verdict !== undefined ? o.verdict : judgePiece(p);
-  const out: Melos = { notes: [], phrases: [], peak: 0, total, beat, beats: [], drive: 0, dens: 0, verdict: v }; if (!n) return out;
+  const out: Melos = { notes: [], phrases: [], peak: 0, total, beat, beats: [], drive: 0, air: { long: 0, leap: 0, turn: 0, syn: 0, breath: 0 }, dens: 0, verdict: v }; if (!n) return out;
   /* ---- the notes ---- */
   const once = tonesOfPiece(p, 'once'), heads = new Set(spansOf(once, o.ends).map(([a]) => once[a].at!.mi + ':' + once[a].at!.ni)), ioi = E.map((e, i) => Math.max(1, (E[i + 1]?.tick ?? Math.max(total, e.tick + e.dur)) - e.tick)), C = E.map((e) => e.cents), info = maqamInfo(v?.id), home = v ? mod(v.base) : mod(C[n - 1]), gh = v && info ? v.degs.find((d) => d.i === info.ghammaz) : undefined, mid = gh ? mod(home + gh.want) : -1;
   const near = (a: number, b: number) => Math.min(mod(a - b), 1200 - mod(a - b)) < 60, stand = (c: number): 'home' | 'high' | 'mid' | 'other' => (near(c, home) ? (v && c > v.base + 600 ? 'high' : 'home') : mid >= 0 && near(c, mid) ? 'mid' : 'other'), low = Math.min(...C), high = Math.max(...C), range = Math.max(700, high - low);
@@ -80,7 +80,10 @@ export function melosOf(p: Piece, o: MelosOpt = {}): Melos {
     f.role = k === P.length - 1 && P.length > 1 ? 'close' : k === 0 ? (P.length > 3 && (lone || f.ends) ? 'open' : 'theme') : k === pk && P.length > 3 && f.hi > P[0].hi + 100 ? 'peak' : f.like?.kind === 'same' ? 'again' : f.like?.kind === 'near' ? 'vary' : f.like?.kind === 'moved' ? (f.like.by > 0 ? 'climb' : 'sink') : f.like?.kind === 'start' && f.like.k === k - 1 && f.end === 'home' && q.end !== 'home' ? 'answer' : lone && open && x && len[k] <= 0.75 * usual && (f.ends || x.turn > 0 || x.opens) ? 'bridge' : q && q.end !== 'home' && q.end !== 'high' && f.end === 'home' && Math.abs(len[k] / len[k - 1] - 1) < 0.3 && lone ? 'answer' : 'theme';
   });
   out.phrases = P;
-  /* ---- its character: short notes, tones struck again and quick turns drive; long notes, long lines and steps draw out ---- */
-  { const long = out.notes.filter((x) => x.d >= 1.9 * beat).reduce((s, x) => s + x.d, 0) / Math.max(1, total), step = out.notes.slice(1).filter((x, i) => { const d = Math.abs(x.c - out.notes[i].c); return d > 30 && d <= 230; }).length / Math.max(1, n - 1), leaps = out.notes.slice(1).filter((x, i) => Math.abs(x.c - out.notes[i].c) >= 380).length / Math.max(1, n - 1), same = mean(P.map((f) => f.same)), many = mean(P.map((f) => (f.turn > 0 || f.like?.kind === 'moved' ? 1 : 0))); out.drive = clamp(1.5 * (same - 0.18) + 1.2 * (leaps - 0.12) - 0.9 * (step - 0.62) - 2 * (long - 0.12) + 0.5 * (many - 0.35), -1, 1); }
+  /* ---- its character ---- */
+  { const iv = out.notes.slice(1).map((x, i) => Math.abs(x.c - out.notes[i].c)); out.air = { long: out.notes.filter((x) => x.d >= 1.9 * beat).reduce((s, x) => s + x.d, 0) / Math.max(1, total), leap: iv.filter((d) => d >= 380).length / Math.max(1, iv.length), turn: mean(P.map((f) => (f.turn > 0 || f.like?.kind === 'moved' ? 1 : 0))), syn: mean(P.map((f) => f.synco)), breath: P.reduce((s, f) => s + f.breath + Math.max(0, f.hold - beat), 0) / Math.max(1, total) }; out.drive = danceOf(out); }
   void barTicksOf; return out;
 }
+/** From song (-1) to dance (1). Long tones and breath sing; leaps, phrases that come back and quick notes dance. How much each counts was learned on 1,900 Turkish pieces whose form is known, 67 of them dances and marches:
+    of a dance and a song taken at random it puts the dance higher in 77 of 100 pairs by the notes alone, and in 79 where the tempo is known (docs/ARCHITECTURE.md). Tones struck again say nothing about it. */
+export function danceOf(m: Melos, bpm?: number): number { const a = m.air, z = bpm ? 1.4 * Math.log2(Math.max(0.1, (m.dens * bpm * TPQ) / m.beat / 60)) - 2.7 * a.long + 18 * Math.min(0.3, a.leap) + 1.8 * a.turn - 2.4 * a.syn - 7.7 * a.breath - 3.4 : 0.4 * Math.log2(Math.max(0.1, m.dens)) - 6.3 * a.long + 16.6 * Math.min(0.3, a.leap) + 2.5 * a.turn - 3.9 * a.syn - 2.4; return Math.tanh(z / 2); }

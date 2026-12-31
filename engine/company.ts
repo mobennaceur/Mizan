@@ -25,7 +25,7 @@ export interface CompanyOpt { /** ticks of the cycle, of its beat, and where its
 /** One plan for every cycle of the piece. */
 export function plansOf(m: Melos, o: CompanyOpt): Plan[] {
   const { C, beat, strokes, start = 0, total } = o, N = m.notes, P = m.phrases, count = Math.max(1, Math.ceil((total - start) / C - 1e-6)), out: Plan[] = [], half = beat / 2, near = (t: number) => { const q = (((t - start) % C) + C) % C; return strokes.some((s) => Math.min(Math.abs(s - q), C - Math.abs(s - q)) < 4); };
-  let i0 = 0, answered = -9, was = 0; if (!N.length) return out;
+  let i0 = 0, answered = -9, rolled = -9; if (!N.length) return out;
   const phraseAt = (t: number): number => { let k = 0; while (k + 1 < P.length && P[k + 1].t0 <= t + 1e-6) k++; return k; };
   for (let c = 0; c < count; c++) {
     const a = start + c * C, e = a + C; while (i0 < N.length && N[i0].t < a - 1e-6) i0++; const L: typeof N = []; for (let i = i0; i < N.length && N[i].t < e - 1e-6; i++) L.push(N[i]);
@@ -45,12 +45,12 @@ export function plansOf(m: Melos, o: CompanyOpt): Plan[] {
     const plan: Plan = { force, swell: clamp((f1 - f0) * 3 + (f.shape === 'up' ? 0.3 : f.shape === 'down' ? -0.3 : 0), -1, 1), v: o.fixed || v, on, room: keep, lean, busy, phrase: k, role: f.role, turn: f.turn, first, opens: first && f.opens, last, pos: Math.max(0, Math.round((a - f.t0) / C)), seed: word(f.theme) };
     if (goal) {
       const t = goal.t - a, i = N.indexOf(goal), q = P[goal.ph]; plan.goal = t; // the end of a part, an answer, the last phrase and what is heard again are closed with the melody's own strokes
-      const back = N.slice(Math.max(q.a, i - 9), i + 1).filter((z) => goal.t - z.t <= Math.min(2 * beat, C) + 1e-6 && z.t >= a - 1e-6); if (back.length > 2 && (q.ends || q.role === 'close' || q.role === 'answer' || q.role === 'peak' || (q.turn % 2 === 1 && q.end === 'home'))) plan.join = back[0].t - a;
-      const next = N[i + 1]?.t ?? total, long = next - goal.t; if (long >= 2.9 * beat && force > 0.3) plan.roll = { a: Math.max(0, t + beat), e: Math.min(C, next - a) };
-    } else { const h = inside[0] || L[L.length - 1]; if (h) { const i = N.indexOf(h), next = N[i + 1]?.t ?? total; if (next - h.t >= 3.9 * beat && force > 0.3) { const s = Math.max(0, h.t + beat - a), z = Math.min(C, next - a); if (z - s >= beat) plan.roll = { a: s, e: z }; } } }
+      const back = N.slice(Math.max(q.a, i - 9), i + 1).filter((z) => goal.t - z.t <= Math.min(2 * beat, C) + 1e-6 && z.t >= a - 1e-6); /* an even run is no figure */ const gapsOf = new Set(back.slice(1).map((z, y) => Math.round((z.t - back[y].t) / 6))); if (back.length > 2 && back.length < 8 && gapsOf.size > 1 && (q.ends || q.role === 'close' || q.role === 'answer' || q.role === 'peak' || (q.turn % 2 === 1 && q.end === 'home'))) plan.join = back[0].t - a;
+      const next = N[i + 1]?.t ?? total, long = next - goal.t; /* a roll is something rare: at the end of a part, at the height, or when a phrase comes again */ if (long >= 2.9 * beat && force > 0.3 && c - rolled > 5 && (q.ends || q.role === 'peak' || q.role === 'close' || q.turn > 0)) { plan.roll = { a: Math.max(0, t + beat), e: Math.min(C, next - a) }; rolled = c; }
+    } else { const h = inside[0] || L[L.length - 1]; if (h) { const i = N.indexOf(h), next = N[i + 1]?.t ?? total; if (next - h.t >= 3.9 * beat && force > 0.3) { const s = Math.max(0, h.t + beat - a), z = Math.min(C, next - a); if (z - s >= beat && (c - rolled > 5 || rolled === c - 1)) { plan.roll = { a: s, e: z }; rolled = c; } } } }
     if (keep.length) { // the figure that he answers with: what the melody has just said, or how the phrase began
       const r = keep[keep.length - 1], end = a + r.a, want = Math.min(2 * beat, r.e - r.a), src = N.filter((z) => z.t < end - 1e-6 && z.t >= end - 4 * beat), take = (from: number) => src.filter((z) => z.t >= from - 1e-6 && z.t < from + want - 1e-6), G = [goal ? goal.t - want : end - want, goal ? goal.t - 2 * want : end - 2 * want, f.t0].map(take).find((z) => z.length > 1 && z.length <= want / 11); if (G) { const t0 = Math.floor(G[0].t / beat + 1e-6) * beat; plan.echo = { at: G.map((z) => z.t - t0), heavy: G.map((z) => z.w >= 0.42), len: want }; } }
-    was = v; void was; out.push(plan);
+    out.push(plan);
   }
   return out;
 }
