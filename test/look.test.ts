@@ -1,6 +1,7 @@
 /* What is proposed for a piece from its score alone, and what is said of a take beyond its notes. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { groupsOf, look, lookKey, newer, paceOf, signsIn, startTempo } from '../engine/look.ts';
 import { barLines as phrases } from '../engine/sayr.ts';
 import { TUNINGS, coursesOf } from '../engine/tuner.ts';
@@ -40,6 +41,15 @@ test('a second reading of a sheet is compared bar by bar and sign by sign', () =
   const t = n(H + 'D4:4 E4:4 F4:4 G4:4 | (3 A4:8 G4:8 F4:8 F4:4 E4:4 E4:4 | D4:2 D4:2 |')!; assert.deepEqual(t.bars, [1]); assert.ok(t.more.includes('ثلاثية')); assert.equal(t.gone, 0);
   const more = n(H + 'D4:4 E4:4 F4:4 G4:4 | C4:1 | A4:4 G4:4 F4:4 E4:4 | D4:2 D4:2 |')!; assert.deepEqual([more.bars, more.gone], [[1], 0]); // a bar that the old one had missed does not make the bars after it differ
   const less = n(was, H + 'D4:4 E4:4 F4:4 G4:4 | C4:1 | A4:4 G4:4 F4:4 E4:4 | D4:2!fe D4:2 |')!; assert.deepEqual([less.bars, less.gone, less.more.length, less.less.length], [[], 1, 0, 1]);
+});
+test('what a new reading has more or less of is counted as the difference, not as all there is', () => {
+  const of = (t: string) => parse('title: x\nmeter: 4/4\ntempo: 80\n| ' + t + ' |').piece, L = newer(of('r:4 D4:4 r:4 D4:4 | r:2 D4:2 | r:4 D4:4 D4:2'), of('r:4 D4:4 D4:4 D4:4 | C4:2 D4:2 | r:4 D4:4 D4:2'))!; assert.deepEqual([L.bars, L.less, L.more], [[0, 1], ['سكتتان'], []]);
+});
+/* A sheet that one version misreads is put right by the next only when the app knows that its reader has changed: READER in app/intake.ts goes up, and every picture read before is looked at again.
+   It was forgotten once: what 7.0.0 had misread would have stayed wrong on the phone after the reader was mended. Any change of the reader changes this line: raise READER, then write the line that the test names. */
+test('a reader that has changed looks again at the pictures that the one before has read', () => {
+  const at = (f: string) => readFileSync(new URL('../' + f, import.meta.url)), h = createHash('sha256'); for (const f of ['reader', 'figures', 'readnet', 'stafffind', 'sheetmap', 'keys', 'words', 'tempo', 'pages', 'hairpin', 'closer', 'curve', 'digits']) h.update(at('engine/' + f + '.ts')); h.update(at('static/reader/net.wasm'));
+  assert.equal(at('app/intake.ts').toString().match(/^const READER = (\d+);/m)![1] + ' ' + h.digest('hex').slice(0, 16), '8 6d7abdd74e6b6fb8');
 });
 test('phrases are found from rests, long notes, repeats and the form, and each one is judged by itself', async () => {
   const of = (t: string) => phrases(parse(t).piece).map((x) => (x.from + 1) + '-' + (x.to + 1)).join(' '), txt = (f: string) => readFileSync(new URL('./e2e/fixtures/' + f, import.meta.url), 'utf8');

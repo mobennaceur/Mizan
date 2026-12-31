@@ -145,8 +145,9 @@ export async function remap(p: PieceRec, anew = false): Promise<PieceRec> {
 }
 /** Pieces kept by version 2, or restored from a copy, get their marks on the sheet once. */
 export async function fillMaps() { for (const p of pieces.value.slice()) { const c = pieces.value.find((x) => x.id === p.id), s = c && sources.value.find((x) => x.id === c.src); if (c && c.map === undefined && s?.pages.length) { try { await remap(c); } catch { await savePiece({ ...c, map: [] }); } await new Promise((r) => setTimeout(r, 200)); } } }
-/** The reader of this version. A picture read by an older one, or by Claude, is looked at once more: a half-flat is easily taken for a flat, and then every such note is judged wrong; and older readers left out triplets and most signs. */
-const READER = 7;
+/** The reader of this version. A picture read by an older one, or by Claude, is looked at once more: a half-flat is easily taken for a flat, and then every such note is judged wrong; and older readers left out triplets and most signs.
+    It goes up with every change of what the reader finds. A sheet that the version before misread would otherwise stay wrong on the phone for good; test/look.test.ts holds this number to the reader. */
+const READER = 8;
 /** What the old doubts come to after another look. Where both readings write the same notes, the newer reader knows better what is sure; it raises none in a bar that the player has already looked at. */
 function eased(was: Unsure[], a: Piece, b: Piece, now: Unsure[]): Unsure[] {
   if (a.measures.length !== b.measures.length) return was; const of = (p: Piece, i: number) => p.measures[i]?.notes.map((n) => [n.kind, n.step, n.oct, n.acc ?? 0, n.ticks].join()).join(' '), same = (i: number) => of(a, i) === of(b, i), open = new Set(was.map((d) => d.bar)); return [...was.filter((d) => !same(d.bar)), ...now.filter((d) => open.has(d.bar) && same(d.bar))].sort((x, y) => x.bar - y.bar);
@@ -174,8 +175,9 @@ export async function lateLetters(said: (p: PieceRec) => void = () => {}) {
     }
   } catch (e: any) { console.warn('letters', e?.message || e); /* at the next connection */ } finally { late = false; }
 }
-export async function lookAgain() {
-  for (const p of pieces.value.slice()) {
+/** Looks once more at every picture that an older reader has read. What comes out better is kept beside the reading in use and offered; said gets those pieces when all are done. */
+export async function lookAgain(said: (p: PieceRec[]) => void = () => {}) {
+  const better: string[] = []; for (const p of pieces.value.slice()) {
     const find = () => pieces.value.find((x) => x.id === p.id), c = find(), s = c && sources.value.find((x) => x.id === c.src); if (!c || (c.keySeen || 0) >= READER || !s?.pages.length) continue;
     try {
       await savePiece({ ...c, keySeen: READER }); // before the work: a phone that closes the page in the middle of it must not begin again at every start
@@ -184,12 +186,13 @@ export async function lookAgain() {
       const P = parse(base).piece, Q = r && parse(text).piece, whole = Q && P.measures.length === Q.measures.length && !newer(P, Q)?.bars.length; // the same notes: their places on the picture are taken from the newer look
       // older readers did not read the tempo and wrote 80: the printed one takes its place
       const said = r && /^tempo:\s*80\s*$/m.test(now.text) ? r.text.match(/^tempo:.*$/m)?.[0] : undefined, spoken = said && !/^tempo:\s*80\s*$/.test(said) ? base.replace(/^tempo:.*$/m, said) : base;
-      await savePiece({ ...now, text: spoken, keySeen: READER, keyHint: key ? d : now.keyHint || null, ...(r ? { noTempo: !r.tempo && /^tempo:\s*80\s*$/m.test(now.text) } : {}), ...(whole ? { map: r!.maps } : {}), ...(Q ? { doubts: [...(/^tempo:\s*80\s*$/m.test(now.text) ? r!.doubts.filter((d) => d.kind === 'tempo') : []), ...eased((now.doubts || []).filter((d) => d.kind !== 'tempo'), P, Q, r!.doubts.filter((d) => d.kind !== 'tempo')), ...(P.measures.length === Q.measures.length ? r!.doubts.filter((d) => d.kind === 'word' && !(now.doubts || []).some((x) => x.bar === d.bar)) : [])].sort((x, y) => x.bar - y.bar) } : {}), ...(added ? { order: { was: now.text, add: added } } : {}), fresh: worth ? { text, map: r!.maps, doubts: r!.doubts, diff, ...(twice ? { twice } : {}) } : null });
+      await savePiece({ ...now, text: spoken, keySeen: READER, keyHint: key ? d : now.keyHint || null, ...(r ? { noTempo: !r.tempo && /^tempo:\s*80\s*$/m.test(now.text) } : {}), ...(whole ? { map: r!.maps } : {}), ...(Q ? { doubts: [...(/^tempo:\s*80\s*$/m.test(now.text) ? r!.doubts.filter((d) => d.kind === 'tempo') : []), ...eased((now.doubts || []).filter((d) => d.kind !== 'tempo'), P, Q, r!.doubts.filter((d) => d.kind !== 'tempo')), ...(P.measures.length === Q.measures.length ? r!.doubts.filter((d) => d.kind === 'word' && !(now.doubts || []).some((x) => x.bar === d.bar)) : [])].sort((x, y) => x.bar - y.bar) } : {}), ...(added ? { order: { was: now.text, add: added } } : {}), fresh: worth ? { text, map: r!.maps, doubts: r!.doubts, diff, ...(twice ? { twice } : {}) } : null }); if (worth) better.push(p.id);
       if (r && whole) await addWords(p.id, await pagesOf(s), r, true);
       // a piece that was given no name of its own: what stands over its first staff is offered, and put in use only when the player says so
       const z = find(); if (z && !z.called && (nameless(z.title) || /^مقطوعة(?:\s+[\d٠-٩]+)?$/.test(z.title.trim())) && r) { const q = await nameOf(s, await pagesOf(s), r.maps), n = find(); if (n && q.title && (q.from === 'sheet' || q.from === 'pdf')) await savePiece({ ...n, called: q }); else if (n && q.later) await savePiece({ ...n, letters: true, called: { from: 'none', title: '', p: 0, later: true } }); }
-    } catch { return; } await new Promise((q) => setTimeout(q, 400));
+    } catch { break; } await new Promise((q) => setTimeout(q, 400));
   }
+  const L = better.map((id) => pieceById(id)).filter((x): x is PieceRec => !!x?.fresh); if (L.length) said(L);
 }
 /** The offered reading takes the place of the one in use. */
 export const useFresh = (p: PieceRec) => savePiece({ ...p, text: carry(p.text, named(p.fresh!.text, p.title)), map: p.fresh!.map, doubts: p.fresh!.doubts, fresh: null, keyHint: null });
