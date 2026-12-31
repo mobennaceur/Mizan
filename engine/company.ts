@@ -99,4 +99,49 @@ export function handOf(p: Plan, G: Grid): Hand {
   }
   return { L, from, join, answers, quiet };
 }
+/* ---------- the riqq and the daff beside him ---------- */
+/** A stroke of one who plays beside the first drum: its part of the cycle, its letter, how strong it is, and whether it belongs to the rhythm. */
+export interface Side { i: number; s: string; v: number; main?: boolean }
+/** What he plays in a cycle, and where he shakes the jingles or lets the fingers run on the skin, in parts of the cycle. */
+export interface Beside { hits: Side[]; shake?: [number, number] }
+/** The cycle as those beside him see it. S: the strokes they hold on to. H: the hand of the first drum. */
+export interface Around { N: number; ub: number; sec: number; u: number; S: string[]; H: Hand; id: number }
+/** The manners of a player, from the quietest to the open one: by the force of the place, one less while the melody runs. */
+const manner = (p: Plan): 0 | 1 | 2 | 3 => { const m = p.force < 0.34 ? 0 : p.force < 0.6 ? 1 : p.force < 0.8 ? 2 : 3; return (p.busy > 0.7 && m > 0 ? m - 1 : m) as 0 | 1 | 2 | 3; };
+/** The figures of the fingers on the jingles for a beat of so many parts, in the four manners. */
+const RIQ: Record<number, string[][]> = {
+  2: [['x.', 'x.', '..'], ['x.', 'xx', '.x'], ['xx', 'x.', 'xx'], ['xx', 'xx', '.x']], 3: [['x..', 'x.x'], ['x.x', 'xx.', '..x'], ['xxx', 'x.x', 'xx.'], ['xxx', 'xxx', 'x.x']],
+  4: [['x...', 'x.x.', '..x.'], ['x.x.', 'x.xx', '..xx', 'xxx.'], ['x.xx', 'xxx.', 'xxxx', '.xxx'], ['xxxx', 'xxxx', 'x.xx', '.xxx']], 6: [['x.....', 'x...x.', '....x.'], ['x.x.x.', 'x...xx', 'x.x...', '..x.x.'], ['x.xxx.', 'x.x.xx', 'xxx.x.', '..xxxx'], ['xxxxxx', 'x.xxxx', 'xxx.xx']],
+};
+/** The free places of a cycle: how long the melody has been still at each part, and where a note of it begins. */
+function still(p: Plan, G: Around): { act: number[]; air: number[] } { const { N, u } = G, act = Array(N).fill(0), air = Array(N).fill(0); for (const q of p.on) { const i = Math.round(q.o / u); if (i < N && Math.abs(i * u - q.o) < 0.4 * u) act[i] = 0.4 + 0.6 * q.w; } for (const r of p.room) for (let i = Math.ceil(r.a / u - 1e-6); i < Math.min(N, r.e / u); i++) air[i] = act[i] ? 0 : 1; return { act, air }; }
+/** The last note of a phrase has just been struck, and rings. */
+const rings = (p: Plan, G: Around, i: number): boolean => p.goal !== undefined && i * G.u > p.goal + 1 && i * G.u < p.goal + 0.66 * G.ub * G.u;
+/** A long rest of the melody, in parts, as far as the point where the first drum begins his answer. */
+function rest(p: Plan, G: Around, beats: number): [number, number] | null { for (const r of p.room) { const a = Math.ceil(r.a / G.u - 1e-6), e = Math.min(G.N, Math.floor(r.e / G.u + 1e-6)), to = G.H.answers.find(([x]) => x > a && x < e)?.[0] ?? e; if (r.rest && to - a >= beats * G.ub) return [a, to]; } return null; }
+
+/** The riqq. Quiet, the fingers only touch the jingles; louder, he fills the beat; in the open manner the jingles answer the high strokes. He keeps to one figure for a while and changes it with the phrase, shakes the jingles on a long rest, falls silent while the last note rings, and plays with the melody where the first drum does. */
+export function riqOf(p: Plan, G: Around): Beside {
+  const { N, ub, S, H, id } = G, m = manner(p), out: Side[] = [], { act, air } = still(p, G), W = RIQ[ub] || RIQ[2], step = RIQ[ub] ? ub : 2, bar = [0, 1, 0, 2][p.pos % 4] + (p.last ? 3 : 0), h = (...k: number[]) => hash(p.seed, id, p.turn, 500, ...k), loud = [0.74, 0.9, 1, 1.1][m], inJoin = (i: number) => !!H.join && i >= H.join[0] && i <= H.join[1];
+  const fig: string[] = Array(N).fill('.'); let was = ''; for (let b = 0; b < N; b += step) { let best = '', top = -9; for (const [k, w] of (W[m] || W[1]).entries()) { let s = 0.62 * h(b % (4 * step), k, bar) + (w === was ? 0.16 : 0); for (let z = 0; z < step; z++) if (w[z] === 'x') s += 0.07 * (air[b + z] || 0) - 0.1 * p.busy * (act[b + z] ? 1 : 0); if (s > top) { top = s; best = w; } } was = best; for (let z = 0; z < step && b + z < N; z++) fig[b + z] = best[z]; }
+  const free = rest(p, G, 1.4), shake: [number, number] | undefined = free && !p.roll && m >= 1 && h(1, bar) < 0.5 ? free : undefined;
+  for (let i = 0; i < N; i++) {
+    const c = S[i], open = m === 3 || (m === 2 && h(3, i % (2 * ub)) < 0.45); if (shake && i >= shake[0] && i < shake[1] && c !== 'D') continue;
+    if (inJoin(i)) { const q = H.L[i]; if (q !== '.') out.push(strong(q) ? { i, s: q === 'D' ? 'D' : open ? 'J' : 'T', v: (q === 'D' ? 0.58 : 0.68) * loud, main: true } : { i, s: 'j', v: 0.36 * loud }); continue; }
+    if (strong(c)) { out.push({ i, s: c === 'D' ? 'D' : c === 'K' ? 'K' : open ? 'J' : 'T', v: (c === 'D' ? (i ? 0.5 : 0.6) : c === 'K' ? 0.42 : open ? 0.72 : 0.6) * (H.quiet[i] ? 0.75 : 1) * loud, main: true }); continue; }
+    if (fig[i] !== 'x' || H.quiet[i] || (rings(p, G, i) && !act[i])) continue; const on = i % ub === 0, half = ub % 2 === 0 && i % ub === ub / 2, near = strong(S[(i + 1) % N]); // the jingles speak on the weak half of the beat
+    out.push({ i, s: half && m >= 1 ? 'J' : 'j', v: (on ? 0.3 : half ? [0.3, 0.42, 0.46, 0.5][m] : 0.2 + (near ? 0.08 : 0) + 0.03 * m) * loud * (act[i] ? 1 - 0.2 * p.busy : 1) });
+  }
+  return { hits: out, ...(shake ? { shake } : {}) };
+}
+/** The frame drum. Quiet, one deep stroke that rings; then all the strokes of the rhythm, laid under the first drum. What it adds stands where he leaves a place: a slap on a weak half, a deep stroke that leads into the next cycle, two fingers before a stroke, a double tak. Not the same in every cycle, and little while the melody runs. */
+export function daffOf(p: Plan, G: Around): Beside {
+  const { N, ub, S, H, id, sec } = G, m = manner(p), out: Side[] = [], { act, air } = still(p, G), bar = [0, 1, 0, 2][p.pos % 4] + (p.last ? 3 : 0), h = (...k: number[]) => hash(p.seed, id, p.turn, 700, ...k), loud = [0.86, 0.95, 1, 1.08][m], inJoin = (i: number) => !!H.join && i >= H.join[0] && i <= H.join[1], half = Math.max(1, Math.round(ub / 2)); let deep = 0;
+  for (let i = 0; i < N; i++) { const q = inJoin(i) ? H.L[i] : S[i]; if (!strong(q)) continue; if (q === 'D') out.push({ i, s: 'D', v: (i ? (m ? 0.5 : 0.34) : 0.66) * loud * (deep++ && !m ? 0.8 : 1), main: true }); else if (m || i % ub === 0 || inJoin(i)) out.push({ i, s: 'T', v: (m ? 0.42 : 0.24) * loud, main: true }); }
+  // what it may add, each with its place, and how well it stands there
+  const M = S.map((c, i) => (strong(c) ? i : -1)).filter((i) => i >= 0), free = (i: number) => i >= 0 && i < N && !strong(S[i]) && !strong(H.L[i]) && !H.quiet[i] && !rings(p, G, i) && !inJoin(i), want: { at: [number, string, number][]; w: number }[] = [], put = (w: number, ...at: [number, string, number][]) => { if (at.every(([i]) => free(i))) want.push({ at, w: w - at.reduce((s, [i]) => s + (H.L[i] !== '.' ? 0.12 : 0) + (act[i] ? 0.1 + 0.3 * p.busy : 0) - 0.18 * (air[i] || 0), 0) }); };
+  M.forEach((a, j) => { const b = j + 1 < M.length ? M[j + 1] : N, g = b - a; if (g >= 2 * half + 1) put(0.36 + 0.5 * h(1, a, bar), [a + half * Math.max(1, Math.round(g / 2 / half)), 'K', 0.34]); if (g > 2 && sec > 0.085) put(0.3 + 0.5 * h(2, a, bar), [b - 2, 'k', 0.22], [b - 1, 'k', 0.28]); if (g > half && S[a] !== 'D') put(0.28 + 0.5 * h(3, a, bar), [a + half, 'T', 0.34]); });
+  if (S[0] === 'D') put(0.34 + 0.55 * h(4, bar) + (p.last ? 0.15 : 0), [N - half, 'D', 0.4]); const taken = new Set<number>(); let left = [0, 1, 2, 3][m] + (p.last ? 1 : 0); for (const { at } of want.filter((q) => q.w > 0.42).sort((x, y) => y.w - x.w)) { if (!left) break; if (at.some(([i]) => taken.has(i) || taken.has(i - 1) || taken.has(i + 1))) continue; for (const [i, s, v] of at) { out.push({ i, s, v: v * loud }); taken.add(i); } left--; }
+  const long = rest(p, G, 1.9), shake: [number, number] | undefined = long && !p.roll && m >= 1 && h(5, bar) >= 0.62 ? long : undefined; return { hits: (shake ? out.filter((q) => q.main || q.i < shake[0] || q.i >= shake[1]) : out).sort((x, y) => x.i - y.i), ...(shake ? { shake } : {}) };
+}
 export type { Phrase };

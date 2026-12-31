@@ -5,7 +5,7 @@ import { type Performance, TPQ } from './score.ts';
 import { type InstId, instById, renderStroke, soft, takesOf } from './percussion.ts';
 import { type Iqa, type RenderOpt, baseId, cycleTicks, hitsOf, kitOf, partOf, slotTick, toQuarterBpm, widthOf } from './iqa.ts';
 import { type Blow, type Role, carried, ease, inTime, lay, lean } from './arrange.ts';
-import { type Hand, type Plan, handOf, plansOf } from './company.ts';
+import { type Beside, type Hand, type Plan, daffOf, handOf, plansOf, riqOf } from './company.ts';
 import type { Melos, Role as PhraseRole } from './melos.ts';
 import { BACK, type Frame, type Hit, type Part, TABLA, TURNS, type Var, chatter, frame, gourd, great, hands, jingles, metal, strong, under, varOf } from './takht.ts';
 
@@ -96,7 +96,8 @@ export function blowsOf(r: Iqa, at: Place, opt: RenderOpt & { dress?: Dress; spt
   for (const inst of kitOf(r, kit)) {
     if (inst === lead || !comes(inst)) continue; const own = r.parts?.[inst] ? bones(r, inst, N) : null, P = own && !(H?.join) ? own : S2, G: Frame = { ...F, S: P.map((c) => (strong(c) ? c : '.')) };
     if (part === 'intro' && inst !== 'riqq' && inst !== 'tar') G.S = G.S.map((c, i) => (i < from ? '.' : c));
-    if (inst === 'riqq' || inst === 'tar') play(inst, jingles(G, false)); else if (inst === 'dohola') play(inst, under(G)); else if (inst === 'daff' || inst === 'bendir') play(inst, frame(G)); else if (inst === 'tabl') play(inst, great(G, !!own)); else if (inst === 'sagat' || inst === 'krakeb') play(inst, metal(G, own || S.map((c) => (c === 'D' ? 'o' : strong(c) ? 'x' : '.'))));
+    if (plan && H && ['riqq', 'tar', 'daff', 'bendir'].includes(inst)) { const B: Beside = (inst === 'riqq' || inst === 'tar' ? riqOf : daffOf)(plan, { N, ub, sec, u, S: own || S, H, id: idOf(inst) ^ id }); play(inst, B.hits); if (B.shake) roll(inst, { a: B.shake[0] * u, e: B.shake[1] * u }, 0.1, 0.2 + 0.3 * plan.force); }
+    else if (inst === 'riqq' || inst === 'tar') play(inst, jingles(G, false)); else if (inst === 'dohola') play(inst, under(G)); else if (inst === 'daff' || inst === 'bendir') play(inst, frame(G)); else if (inst === 'tabl') play(inst, great(G, !!own)); else if (inst === 'sagat' || inst === 'krakeb') play(inst, metal(G, own || S.map((c) => (c === 'D' ? 'o' : strong(c) ? 'x' : '.'))));
     else if (inst === 'claps') play(inst, hands(G, own || S.map((c) => (c === 'T' ? 'X' : '.')))); else if (inst === 'shaker') play(inst, gourd(G)); else if (inst === 'darbuka') play(inst, invent(G.S, ub, v, idOf((turnOver ? 'b' : 'a') + inst) ^ id).flatMap((c, i): Hit[] => (c === '.' ? [] : [{ i, s: c, v: (FORCE[c] ?? 0.5) * (strong(c) ? 0.78 : 0.9) * (i >= from ? 0.9 + 0.3 * rise(i) : 1), main: strong(c) }]))); else play(inst, chatter(G));
   }
   if (stops) for (const inst of kitOf(r, kit)) if (inst !== lead && instById(inst).strokes.includes('D') && !out.some((b) => b.inst === inst && Math.abs(b.o - stopAt * u) < 1)) add(inst, stopAt * u, 'D', 0.7, 'main', 62);
