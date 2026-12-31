@@ -110,10 +110,19 @@ export function rings(I: Float32Array, W: number): { u: number; v: number; q: nu
     const lid = Math.max(ink(x, y - 4), ink(x, y - 5), ink(x, y - 6)), floor = Math.max(ink(x, y + 4), ink(x, y + 5), ink(x, y + 6)), q = Math.min(L, R, lid, floor) - hole; if (q < 0.3) continue; let stem = false; for (const d of [-1, 1]) for (let k = 5; k <= 9 && !stem; k++) for (const s of [-1, 1]) if (Math.min(ink(x + d * k, y + s * 9), ink(x + d * k, y + s * 12), ink(x + d * k, y + s * 16)) > 0.4) stem = true; if (!stem) out.push({ u: x / NS, v: h / 2, q }); } }
   out.sort((a, b) => b.q - a.q); const top: typeof out = []; for (const c of out) /* two of them never stand nearer than this; the paper between a head and its dot looks like a hole as well, only a poorer one */ if (!top.some((t) => Math.abs(t.u - c.u) < 1.9 && Math.abs(t.v - c.v) < 0.8)) top.push(c); return top;
 }
-/** The thick bar in the middle of the staff that stands for many bars of rest: from where to where, in spaces. */
+/** The thick bar in the middle of the staff that stands for many bars of rest: from where to where, in spaces.
+    The beam of low notes lies in the same place, for their stems reach the middle line. What tells them apart are the stems: nothing hangs from a rest but the two short strokes at its ends, which stop a space above and below it. */
 export function restBars(I: Float32Array, W: number): { a: number; e: number }[] {
   const row = (v: number) => Math.round((TOP + v) * NS), on = (x: number, a: number, e: number) => { let s = 0; for (let y = a; y < e; y++) s += I[y * W + x] > INKED ? 1 : 0; return s / (e - a); }, out: { a: number; e: number }[] = []; let from = -1, miss = 0;
-  for (let x = 0; x <= W; x++) { const ok = x < W && on(x, row(1.72), row(2.28)) > 0.9 && on(x, row(1.18), row(1.42)) < 0.35 && on(x, row(2.6), row(2.84)) < 0.35; if (ok) { if (from < 0) from = x; miss = 0; continue; } if (from >= 0 && ++miss > 2) { const e = x - miss; if (e - from > 2.6 * NS) out.push({ a: from / NS, e: e / NS }); from = -1; miss = 0; } } return out;
+  /** ink that runs on from the bar, without a break, further than such a stroke goes */
+  const hangs = (x: number) => { const run = (y: number, d: 1 | -1, to: number) => { let gap = 0; for (; d > 0 ? y <= to : y >= to; y += d) { if (I[y * W + x] > PALE) gap = 0; else if (++gap > 1) return false; } return true; }; return run(row(2.2), 1, row(3.45)) || run(row(1.8), -1, row(0.55)); };
+  const stems = (a: number, e: number) => { let n = 0; for (let x = Math.max(0, Math.round(a - 0.4 * NS)); x <= Math.min(W - 1, Math.round(e + 0.4 * NS)); x++) if (hangs(x)) n++; return n; };
+  for (let x = 0; x <= W; x++) { const ok = x < W && on(x, row(1.72), row(2.28)) > 0.9 && on(x, row(1.18), row(1.42)) < 0.35 && on(x, row(2.6), row(2.84)) < 0.35; if (ok) { if (from < 0) from = x; miss = 0; continue; } if (from >= 0 && ++miss > 2) { const e = x - miss; if (e - from > 2.6 * NS && !stems(from, e)) out.push({ a: from / NS, e: e / NS }); from = -1; miss = 0; } } return out;
+}
+/** How many upright strokes the sign before a note has, over and under its two beams: a sharp has two, a sharp and a half three. Some printing programs draw their sharp so that the look from near takes it for the other one, and surely. u, v: the head it belongs to. */
+export function uprightsBefore(I: Float32Array, W: number, u: number, v: number): number {
+  const seen: number[] = []; for (const d of [-1.25, -1.05, -0.85, 0.85, 1.05, 1.25]) { const y = Math.round((v + d + TOP) * NS), line = (v + d) % 1; if (y < 1 || y >= NH - 1 || (Math.min(Math.abs(line), 1 - Math.abs(line)) < 0.17 && v + d > -0.2 && v + d < 4.2)) continue; let n = 0, on = false; for (let x = Math.max(0, Math.round((u - 3) * NS)); x < Math.min(W, Math.round((u - 0.72) * NS)); x++) { const k = Math.max(I[y * W + x], 0.5 * (I[(y - 1) * W + x] + I[(y + 1) * W + x])) > PALE; if (k && !on) n++; on = k; } seen.push(n); }
+  seen.sort((a, b) => a - b); return seen.length ? seen[seen.length >> 1] : 0;
 }
 /** Ink enough for a thin line: on a small picture the dashes of an octave line are paler than half black. */
 const PALE = 0.24;
