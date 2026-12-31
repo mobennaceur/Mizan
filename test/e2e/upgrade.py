@@ -22,12 +22,15 @@ snap = "async()=>{const o={};for(const s of ['pieces','psrc','vmeta','vblob','an
 ver = lambda: pg.evaluate("()=>document.body.innerText.match(/النسخة ([0-9.]+)/)?.[1]"); print('version', ver()); was = pg.evaluate(snap); kinds = {}
 for k in was: kinds[k.split(':')[0]] = kinds.get(k.split(':')[0], 0) + 1
 print('records', len(was), kinds, flush=True); before = len(one.errs)
-B, K2 = tools(NEW); K2.PW[:] = K.PW; K2.URL = URL; put(NEW); pg.reload(); pg.wait_for_selector('.screen', timeout=60000); pg.wait_for_timeout(4000); pg.reload(); pg.wait_for_selector('.screen', timeout=60000); pg.wait_for_timeout(2500); one.go('settings'); print('after the update', ver()); now = pg.evaluate(snap)
+B, K2 = tools(NEW); K2.PW[:] = K.PW; K2.URL = URL; put(NEW); pg.reload(); pg.wait_for_selector('.screen', timeout=60000); pg.wait_for_timeout(4000); pg.reload(); pg.wait_for_selector('.screen', timeout=60000); one.go('settings'); print('after the update', ver()); now = pg.evaluate(snap)
 lost = [k for k in was if k not in now]; print('missing', lost, 'new', [k for k in now if k not in was])
 for k in was:
     if k in now and was[k] != now[k]:
         a, b = json.loads(was[k]), json.loads(now[k]); print('changed', k, {x: (str(a.get(x))[:70], str(b.get(x))[:70]) for x in set(a) | set(b) if a.get(x) != b.get(x)})
 # every picture is looked at again by the new reader: a better reading is offered where the piece is played and taken with one tap, and a piece that was read right is left alone
+for _ in range(200): # the app is closed in the middle of it, once
+    if any(READ - 1 < (p.get('keySeen') or 0) < READ for p in B.stored(pg, 'pieces')): pg.reload(); pg.wait_for_selector('.screen', timeout=60000); print('closed in the middle of the second look'); break
+    pg.wait_for_timeout(50)
 B.until(pg, "n=>__mizan.all('pieces').then(P=>P.filter(p=>p.src&&p.map&&p.map.length).every(p=>(p.keySeen||0)>=n))", READ); pg.wait_for_timeout(1500); L = {p['id']: p for p in B.stored(pg, 'pieces')}; seen = [L[i]['title'] for i in L if L[i].get('fresh')]; print('looked at again, a better reading for', seen)
 if bars(low['text']) != TRUE: one.go('piece/' + low['id']); pg.wait_for_timeout(900); assert L[low['id']]['text'] == low['text'], 'replaced without being asked'; B.btn(pg, 'استعمل القراءة الجديدة').click(); pg.wait_for_timeout(700)
 low = next(p for p in B.stored(pg, 'pieces') if p['id'] == low['id']); assert bars(low['text']) == TRUE and not low.get('fresh'), 'the sheet with low notes is still not what is printed'; assert seen in ([], [low['title']]), seen

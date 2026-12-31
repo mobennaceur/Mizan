@@ -180,7 +180,7 @@ export async function lookAgain(said: (p: PieceRec[]) => void = () => {}) {
   const better: string[] = []; for (const p of pieces.value.slice()) {
     const find = () => pieces.value.find((x) => x.id === p.id), c = find(), s = c && sources.value.find((x) => x.id === c.src); if (!c || (c.keySeen || 0) >= READER || !s?.pages.length) continue;
     try {
-      await savePiece({ ...c, keySeen: READER }); // before the work: a phone that closes the page in the middle of it must not begin again at every start
+      const k = c.keySeen || 0; await savePiece({ ...c, keySeen: k < READER - 0.5 ? READER - 0.5 : k < READER - 0.25 ? READER - 0.25 : READER }); // before the work: an app that is closed in the middle of it looks again at the next start, but not at every start when it is the work that closes it: the third time is the last
       const r = await phoneRead(await pagesOf(s), c.title), now = find(); if (!now) continue; const d = keyDiff(now.text, r), key = Object.keys(d).length > 0, text = r ? carry(now.text, named(r.text, now.title)) : '', bad = (t: string) => parse(t).piece.measures.filter((m) => m.warn).length, mine = parse(now.text).piece, added = r ? addSigns(mine, parse(text).piece) : null, hairs = r ? addHairs(mine, parse(text).piece) : 0, base = added || hairs ? toText(mine) : now.text;
       const diff = r && bad(text) <= bad(now.text) ? newer(parse(key ? rekey(base, d) : base).piece, parse(text).piece) : null, twice = !!r?.twice && !!diff?.gone, worth = diff && (diff.bars.length > 0 || diff.more.length > 0 || twice);
       const P = parse(base).piece, Q = r && parse(text).piece, whole = Q && P.measures.length === Q.measures.length && !newer(P, Q)?.bars.length; // the same notes: their places on the picture are taken from the newer look
