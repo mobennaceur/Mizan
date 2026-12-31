@@ -111,7 +111,7 @@ function telling(E: Ear, r: Iqa, A: { c: number[]; at: string[] }, B: { c: numbe
 function reading(m: Melos, meter: Meter, c: number): string[] {
   const P = m.phrases, bt = barTicksOf(meter), out: string[] = []; if (m.notes.length < 6) return out; const L = P.map((f) => Math.max(1, Math.round((f.next - f.t0) / bt))), most = [...new Set(L)].sort((a, b) => L.filter((x) => x === b).length - L.filter((x) => x === a).length)[0], share = L.filter((x) => x === most).length / L.length, rest = P.filter((f) => f.firm).length;
   out.push((P.length === 1 ? 'لحنها جملة واحدة' : 'لحنها ' + phr(P.length) + (share >= 0.5 ? '، ' + (share > 0.95 ? 'كل منها من ' : 'أغلبها من ') + barsAr(most) : '')) + (P.length > 1 ? rest === P.length ? '، وتستريح كلها في آخرها' : rest >= P.length / 2 ? '، وتستريح ' + rest + ' منها في آخرها' : '، وأكثرها يتصل بما بعده' : '') + '.');
-  const again = P.filter((f) => f.turn > 0).length, pk = P[m.peak]; if (P.length > 3) out.push((again ? (again === 1 ? 'تعود فيها جملة' : 'تعود فيها ' + phr(again)) + (P.some((f) => f.like?.kind === 'near') ? '، بعضها بتغيير' : '') + '، و' : '') + 'أعلاها في المازورة ' + (pk.from + 1) + '.');
+  const again = P.filter((f) => f.turn > 0).length, pk = P[m.peak]; if (P.length > 3) out.push((again ? (again === 1 ? 'تعود فيها جملة' : 'تعود فيها ' + phr(again)) + (P.some((f) => f.like?.kind === 'near') ? '، بعضها بتغيير' : '') + '، و' : '') + 'ذروتها في المازورة ' + (pk.from + 1) + '.');
   out.push(c > 0.25 ? 'نغماتها قصيرة وفيها قفزات، أقرب إلى الرقص.' : c < -0.55 ? 'نغماتها ممتدة وفيها نَفَس، أقرب إلى الغناء.' : 'طابعها بين الغناء والرقص.'); return out;
 }
 
