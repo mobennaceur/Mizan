@@ -88,7 +88,7 @@ export function handOf(p: Plan, G: Grid): Hand {
   for (const t of p.lean) { const i = slot(t); if (i < N && !strong(L[i]) && p.force > 0.34) L[i] = p.force > 0.6 ? 'T' : 'K'; }
   /* the melody's own figure, up to the note on which it rests */
   if (p.join !== undefined && p.goal !== undefined) {
-    const a = slot(p.join), e = Math.min(N - 1, slot(p.goal)); if (e > a) { const deep = Math.min(...p.on.filter((q) => slot(q.o) >= a && slot(q.o) <= e).map((q) => q.h)); for (let i = a; i <= e; i++) L[i] = '.'; for (const q of p.on) { const i = slot(q.o); if (i < a || i > e) continue; L[i] = i === e ? (q.home || i % ub === 0 ? 'D' : 'T') : q.w >= 0.42 || i % ub === 0 ? (q.h <= deep + 0.15 && i % ub === 0 ? 'D' : 'T') : i % 2 ? 'k' : 'K'; } if (S[0] === 'D' && a === 0) L[0] = 'D'; join = [a, e]; } }
+    const a = slot(p.join), e = Math.min(N - 1, slot(p.goal)); if (e > a) { const deep = Math.min(...p.on.filter((q) => slot(q.o) >= a && slot(q.o) <= e).map((q) => q.h)); for (let i = a; i <= e; i++) L[i] = '.'; for (const q of p.on) { const i = slot(q.o); if (i < a || i > e) continue; L[i] = i === e ? (q.home || i % ub === 0 ? 'D' : 'T') : q.w >= 0.42 || i % ub === 0 ? (q.h <= deep + 0.15 && i % ub === 0 ? 'D' : 'T') : i % 2 ? 'k' : 'K'; } /* the written deep strokes are the rhythm: they stay */ for (let i = a; i <= e; i++) if (S[i] === 'D') L[i] = 'D'; join = [a, e]; } }
   else if (p.goal !== undefined && p.force > 0.3) { const i = slot(p.goal); if (i < N && !strong(L[i]) && i % (ub / 2) < 1e-6) L[i] = p.force > 0.5 ? 'T' : 'K'; }
   /* the answer, where the melody holds or is silent: a little air first, then a figure that leads on */
   for (const r of p.room) {
