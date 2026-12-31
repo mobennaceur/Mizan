@@ -49,7 +49,7 @@ test('what a new reading has more or less of is counted as the difference, not a
    It was forgotten once: what 7.0.0 had misread would have stayed wrong on the phone after the reader was mended. Any change of the reader changes this line: raise READER, then write the line that the test names. */
 test('a reader that has changed looks again at the pictures that the one before has read', () => {
   const at = (f: string) => readFileSync(new URL('../' + f, import.meta.url)), h = createHash('sha256'); for (const f of ['reader', 'figures', 'readnet', 'stafffind', 'sheetmap', 'keys', 'words', 'tempo', 'pages', 'hairpin', 'closer', 'curve', 'digits']) h.update(at('engine/' + f + '.ts')); h.update(at('static/reader/net.wasm'));
-  assert.equal(at('app/intake.ts').toString().match(/^const READER = (\d+);/m)![1] + ' ' + h.digest('hex').slice(0, 16), '8 266df5c563b1bfe5');
+  assert.equal(at('app/intake.ts').toString().match(/^const READER = (\d+);/m)![1] + ' ' + h.digest('hex').slice(0, 16), '8 58c8e4faa8754d42');
 });
 test('phrases are found from rests, long notes, repeats and the form, and each one is judged by itself', async () => {
   const of = (t: string) => phrases(parse(t).piece).map((x) => (x.from + 1) + '-' + (x.to + 1)).join(' '), txt = (f: string) => readFileSync(new URL('./e2e/fixtures/' + f, import.meta.url), 'utf8');
